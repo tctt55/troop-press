@@ -19,6 +19,7 @@ require_once __DIR__ . '/class-trp-records-table.php';
 require_once __DIR__ . '/import.php';
 require_once __DIR__ . '/patrol-members.php';
 require_once __DIR__ . '/applications.php';
+require_once __DIR__ . '/assignment-board.php';
 
 /* ----- URLs and request helpers ----- */
 
@@ -99,7 +100,7 @@ function trp_admin_groups() {
 		array(
 			'por' => array(
 				'label' => __( 'POR', 'troop_press' ),
-				'keys'  => array( 'positions', 'assignments', 'applications' ),
+				'keys'  => array( 'positions', 'assignments', 'assignment-board', 'applications' ),
 			),
 		)
 	);
@@ -186,12 +187,13 @@ function trp_admin_render_group_tabs( $key ) {
 		return;
 	}
 	$entities = trp_admin_entities();
+	$extra    = function_exists( 'trp_admin_extra_tabs' ) ? trp_admin_extra_tabs() : array(); // Pages that are not entities, e.g. Bulk Assign.
 	echo '<nav class="nav-tab-wrapper" style="margin-bottom:12px;" aria-label="' . esc_attr( $group['label'] ) . '">';
 	foreach ( $group['keys'] as $tab ) {
-		if ( ! isset( $entities[ $tab ] ) ) {
+		if ( ! isset( $entities[ $tab ] ) && ! isset( $extra[ $tab ] ) ) {
 			continue;
 		}
-		$label = esc_html( $entities[ $tab ]['menu'] );
+		$label = esc_html( isset( $entities[ $tab ] ) ? $entities[ $tab ]['menu'] : $extra[ $tab ] );
 		if ( 'applications' === $tab ) {
 			$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}trp_applications WHERE status = 'submitted'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			if ( $count ) {
