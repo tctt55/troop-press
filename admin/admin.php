@@ -52,12 +52,24 @@ function trp_admin_current_key() {
 /**
  * Current value of a list filter dropdown.
  *
- * @param string $name Field name.
+ * When the filter is not in the URL, the entity's 'filter_defaults' value is
+ * used (e.g. the Roster opens on active youth); choosing "All" sends an empty
+ * value, which overrides the default.
+ *
+ * @param string     $name   Field name.
+ * @param array|null $entity Entity definition, for its defaults.
  * @return string
  */
-function trp_admin_filter_value( $name ) {
+function trp_admin_filter_value( $name, $entity = null ) {
 	$param = 'filter_' . $name;
-	return isset( $_GET[ $param ] ) ? sanitize_text_field( wp_unslash( $_GET[ $param ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( isset( $_GET[ $param ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return sanitize_text_field( wp_unslash( $_GET[ $param ] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	}
+	if ( isset( $_GET['s'] ) || isset( $_GET['filter_action'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return ''; // A submitted search/filter form without this dropdown.
+	}
+	$defaults = $entity && isset( $entity['list']['filter_defaults'] ) ? $entity['list']['filter_defaults'] : array();
+	return isset( $defaults[ $name ] ) ? (string) $defaults[ $name ] : '';
 }
 
 /* ----- Menu ----- */
@@ -320,7 +332,31 @@ function trp_admin_can_add( $entity ) {
 	return ! isset( $entity['can_add'] ) || false !== $entity['can_add'];
 }
 
+/**
+ * Notices to show on the next screen (after a redirect).
+ *
+ * @param array[] $notices Each: type (success|info|warning|error), html (already escaped).
+ */
+function trp_admin_flash( $notices ) {
+	$notices = array_filter( $notices );
+	if ( $notices ) {
+		$key = 'trp_flash_' . get_current_user_id();
+		$old = get_transient( $key );
+		set_transient( $key, array_merge( is_array( $old ) ? $old : array(), $notices ), 5 * MINUTE_IN_SECONDS );
+	}
+}
+
 function trp_admin_render_notices() {
+	$flash_key = 'trp_flash_' . get_current_user_id();
+	$flash     = get_transient( $flash_key );
+	if ( is_array( $flash ) ) {
+		delete_transient( $flash_key );
+		foreach ( $flash as $notice ) {
+			$type = in_array( $notice['type'], array( 'success', 'info', 'warning', 'error' ), true ) ? $notice['type'] : 'info';
+			echo '<div class="notice notice-' . esc_attr( $type ) . ' is-dismissible"><p>' . wp_kses_post( $notice['html'] ) . '</p></div>';
+		}
+	}
+
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- display only.
 	if ( ! empty( $_GET['trp_saved'] ) ) {
 		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Saved.', 'troop_press' ) . '</p></div>';
@@ -356,7 +392,7 @@ function trp_admin_render_list( $key, $entity ) {
 	// "Add New" pre-fills the form with the filters currently applied.
 	$new_args = array( 'action' => 'new' );
 	foreach ( array_keys( isset( $entity['list']['filters'] ) ? $entity['list']['filters'] : array() ) as $name ) {
-		$value = trp_admin_filter_value( $name );
+		$value = trp_admin_filter_value( $name, $entity );
 		if ( '' !== $value ) {
 			$new_args[ $name ] = $value;
 		}
@@ -841,7 +877,20 @@ function trp_admin_roster_assets() {
 		return;
 	}
 
-	wp_add_inline_style( 'list-tables', '.wp-list-table .column-active{width:4.5em;text-align:center}' );
+	wp_add_inline_style(
+		'list-tables',
+		'.wp-list-table .column-active{width:4.5em;text-align:center}
+.trp-switch{position:relative;display:inline-block;width:36px;height:20px;vertical-align:middle;cursor:pointer}
+.trp-switch input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;z-index:1}
+.trp-switch-track{position:absolute;inset:0;border-radius:20px;background:#c3c4c7;transition:background .15s}
+.trp-switch-track::before{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.trp-switch input:checked+.trp-switch-track{background:var(--wp-admin-theme-color,#2271b1)}
+.trp-switch input:checked+.trp-switch-track::before{transform:translateX(16px)}
+.trp-switch input:focus-visible+.trp-switch-track{outline:2px solid var(--wp-admin-theme-color,#2271b1);outline-offset:2px}
+.trp-switch input:disabled+.trp-switch-track{opacity:.6}
+.wp-list-table tr.trp-row-inactive td:not(.column-active),.wp-list-table tr.trp-row-inactive td:not(.column-active) a{color:#a7aaad}
+.wp-list-table tr.trp-row-inactive td.column-primary .row-actions a{color:#a7aaad}'
+	);
 
 	wp_register_script( 'trp-roster-list', false, array(), TRP_VERSION, true );
 	wp_enqueue_script( 'trp-roster-list' );
@@ -859,6 +908,8 @@ document.addEventListener( "change", function ( e ) {
 		return;
 	}
 	box.disabled = true;
+	var row = box.closest( "tr" );
+	if ( row ) { row.classList.toggle( "trp-row-inactive", ! box.checked ); }
 	var body = new URLSearchParams( { action: "trp_toggle_active", nonce: trpRoster.nonce, id: box.dataset.id, active: box.checked ? "1" : "0" } );
 	fetch( ajaxurl, { method: "POST", credentials: "same-origin", body: body } )
 		.then( function ( r ) { return r.json(); } )
@@ -867,7 +918,11 @@ document.addEventListener( "change", function ( e ) {
 			var cell = box.closest( "tr" ).querySelector( "td.column-status" );
 			if ( cell ) { cell.textContent = res.data.label; }
 		} )
-		.catch( function () { box.checked = ! box.checked; alert( trpRoster.error ); } )
+		.catch( function () {
+			box.checked = ! box.checked;
+			if ( row ) { row.classList.toggle( "trp-row-inactive", ! box.checked ); }
+			alert( trpRoster.error );
+		} )
 		.finally( function () { box.disabled = false; } );
 } );'
 	);
@@ -1085,6 +1140,9 @@ function trp_admin_handle_save() {
 			$formats[] = in_array( $type, array( 'int', 'rel', 'checkbox', 'image' ), true ) ? '%d' : '%s';
 		}
 
+		// 'after_save' gets the record as it was, to act on changes (e.g. an accepted application).
+		$old = $id && ! empty( $entity['after_save'] ) ? $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$entity['table']} WHERE id = %d", $id ), ARRAY_A ) : null; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
 		if ( $id ) {
 			$ok = false !== $wpdb->update( $entity['table'], $data, array( 'id' => $id ), $formats, array( '%d' ) );
 		} else {
@@ -1094,7 +1152,10 @@ function trp_admin_handle_save() {
 		if ( $ok ) {
 			// 'redirect_cb' can send the user somewhere else after saving (e.g. a new election's setup screen).
 			$saved_id = $id ? $id : (int) $wpdb->insert_id;
-			$url      = ! empty( $entity['redirect_cb'] ) && is_callable( $entity['redirect_cb'] ) ? call_user_func( $entity['redirect_cb'], $saved_id, ! $id ) : '';
+			if ( ! empty( $entity['after_save'] ) && is_callable( $entity['after_save'] ) ) {
+				trp_admin_flash( (array) call_user_func( $entity['after_save'], $saved_id, $data, $old ) );
+			}
+			$url      =! empty( $entity['redirect_cb'] ) && is_callable( $entity['redirect_cb'] ) ? call_user_func( $entity['redirect_cb'], $saved_id, ! $id ) : '';
 			wp_safe_redirect( $url ? $url : trp_admin_url( $key, array( 'trp_saved' => 1 ) ) );
 			exit;
 		}

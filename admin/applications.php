@@ -392,6 +392,129 @@ function trp_app_render_review( $key, $entity, $id ) {
 	<?php
 }
 
+/* ----- Accepting makes the assignment ----- */
+
+/**
+ * After an application is saved: when it is (newly) accepted for a position
+ * that is appointed, give the scout that position for the application's
+ * term. Elected positions are skipped ("Add to Ballot": the election makes
+ * the assignment). Un-accepting never removes an assignment; it only says
+ * that one is still there.
+ *
+ * @param int        $id   Application ID.
+ * @param array      $data Saved review fields (status, roster_id, reviewer_notes).
+ * @param array|null $old  The application before saving.
+ * @return array[] Notices for trp_admin_flash().
+ */
+function trp_app_after_save( $id, $data, $old ) {
+	global $wpdb;
+
+	$app = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}trp_applications WHERE id = %d", $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	if ( ! $app ) {
+		return array();
+	}
+	$was_accepted = $old && 'accepted' === $old['status'];
+	$is_accepted  = 'accepted' === $app['status'];
+	$changed      = ! $old || $old['status'] !== $app['status'] || (int) $old['roster_id'] !== (int) $app['roster_id'];
+	if ( ! $changed ) {
+		return array();
+	}
+
+	$all      = trp_app_all_positions();
+	$method   = isset( $all[ (int) $app['position_id'] ] ) ? $all[ (int) $app['position_id'] ]['selection_method'] : 'coordinator';
+	$title    = trp_app_position_title( $app['position_id'] );
+	$term     = trp_term_label( $app['term_start'] );
+	$board    = admin_url( 'admin.php?page=trp-assignment-board&term=' . rawurlencode( $app['term_start'] ) );
+	$link     = ' <a href="' . esc_url( $board ) . '">' . esc_html__( 'Bulk Assign', 'troop_press' ) . '</a>';
+	$table    = $wpdb->prefix . 'trp_assignments';
+	$person   = $app['roster_id'] ? $wpdb->get_row( $wpdb->prepare( "SELECT first_name, last_name, goes_by FROM {$wpdb->prefix}trp_roster WHERE id = %d", $app['roster_id'] ), ARRAY_A ) : null; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$name     = $person ? trim( ( $person['goes_by'] ? $person['goes_by'] : $person['first_name'] ) . ' ' . $person['last_name'] ) : $app['name_entered'];
+	$existing = $app['roster_id'] ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE term_start = %s AND roster_id = %d AND position_id = %d", $app['term_start'], $app['roster_id'], $app['position_id'] ) ) : 0; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+	// No longer accepted: leave any assignment alone, but say so.
+	if ( ! $is_accepted ) {
+		if ( $was_accepted && $existing && 'elected' !== $method ) {
+			return array(
+				array(
+					'type' => 'warning',
+					/* translators: 1: name, 2: position, 3: term */
+					'html' => esc_html( sprintf( __( '%1$s is still assigned %2$s for %3$s. Remove it on', 'troop_press' ), $name, $title, $term ) ) . $link . esc_html__( ' if they should not hold it.', 'troop_press' ),
+				),
+			);
+		}
+		return array();
+	}
+
+	if ( 'elected' === $method ) {
+		return array(); // On the ballot; the election makes the assignment.
+	}
+	if ( ! $app['roster_id'] ) {
+		return array(
+			array(
+				'type' => 'warning',
+				/* translators: %s: name as typed */
+				'html' => esc_html( sprintf( __( 'Accepted, but %s is not matched to anyone on the roster, so no assignment was made. Choose them under Roster match and save again.', 'troop_press' ), $name ) ),
+			),
+		);
+	}
+	if ( $existing ) {
+		return array(
+			array(
+				'type' => 'info',
+				/* translators: 1: name, 2: position, 3: term */
+				'html' => esc_html( sprintf( __( '%1$s already holds %2$s for %3$s.', 'troop_press' ), $name, $title, $term ) ),
+			),
+		);
+	}
+
+	$errors = trp_admin_validate_assignment(
+		array(
+			'term_start'  => $app['term_start'],
+			'position_id' => (int) $app['position_id'],
+			'start_date'  => '',
+			'end_date'    => '',
+		),
+		0
+	);
+	if ( $errors ) {
+		return array(
+			array(
+				'type' => 'warning',
+				/* translators: 1: name, 2: position, 3: why not */
+				'html' => esc_html( sprintf( __( 'Accepted, but %1$s was not assigned %2$s: %3$s', 'troop_press' ), $name, $title, implode( ' ', $errors ) ) ) . $link,
+			),
+		);
+	}
+
+	$row    = array(
+		'term_start'  => $app['term_start'],
+		'roster_id'   => (int) $app['roster_id'],
+		'position_id' => (int) $app['position_id'],
+		'sort_order'  => 0,
+	);
+	$format = array( '%s', '%d', '%d', '%d' );
+	// The patrol they applied from, for positions tied to a patrol (Patrol Leader, Troop Guide).
+	if ( $app['patrol_id'] && function_exists( 'trp_ab_position_uses_patrol' ) && trp_ab_position_uses_patrol( (int) $app['position_id'] ) ) {
+		$row['patrol_id'] = (int) $app['patrol_id'];
+		$format[]         = '%d';
+	}
+	if ( ! $wpdb->insert( $table, $row, $format ) ) {
+		return array(
+			array(
+				'type' => 'error',
+				'html' => esc_html__( 'Accepted, but the assignment could not be saved. Please add it on', 'troop_press' ) . $link . '.',
+			),
+		);
+	}
+	return array(
+		array(
+			'type' => 'success',
+			/* translators: 1: name, 2: position, 3: term */
+			'html' => esc_html( sprintf( __( '%1$s is now assigned %2$s for %3$s.', 'troop_press' ), $name, $title, $term ) ) . $link,
+		),
+	);
+}
+
 /**
  * Number of applications still waiting for review, shown on the menu.
  */

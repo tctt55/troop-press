@@ -98,6 +98,18 @@ class TRP_Records_Table extends WP_List_Table {
 		return $this->row_actions( $actions );
 	}
 
+	/**
+	 * Rows can get a class from the entity's 'row_class' callback (e.g. greyed-out inactive people).
+	 *
+	 * @param array $item Row.
+	 */
+	public function single_row( $item ) {
+		$class = ! empty( $this->entity['list']['row_class'] ) && is_callable( $this->entity['list']['row_class'] ) ? (string) call_user_func( $this->entity['list']['row_class'], $item ) : '';
+		echo '<tr' . ( '' !== $class ? ' class="' . esc_attr( $class ) . '"' : '' ) . '>';
+		$this->single_row_columns( $item );
+		echo '</tr>';
+	}
+
 	public function no_items() {
 		esc_html_e( 'No records found.', 'troop_press' );
 	}
@@ -116,7 +128,7 @@ class TRP_Records_Table extends WP_List_Table {
 		foreach ( array_keys( $this->entity['list']['filters'] ) as $name ) {
 			// A filter on a column that is not on the edit form is described in 'filter_fields'.
 			$field   = isset( $this->entity['filter_fields'][ $name ] ) ? $this->entity['filter_fields'][ $name ] : $this->entity['fields'][ $name ];
-			$current = trp_admin_filter_value( $name );
+			$current = trp_admin_filter_value( $name, $this->entity );
 			$param   = 'filter_' . $name;
 
 			printf( '<label class="screen-reader-text" for="%1$s">%2$s</label>', esc_attr( $param ), esc_html( $field['label'] ) );
@@ -161,7 +173,7 @@ class TRP_Records_Table extends WP_List_Table {
 
 		// Filters.
 		foreach ( (array) ( isset( $list['filters'] ) ? $list['filters'] : array() ) as $name => $column ) {
-			$value = trp_admin_filter_value( $name );
+			$value = trp_admin_filter_value( $name, $this->entity );
 			if ( '' !== $value ) {
 				$where[] = "{$column} = %s";
 				$args[]  = $value;

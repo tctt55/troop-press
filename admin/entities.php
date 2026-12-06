@@ -179,6 +179,12 @@ function trp_admin_entities() {
 					'member_type' => 'r.member_type',
 					'status'      => 'r.status',
 				),
+				// What the list shows when first opened (Settings > Roster).
+				'filter_defaults' => array(
+					'member_type' => trp_get_setting( 'roster_default_type' ),
+					'status'      => trp_get_setting( 'roster_default_status' ),
+				),
+				'row_class' => 'trp_admin_roster_row_class',
 				'render'   => array(
 					'active'     => 'trp_admin_render_active_toggle',
 					'first_name' => 'trp_admin_render_first_name',
@@ -516,6 +522,7 @@ function trp_admin_entities() {
 			'edit_cb'       => 'trp_app_render_review',
 			'edit_label'    => __( 'Review', 'troop_press' ),
 			'timestamps'    => true,
+			'after_save'    => 'trp_app_after_save', // Accepting makes the POR assignment.
 			'fields'        => array(
 				'status'         => array(
 					'label'    => __( 'Status', 'troop_press' ),
@@ -752,15 +759,20 @@ function trp_admin_render_last_name( $item ) {
 	return esc_html( $item['last_name'] . ( ! empty( $item['suffix'] ) ? ' ' . $item['suffix'] : '' ) );
 }
 
-/** Checkbox that switches the person between active and inactive (saved by AJAX). */
+/** Switch that turns the person active or inactive (saved by AJAX). */
 function trp_admin_render_active_toggle( $item ) {
 	return sprintf(
-		'<input type="checkbox" class="trp-active-toggle" data-id="%d"%s aria-label="%s">',
+		'<label class="trp-switch"><input type="checkbox" role="switch" class="trp-active-toggle" data-id="%d"%s aria-label="%s"><span class="trp-switch-track" aria-hidden="true"></span></label>',
 		(int) $item['id'],
 		checked( 'active', $item['status'], false ),
 		/* translators: %s: person's name */
 		esc_attr( sprintf( __( 'Active: %s', 'troop_press' ), $item['first_name'] . ' ' . $item['last_name'] ) )
 	);
+}
+
+/** Roster rows for people who are not active are greyed out. */
+function trp_admin_roster_row_class( $item ) {
+	return 'active' === $item['status'] ? '' : 'trp-row-inactive';
 }
 
 function trp_admin_render_assignment_position( $item ) {

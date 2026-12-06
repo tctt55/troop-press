@@ -121,7 +121,7 @@ function trp_app_find_people( $typed, $limit = 8 ) {
 		}
 		$people[] = array(
 			'id'        => (int) $row['id'],
-			'name'      => ( $row['goes_by'] ? $row['goes_by'] : $row['first_name'] ) . ' ' . $row['last_name'] . ( $row['suffix'] ? ' ' . $row['suffix'] : '' ),
+			'name'      => trp_app_roster_name( $row ),
 			'patrol'    => (string) $row['patrol'],
 			'patrol_id' => (int) $row['patrol_id'],
 			'exact'     => in_array( $typed, $forms, true ),
@@ -129,6 +129,18 @@ function trp_app_find_people( $typed, $limit = 8 ) {
 		);
 	}
 	return $people;
+}
+
+/**
+ * A roster person's name as an application stores it: "goes by" (or first)
+ * name, last name, suffix.
+ *
+ * @param array $row Roster row (first_name, last_name, goes_by, suffix).
+ * @return string
+ */
+function trp_app_roster_name( $row ) {
+	$first = ! empty( $row['goes_by'] ) ? $row['goes_by'] : $row['first_name'];
+	return trim( $first . ' ' . $row['last_name'] . ( ! empty( $row['suffix'] ) ? ' ' . $row['suffix'] : '' ) );
 }
 
 /**
@@ -248,6 +260,13 @@ function trp_app_validate( $input ) {
 		);
 		if ( 1 === count( $exact ) ) {
 			$roster_id = $exact[0]['id'];
+		}
+	}
+	// Matched to the roster: store the roster's name, not what was typed (often only part of it).
+	if ( $roster_id ) {
+		$person = $wpdb->get_row( $wpdb->prepare( "SELECT first_name, last_name, goes_by, suffix FROM {$wpdb->prefix}trp_roster WHERE id = %d", $roster_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( $person ) {
+			$name = mb_substr( trp_app_roster_name( $person ), 0, 150 );
 		}
 	}
 
@@ -789,6 +808,9 @@ function trp_app_register_assets() {
 		notListed.value = person ? "" : "1";
 		needsPick = false;
 		if ( ! person ) { return; }
+		// Show the full roster name in the box (and do not search again for it).
+		nameInput.value = person.name;
+		lastQuery = person.name;
 		if ( patrol && ! patrolTouched && person.patrol_id && patrol.querySelector( "option[value=\"" + person.patrol_id + "\"]" ) ) {
 			patrol.value = String( person.patrol_id );
 		}
@@ -810,7 +832,10 @@ function trp_app_register_assets() {
 			r.type = "radio";
 			r.name = "trp_app_pick";
 			r.checked = person ? String( person.id ) === rosterId.value : "1" === notListed.value;
-			r.addEventListener( "change", function () { choose( person ); } );
+			r.addEventListener( "change", function () {
+				choose( person );
+				if ( person ) { showMatched( person ); }
+			} );
 			l.appendChild( r );
 			l.appendChild( document.createTextNode( " " + ( person ? label( person ) : t.notListed ) ) );
 			box.appendChild( l );

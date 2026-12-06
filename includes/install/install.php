@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Bump this whenever the table definitions below change.
-define( 'TRP_DB_VERSION', '1.7.0' );
+define( 'TRP_DB_VERSION', '1.7.1' );
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -383,6 +383,16 @@ function trp_maybe_upgrade() {
 	// 1.6.0 added how each position is filled and whether it takes applications.
 	if ( $installed && version_compare( $installed, '1.6.0', '<' ) ) {
 		trp_position_application_defaults();
+	}
+
+	// 1.7.1: applications matched to the roster stored the name as typed
+	// (often only part of it); store the roster name instead.
+	if ( $installed && version_compare( $installed, '1.7.1', '<' ) ) {
+		global $wpdb;
+		$apps   = $wpdb->prefix . 'trp_applications';
+		$roster = $wpdb->prefix . 'trp_roster';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->query( "UPDATE {$apps} ap JOIN {$roster} r ON r.id = ap.roster_id SET ap.name_entered = LEFT(TRIM(CONCAT(COALESCE(NULLIF(r.goes_by, ''), r.first_name), ' ', r.last_name, IF(r.suffix IS NULL OR r.suffix = '', '', CONCAT(' ', r.suffix)))), 150)" );
 	}
 
 	update_option( 'trp_db_version', TRP_DB_VERSION );

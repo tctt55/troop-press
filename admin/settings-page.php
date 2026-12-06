@@ -67,6 +67,12 @@ function trp_settings_sanitize( $input ) {
 	$clean['term2_name']  = $text( 'term2_name', 30 );
 	$clean['name_sort']   = isset( $input['name_sort'] ) && 'first' === $input['name_sort'] ? 'first' : 'last';
 
+	$roster = trp_admin_entities()['roster']['fields'];
+	foreach ( array( 'type' => 'member_type', 'status' => 'status' ) as $key => $field ) {
+		$value = isset( $input[ 'roster_default_' . $key ] ) ? (string) $input[ 'roster_default_' . $key ] : '';
+		$clean[ 'roster_default_' . $key ] = '' === $value || isset( $roster[ $field ]['options'][ $value ] ) ? $value : '';
+	}
+
 	foreach ( array( 'term1', 'term2' ) as $term ) {
 		$month = isset( $input[ $term . '_month' ] ) ? (int) $input[ $term . '_month' ] : 0;
 		$day   = isset( $input[ $term . '_day' ] ) ? (int) $input[ $term . '_day' ] : 0;
@@ -229,6 +235,32 @@ function trp_settings_render_page() {
 								<option value="<?php echo esc_attr( $abbr ); ?>" <?php selected( $abbr, $s['state'] ); ?>><?php echo esc_html( $name ); ?></option>
 							<?php endforeach; ?>
 						</select>
+					</td>
+				</tr>
+			</table>
+
+			<h2 id="roster"><?php esc_html_e( 'Roster', 'troop_press' ); ?></h2>
+			<?php $roster_fields = trp_admin_entities()['roster']['fields']; ?>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Roster opens showing', 'troop_press' ); ?></th>
+					<td>
+						<?php
+						foreach ( array(
+							'type'   => array( 'member_type', __( 'Type', 'troop_press' ), __( 'All types', 'troop_press' ) ),
+							'status' => array( 'status', __( 'Status', 'troop_press' ), __( 'All statuses', 'troop_press' ) ),
+						) as $key => $def ) :
+							$name = 'roster_default_' . $key;
+							?>
+							<label class="screen-reader-text" for="trp-<?php echo esc_attr( $name ); ?>"><?php echo esc_html( $def[1] ); ?></label>
+							<select id="trp-<?php echo esc_attr( $name ); ?>" name="trp_settings[<?php echo esc_attr( $name ); ?>]">
+								<option value=""><?php echo esc_html( $def[2] ); ?></option>
+								<?php foreach ( $roster_fields[ $def[0] ]['options'] as $value => $label ) : ?>
+									<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $s[ $name ] ); ?>><?php echo esc_html( $label ); ?></option>
+								<?php endforeach; ?>
+							</select>
+						<?php endforeach; ?>
+						<p class="description"><?php esc_html_e( 'The filters applied when you open the Roster. You can still pick "All" there to see everyone.', 'troop_press' ); ?></p>
 					</td>
 				</tr>
 			</table>

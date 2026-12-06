@@ -28,6 +28,10 @@ function trp_settings_defaults() {
 		'term2_name'  => '',
 		'name_sort'   => 'last', // POR lists: last or first (first name = "goes by" if set).
 
+		// Roster list: filters applied when it is first opened ('' = all).
+		'roster_default_type'   => 'youth',
+		'roster_default_status' => 'active',
+
 		// POR applications (form: [trp_por_application]).
 		'apps_open'               => 0,
 		'apps_term'               => 'next', // next or current.
