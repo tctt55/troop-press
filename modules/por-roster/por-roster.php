@@ -59,7 +59,7 @@ function trp_por_register_assets() {
 		'trp-por-roster',
 		TRP_POR_URL . 'assets/public.css',
 		array(),
-		TRP_VERSION
+		TRP_VERSION . '.' . (int) @filemtime( __DIR__ . '/assets/public.css' ) // Changes whenever the file does, so browsers fetch the new one.
 	);
 }
 add_action( 'init', 'trp_por_register_assets' );

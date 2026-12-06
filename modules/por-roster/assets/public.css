@@ -1,37 +1,94 @@
+/*
+ * [trp_por_roster] layout. Sizes are in em (relative to the page text), not
+ * rem, because some themes shrink the root font size.
+ */
 .trp-por-roster {
 	--trp-accent: #1f4e79;
+	--trp-muted: #6b7280;
 }
 .trp-por-term {
-	margin: 0 0 3rem;
+	margin: 0 0 3em;
 }
-.trp-por-term-title {
+
+/* Term heading: name on the left, dates on the right. On phones the dates
+   always drop to their own line, so every term looks the same. */
+.trp-por-roster .trp-por-term-title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.15em 1em;
 	border-bottom: 3px solid var(--trp-accent);
-	margin: 0 0 1.25rem;
-	padding-bottom: 0.4rem;
+	margin: 0 0 1.25em;
+	padding-bottom: 0.4em;
 }
-.trp-por-term-dates {
+.trp-por-roster .trp-por-term-dates {
 	color: #555;
 	font-size: 0.6em;
 	font-weight: 400;
 	white-space: nowrap;
+	margin-left: auto;
+	text-align: right;
 }
+@media (max-width: 600px) {
+	.trp-por-roster .trp-por-term-dates {
+		flex-basis: 100%;
+		margin-left: 0;
+		text-align: left;
+	}
+}
+
+/* Positions: the top row (SPL, ASPL) is at most two across; the rest at
+   most three. Narrower screens drop to two, then one. */
 .trp-por-positions {
 	display: grid;
-	gap: 1.5rem 2rem;
-	grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+	gap: 1.75em 2em;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	margin: 0 0 2em;
 }
-.trp-por-position-title {
+.trp-por-positions-top {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 900px) {
+	.trp-por-positions {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+@media (max-width: 600px) {
+	.trp-por-positions,
+	.trp-por-positions-top {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.trp-por-roster .trp-por-position-title {
 	color: var(--trp-accent);
-	font-size: 1.05rem;
-	letter-spacing: 0.02em;
-	margin: 0 0 0.4rem;
+	font-size: 1.15em;
+	line-height: 1.3;
+	letter-spacing: 0.01em;
+	margin: 0 0 0.5em;
+	padding-bottom: 0.25em;
+	border-bottom: 1px solid #d6dde6;
 }
-.trp-por-members {
+.trp-por-group + .trp-por-group {
+	margin-top: 1.25em;
+}
+
+.trp-por-roster .trp-por-members {
 	list-style: none;
 	margin: 0;
 	padding: 0;
 }
-.trp-por-members li {
+.trp-por-roster .trp-por-members li {
 	margin: 0;
-	padding: 0.15rem 0;
+	padding: 0.2em 0;
+}
+
+/* Sub-position (e.g. "Camping" under ASPL): under the name, indented. */
+.trp-por-roster .trp-por-sub {
+	display: block;
+	color: var(--trp-muted);
+	font-size: 0.85em;
+	line-height: 1.3;
+	padding-left: 1em;
 }

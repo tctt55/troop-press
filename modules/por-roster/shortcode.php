@@ -83,6 +83,36 @@ function trp_por_display_name( $row, $style ) {
 	return $first . ' ' . $last;
 }
 
+/**
+ * Does a main position match one of these abbreviations / titles?
+ *
+ * @param array    $position Position row (title, abbreviation).
+ * @param string[] $codes    Abbreviations or titles.
+ * @return bool
+ */
+function trp_por_position_is( $position, $codes ) {
+	$codes = array_map( 'strtolower', $codes );
+	return in_array( strtolower( (string) $position['abbreviation'] ), $codes, true ) || in_array( strtolower( (string) $position['title'] ), $codes, true );
+}
+
+/**
+ * One holder in the list: name, then patrol/note/dates after a dash, then
+ * (for a sub-position, e.g. ASPL – Camping) the sub-position underneath.
+ *
+ * @param array $member name, extras, sub.
+ * @return string HTML.
+ */
+function trp_por_member_html( $member ) {
+	$html = esc_html( $member['name'] );
+	if ( $member['extras'] ) {
+		$html .= ' – ' . esc_html( implode( ', ', $member['extras'] ) );
+	}
+	if ( '' !== $member['sub'] ) {
+		$html .= '<span class="trp-por-sub">' . esc_html( $member['sub'] ) . '</span>';
+	}
+	return '<li>' . $html . '</li>';
+}
+
 function trp_por_roster_shortcode( $atts ) {
 	global $wpdb;
 
@@ -111,7 +141,12 @@ function trp_por_roster_shortcode( $atts ) {
 
 	// Main (top-level) positions in display order; sub-positions are listed under them.
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	$main = $wpdb->get_results( "SELECT id, title, is_active FROM {$positions} WHERE parent_id IS NULL ORDER BY category DESC, sort_order, title", ARRAY_A );
+	$main = $wpdb->get_results( "SELECT id, title, abbreviation, is_active FROM {$positions} WHERE parent_id IS NULL ORDER BY category DESC, sort_order, title", ARRAY_A );
+
+	// Top row on its own (at most two across): the SPL and ASPL.
+	$top_codes = (array) apply_filters( 'trp_por_roster_top_positions', array( 'SPL', 'ASPL', 'Senior Patrol Leader', 'Assistant Senior Patrol Leader' ) );
+	// Positions listed by patrol ("Troop Guide – Waffle Wizards", then the names).
+	$by_patrol = (array) apply_filters( 'trp_por_roster_group_by_patrol', array( 'TG', 'Troop Guide' ) );
 
 	// Names follow TroopPress > Settings > Sort names by (after any set order).
 	$name_order = trp_name_order_sql( 'r' );
@@ -136,14 +171,18 @@ function trp_por_roster_shortcode( $atts ) {
 	);
 	// phpcs:enable
 
-	// term => main position ID => list of display lines.
+	$grouped = array();
+	foreach ( $main as $position ) {
+		$grouped[ (int) $position['id'] ] = trp_por_position_is( $position, $by_patrol );
+	}
+
+	// term => main position ID => list of holders (name, extras, sub, patrol).
 	$filled = array();
 	foreach ( $rows as $row ) {
-		$extras = array();
-		if ( $row['parent_id'] ) {
-			$extras[] = $row['title']; // Sub-position, e.g. "Camping" under ASPL.
-		}
-		if ( $row['patrol_name'] ) {
+		$main_id = (int) $row['main_id'];
+		$extras  = array();
+		// Grouped positions show the patrol in the heading instead.
+		if ( $row['patrol_name'] && empty( $grouped[ $main_id ] ) ) {
 			$extras[] = $row['patrol_name'];
 		}
 		if ( $row['note'] ) {
@@ -152,12 +191,12 @@ function trp_por_roster_shortcode( $atts ) {
 		if ( $row['start_date'] || $row['end_date'] ) {
 			$extras[] = trp_por_format_range( $row['start_date'] ? $row['start_date'] : $row['term_start'], $row['end_date'] );
 		}
-
-		$line = trp_por_display_name( $row, $names );
-		if ( $extras ) {
-			$line .= ' – ' . implode( ', ', $extras );
-		}
-		$filled[ $row['term_start'] ][ (int) $row['main_id'] ][] = $line;
+		$filled[ $row['term_start'] ][ $main_id ][] = array(
+			'name'   => trp_por_display_name( $row, $names ),
+			'extras' => $extras,
+			'sub'    => $row['parent_id'] ? (string) $row['title'] : '', // e.g. "Camping" under ASPL.
+			'patrol' => (string) $row['patrol_name'],
+		);
 	}
 
 	wp_enqueue_style( 'trp-por-roster' );
@@ -175,30 +214,69 @@ function trp_por_roster_shortcode( $atts ) {
 			?>
 			<section class="trp-por-term">
 				<h2 class="trp-por-term-title">
-					<?php echo esc_html( $term['label'] ); ?>
-					<span class="trp-por-term-dates">(<?php echo esc_html( trp_por_format_range( $start, $term['end'] ) ); ?>)</span>
+					<span class="trp-por-term-name"><?php echo esc_html( $term['label'] ); ?></span>
+					<span class="trp-por-term-dates"><?php echo esc_html( trp_por_format_range( $start, $term['end'] ) ); ?></span>
 				</h2>
 
-				<div class="trp-por-positions">
-					<?php foreach ( $main as $position ) : ?>
-						<?php
-						$members = isset( $groups[ (int) $position['id'] ] ) ? $groups[ (int) $position['id'] ] : array();
-						if ( ! $members && ! ( $show_empty && (int) $position['is_active'] ) ) {
-							continue;
-						}
-						?>
-						<div class="trp-por-position">
-							<h3 class="trp-por-position-title"><?php echo esc_html( $position['title'] ); ?></h3>
-							<?php if ( $members ) : ?>
-								<ul class="trp-por-members">
-									<?php foreach ( $members as $member ) : ?>
-										<li><?php echo esc_html( $member ); ?></li>
+				<?php
+				// Split into the top row (SPL, ASPL) and everything else.
+				$cells = array(
+					'top'  => array(),
+					'rest' => array(),
+				);
+				foreach ( $main as $position ) {
+					$members = isset( $groups[ (int) $position['id'] ] ) ? $groups[ (int) $position['id'] ] : array();
+					if ( ! $members && ! ( $show_empty && (int) $position['is_active'] ) ) {
+						continue;
+					}
+					$cells[ trp_por_position_is( $position, $top_codes ) ? 'top' : 'rest' ][] = array( $position, $members );
+				}
+				?>
+				<?php foreach ( $cells as $row_name => $list ) : ?>
+					<?php
+					if ( ! $list ) {
+						continue;
+					}
+					?>
+					<div class="trp-por-positions trp-por-positions-<?php echo esc_attr( $row_name ); ?>">
+						<?php foreach ( $list as list( $position, $members ) ) : ?>
+							<div class="trp-por-position">
+								<?php if ( $members && $grouped[ (int) $position['id'] ] ) : ?>
+									<?php
+									// One heading per patrol: "Troop Guide – Waffle Wizards".
+									$by = array();
+									foreach ( $members as $member ) {
+										$by[ $member['patrol'] ][] = $member;
+									}
+									?>
+									<?php foreach ( $by as $patrol => $people ) : ?>
+										<div class="trp-por-group">
+											<h3 class="trp-por-position-title"><?php echo esc_html( '' !== $patrol ? $position['title'] . ' – ' . $patrol : $position['title'] ); ?></h3>
+											<ul class="trp-por-members">
+												<?php
+												foreach ( $people as $member ) {
+													echo trp_por_member_html( $member ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside.
+												}
+												?>
+											</ul>
+										</div>
 									<?php endforeach; ?>
-								</ul>
-							<?php endif; ?>
-						</div>
-					<?php endforeach; ?>
-				</div>
+								<?php else : ?>
+									<h3 class="trp-por-position-title"><?php echo esc_html( $position['title'] ); ?></h3>
+									<?php if ( $members ) : ?>
+										<ul class="trp-por-members">
+											<?php
+											foreach ( $members as $member ) {
+												echo trp_por_member_html( $member ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside.
+											}
+											?>
+										</ul>
+									<?php endif; ?>
+								<?php endif; ?>
+							</div>
+						<?php endforeach; ?>
+					</div>
+				<?php endforeach; ?>
 			</section>
 		<?php endforeach; ?>
 	</div>
