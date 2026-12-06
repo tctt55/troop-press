@@ -21,6 +21,7 @@ require_once __DIR__ . '/patrol-members.php';
 require_once __DIR__ . '/applications.php';
 require_once __DIR__ . '/assignment-board.php';
 require_once __DIR__ . '/elections.php';
+require_once __DIR__ . '/pick-list.php';
 
 /* ----- URLs and request helpers ----- */
 
@@ -113,7 +114,7 @@ function trp_admin_groups() {
 		array(
 			'por' => array(
 				'label' => __( 'POR', 'troop_press' ),
-				'keys'  => array( 'positions', 'assignments', 'assignment-board', 'applications', 'elections' ), // Elections only when turned on in Settings.
+				'keys'  => array( 'positions', 'assignments', 'assignment-board', 'applications', 'pick-list', 'elections' ), // Elections only when turned on in Settings.
 			),
 		)
 	);

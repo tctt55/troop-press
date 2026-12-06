@@ -30,6 +30,12 @@
 	margin-left: auto;
 	text-align: right;
 }
+/* Desktop: a little smaller than the theme's h2 (phones keep the theme size). */
+@media (min-width: 601px) {
+	.trp-por-roster .trp-por-term-title {
+		font-size: 2em;
+	}
+}
 @media (max-width: 600px) {
 	.trp-por-roster .trp-por-term-dates {
 		flex-basis: 100%;
@@ -63,7 +69,7 @@
 
 .trp-por-roster .trp-por-position-title {
 	color: var(--trp-accent);
-	font-size: 1.15em;
+	font-size: 1em;
 	line-height: 1.3;
 	letter-spacing: 0.01em;
 	margin: 0 0 0.5em;

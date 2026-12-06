@@ -1511,6 +1511,17 @@ function trp_el_apply_box( $election, $results, $groups ) {
 		}
 	}
 
+	$backups = trp_el_backup_plan( $election, $results );
+	if ( $backups ) {
+		$labels = trp_app_statuses();
+		echo '<p><strong>' . esc_html__( 'Backup applications ("Waiting on Election") from candidates will change:', 'troop_press' ) . '</strong></p><ul style="list-style:disc;padding-left:1.5em">';
+		foreach ( $backups as $b ) {
+			/* translators: 1: name, 2: position, 3: new status */
+			echo '<li>' . esc_html( sprintf( __( '%1$s – %2$s → %3$s', 'troop_press' ), $b['name'], $b['position'], $labels[ $b['status'] ] ) ) . '</li>';
+		}
+		echo '</ul>';
+	}
+
 	submit_button( __( 'Apply results', 'troop_press' ), 'primary', '', false );
 	echo '</form></div>';
 }
@@ -1608,7 +1619,7 @@ function trp_el_handle_candidates() {
 				continue;
 			}
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT roster_id FROM {$apps} WHERE term_start = %s AND position_id = %d AND status = 'accepted' AND roster_id IS NOT NULL", $election['term_start'], $pid ) ) as $person ) {
+			foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT roster_id FROM {$apps} WHERE term_start = %s AND position_id = %d AND status = 'ballot' AND roster_id IS NOT NULL", $election['term_start'], $pid ) ) as $person ) {
 				$added += (int) $add( $race, (int) $person );
 			}
 		}
@@ -1887,6 +1898,65 @@ function trp_el_assign( $term, $roster_id, $position_id, $patrol_id = 0 ) {
 	return (bool) $wpdb->insert( $a, $data, $format );
 }
 
+/**
+ * Backup applications ("Waiting on Election") from this election's
+ * candidates, and what happens to them once results are applied: a winner's
+ * backup is withdrawn; anyone else's goes to the SPL pick list (positions the
+ * SPL chooses) or back to Submitted for review.
+ *
+ * @param array $election Election.
+ * @param array $results  From trp_el_results().
+ * @return array[] Each: id, name, position, status (new), note.
+ */
+function trp_el_backup_plan( $election, $results ) {
+	global $wpdb;
+	$cands = $results['cands'];
+	if ( ! $cands ) {
+		return array();
+	}
+	$won = array(); // roster ID => title won.
+	foreach ( $results['spl']['winners'] as $cid ) {
+		$won[ (int) $cands[ $cid ]['roster_id'] ] = __( 'Senior Patrol Leader', 'troop_press' );
+	}
+	foreach ( $results['pl'] as $r ) {
+		foreach ( $r['winners'] as $cid ) {
+			$won[ (int) $cands[ $cid ]['roster_id'] ] = __( 'Patrol Leader', 'troop_press' );
+		}
+	}
+	$ran  = array_unique( array_map( 'intval', wp_list_pluck( $cands, 'roster_id' ) ) );
+	$apps = $wpdb->prefix . 'trp_applications';
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+	$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, roster_id, position_id FROM {$apps} WHERE term_start = %s AND status = 'pending_election' AND roster_id IN (" . implode( ',', $ran ) . ')', $election['term_start'] ), ARRAY_A );
+
+	$plan = array();
+	foreach ( $rows as $row ) {
+		$rid = (int) $row['roster_id'];
+		foreach ( $cands as $c ) {
+			if ( (int) $c['roster_id'] === $rid ) {
+				$name = trp_el_name( $c );
+				break;
+			}
+		}
+		if ( isset( $won[ $rid ] ) ) {
+			$status = 'withdrawn';
+			/* translators: 1: position won, 2: election title */
+			$note = sprintf( __( 'Elected %1$s (%2$s).', 'troop_press' ), $won[ $rid ], $election['title'] );
+		} else {
+			$status = 'spl' === trp_app_position_method( (int) $row['position_id'] ) ? 'pick_list' : 'submitted';
+			/* translators: %s: election title */
+			$note = sprintf( __( 'Not elected (%s); backup application back in review.', 'troop_press' ), $election['title'] );
+		}
+		$plan[] = array(
+			'id'       => (int) $row['id'],
+			'name'     => $name,
+			'position' => trp_app_position_title( (int) $row['position_id'] ),
+			'status'   => $status,
+			'note'     => $note,
+		);
+	}
+	return $plan;
+}
+
 function trp_el_handle_apply() {
 	global $wpdb;
 	$election = trp_el_request();
@@ -1964,6 +2034,13 @@ function trp_el_handle_apply() {
 		}
 	}
 	// phpcs:enable
+
+	// Backup applications from candidates.
+	$apps = $wpdb->prefix . 'trp_applications';
+	foreach ( trp_el_backup_plan( $election, $results ) as $b ) {
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->query( $wpdb->prepare( "UPDATE {$apps} SET status = %s, reviewer_notes = TRIM(CONCAT(COALESCE(reviewer_notes, ''), '\n', %s)), updated_at = %s WHERE id = %d AND status = 'pending_election'", $b['status'], $b['note'], current_time( 'mysql', true ), $b['id'] ) );
+	}
 
 	$wpdb->update( trp_el_table( 'elections' ), array( 'status' => 'final' ), array( 'id' => (int) $election['id'] ) );
 	trp_el_done( $election, 'results', 'applied' );

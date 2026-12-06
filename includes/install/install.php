@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Bump this whenever the table definitions below change.
-define( 'TRP_DB_VERSION', '1.7.1' );
+define( 'TRP_DB_VERSION', '1.7.2' );
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -393,6 +393,15 @@ function trp_maybe_upgrade() {
 		$roster = $wpdb->prefix . 'trp_roster';
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$wpdb->query( "UPDATE {$apps} ap JOIN {$roster} r ON r.id = ap.roster_id SET ap.name_entered = LEFT(TRIM(CONCAT(COALESCE(NULLIF(r.goes_by, ''), r.first_name), ' ', r.last_name, IF(r.suffix IS NULL OR r.suffix = '', '', CONCAT(' ', r.suffix)))), 150)" );
+	}
+
+	// 1.7.2: "Add to Ballot" is its own status; it used to be "accepted" on an elected position.
+	if ( $installed && version_compare( $installed, '1.7.2', '<' ) ) {
+		global $wpdb;
+		$apps      = $wpdb->prefix . 'trp_applications';
+		$positions = $wpdb->prefix . 'trp_positions';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->query( "UPDATE {$apps} ap JOIN {$positions} pos ON pos.id = ap.position_id SET ap.status = 'ballot' WHERE ap.status = 'accepted' AND pos.selection_method = 'elected'" );
 	}
 
 	update_option( 'trp_db_version', TRP_DB_VERSION );

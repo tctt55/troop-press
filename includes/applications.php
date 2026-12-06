@@ -65,29 +65,49 @@ function trp_selection_methods() {
  * @return array code => label
  */
 function trp_app_statuses() {
+	// In review order (also the sort order on the Applications list).
 	return array(
-		'submitted' => __( 'Submitted', 'troop_press' ),
-		'follow_up' => __( 'Follow Up', 'troop_press' ),
-		'tentative' => __( 'Tentative', 'troop_press' ),
-		'accepted'  => __( 'Accepted / Add to Ballot', 'troop_press' ), // See trp_app_status_options().
-		'declined'  => __( 'Not selected', 'troop_press' ),
-		'withdrawn' => __( 'Withdrawn', 'troop_press' ),
+		'submitted'        => __( 'Submitted', 'troop_press' ),
+		'follow_up'        => __( 'Follow Up', 'troop_press' ),
+		'tentative'        => __( 'Further Review', 'troop_press' ),
+		'pending_election' => __( 'Waiting on Election', 'troop_press' ), // Backup: the scout is also running for SPL/PL.
+		'ballot'           => __( 'Add to Ballot', 'troop_press' ), // Elected positions.
+		'pick_list'        => __( 'SPL Pick List', 'troop_press' ), // Positions the SPL chooses.
+		'accepted'         => __( 'Accepted', 'troop_press' ), // Appointed: creates the assignment.
+		'declined'         => __( 'Not selected', 'troop_press' ),
+		'withdrawn'        => __( 'Withdrawn', 'troop_press' ),
 	);
 }
 
 /**
- * Status choices worded for a position: for elected positions "accepted"
- * means the scout goes on the ballot, so it reads "Add to Ballot".
+ * Which statuses fit a position, by how it is filled.
  *
- * @param string|null $method Position's selection method; null for the combined wording (filters).
+ * @param string|null $method Position's selection method; null for all (filters).
  * @return array code => label
  */
 function trp_app_status_options( $method = null ) {
 	$options = trp_app_statuses();
-	if ( null !== $method ) {
-		$options['accepted'] = 'elected' === $method ? __( 'Add to Ballot', 'troop_press' ) : __( 'Accepted', 'troop_press' );
+	if ( null === $method ) {
+		return $options;
 	}
-	return $options;
+	$skip = array(
+		'elected'     => array( 'pending_election', 'pick_list', 'accepted' ),
+		'spl'         => array( 'ballot' ),
+		'coordinator' => array( 'ballot', 'pick_list' ),
+	);
+	$skip = isset( $skip[ $method ] ) ? $skip[ $method ] : $skip['coordinator'];
+	return array_diff_key( $options, array_flip( $skip ) );
+}
+
+/**
+ * How the position an application is for is filled.
+ *
+ * @param int $position_id Position.
+ * @return string elected|spl|coordinator
+ */
+function trp_app_position_method( $position_id ) {
+	$all = trp_app_all_positions();
+	return isset( $all[ (int) $position_id ] ) && $all[ (int) $position_id ]['selection_method'] ? $all[ (int) $position_id ]['selection_method'] : 'coordinator';
 }
 
 /**
@@ -97,10 +117,9 @@ function trp_app_status_options( $method = null ) {
  * @param int    $position_id Position applied for.
  * @return string
  */
-function trp_app_status_label( $status, $position_id ) {
-	$all     = trp_app_all_positions();
-	$method  = isset( $all[ (int) $position_id ] ) ? $all[ (int) $position_id ]['selection_method'] : 'coordinator';
-	$options = trp_app_status_options( $method );
+function trp_app_status_label( $status, $position_id = 0 ) {
+	// Each status now has its own code, so the label no longer depends on the position.
+	$options = trp_app_statuses();
 	return isset( $options[ $status ] ) ? $options[ $status ] : (string) $status;
 }
 

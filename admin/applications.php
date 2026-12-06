@@ -392,6 +392,25 @@ function trp_app_render_review( $key, $entity, $id ) {
 	<?php
 }
 
+/**
+ * Review save: the status must be one offered for the position (e.g. no
+ * "Accepted" for SPL, which is elected).
+ *
+ * @param array $data Review fields.
+ * @param int   $id   Application ID.
+ * @return string[] Errors.
+ */
+function trp_app_validate_review( $data, $id ) {
+	global $wpdb;
+	$position = (int) $wpdb->get_var( $wpdb->prepare( "SELECT position_id FROM {$wpdb->prefix}trp_applications WHERE id = %d", $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$options  = trp_app_status_options( trp_app_position_method( $position ) );
+	if ( isset( $data['status'] ) && ! isset( $options[ $data['status'] ] ) ) {
+		/* translators: 1: status, 2: position */
+		return array( sprintf( __( '"%1$s" is not used for %2$s. Choose one of the statuses listed.', 'troop_press' ), trp_app_status_label( $data['status'] ), trp_app_position_title( $position ) ) );
+	}
+	return array();
+}
+
 /* ----- Accepting makes the assignment ----- */
 
 /**

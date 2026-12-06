@@ -523,6 +523,7 @@ function trp_admin_entities() {
 			'edit_label'    => __( 'Review', 'troop_press' ),
 			'timestamps'    => true,
 			'after_save'    => 'trp_app_after_save', // Accepting makes the POR assignment.
+			'validate'      => 'trp_app_validate_review', // The status must fit how the position is filled.
 			'fields'        => array(
 				'status'         => array(
 					'label'    => __( 'Status', 'troop_press' ),
@@ -577,7 +578,8 @@ function trp_admin_entities() {
 					'name'       => array( 'COALESCE(r.last_name, ap.name_entered)', 'r.first_name' ),
 					'position'   => array( 'COALESCE(pp.sort_order, pos.sort_order)', 'pos.parent_id IS NOT NULL', 'pos.sort_order' ),
 					'patrol'     => array( 'pt.name' ),
-					'status'     => array( 'ap.status' ),
+					// Review order (as listed in trp_app_statuses()), not alphabetical; then by name.
+					'status'     => array( "FIELD(ap.status, '" . implode( "', '", array_map( 'esc_sql', array_keys( trp_app_statuses() ) ) ) . "')", 'COALESCE(r.last_name, ap.name_entered)', 'r.first_name' ),
 					'term'       => array( 'ap.term_start' ),
 					'created_at' => array( 'ap.created_at' ),
 				),
