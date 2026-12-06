@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Bump this whenever the table definitions below change.
-define( 'TRP_DB_VERSION', '1.6.0' );
+define( 'TRP_DB_VERSION', '1.7.0' );
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -168,6 +168,93 @@ function trp_create_tables() {
 	dbDelta( $sql_patrols );
 	dbDelta( $sql_patrol_members );
 	dbDelta( $sql_applications );
+
+	trp_create_election_tables( $charset );
+}
+
+/**
+ * Election tables (1.7.0).
+ *   trp_elections            One election: term, methods (copied from Settings, editable), status.
+ *   trp_election_candidates  Who is on the ballot for SPL / PL (patrol_id for per-patrol PL races).
+ *   trp_election_voters      Who gets a ballot, and which sections it has.
+ *   trp_election_ballots     One row per paper ballot. spl / pl are comma lists in rank
+ *                            order of candidate IDs ("osp" = Move to OS Patrol);
+ *                            NULL = section not on that ballot.
+ *
+ * @param string $charset Charset/collation clause.
+ */
+function trp_create_election_tables( $charset ) {
+	global $wpdb;
+
+	$elections  = $wpdb->prefix . 'trp_elections';
+	$candidates = $wpdb->prefix . 'trp_election_candidates';
+	$voters     = $wpdb->prefix . 'trp_election_voters';
+	$ballots    = $wpdb->prefix . 'trp_election_ballots';
+
+	dbDelta(
+		"CREATE TABLE {$elections} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  title varchar(150) NOT NULL,
+  term_start date NOT NULL,
+  election_date date DEFAULT NULL,
+  status varchar(20) NOT NULL DEFAULT 'setup',
+  mode varchar(20) NOT NULL DEFAULT 'offline',
+  anonymous tinyint(1) NOT NULL DEFAULT 0,
+  spl_method varchar(30) NOT NULL DEFAULT 'troop_ranked',
+  pl_method varchar(30) NOT NULL DEFAULT 'patrol',
+  pl_seats tinyint(3) unsigned NOT NULL DEFAULT 4,
+  max_ranks tinyint(3) unsigned NOT NULL DEFAULT 4,
+  pl_patrols varchar(255) DEFAULT NULL,
+  tiebreaks text DEFAULT NULL,
+  created_at datetime DEFAULT NULL,
+  updated_at datetime DEFAULT NULL,
+  PRIMARY KEY  (id),
+  KEY term_start (term_start)
+) {$charset};"
+	);
+
+	dbDelta(
+		"CREATE TABLE {$candidates} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  election_id bigint(20) unsigned NOT NULL,
+  race varchar(10) NOT NULL,
+  roster_id bigint(20) unsigned NOT NULL,
+  patrol_id bigint(20) unsigned DEFAULT NULL,
+  sort_order int(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY  (id),
+  KEY election_race (election_id,race)
+) {$charset};"
+	);
+
+	dbDelta(
+		"CREATE TABLE {$voters} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  election_id bigint(20) unsigned NOT NULL,
+  roster_id bigint(20) unsigned NOT NULL,
+  patrol_id bigint(20) unsigned DEFAULT NULL,
+  votes_spl tinyint(1) NOT NULL DEFAULT 1,
+  votes_pl tinyint(1) NOT NULL DEFAULT 0,
+  osp_option tinyint(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY  (id),
+  UNIQUE KEY election_person (election_id,roster_id)
+) {$charset};"
+	);
+
+	dbDelta(
+		"CREATE TABLE {$ballots} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  election_id bigint(20) unsigned NOT NULL,
+  voter_id bigint(20) unsigned DEFAULT NULL,
+  patrol_id bigint(20) unsigned DEFAULT NULL,
+  spl varchar(255) DEFAULT NULL,
+  pl varchar(255) DEFAULT NULL,
+  created_at datetime DEFAULT NULL,
+  updated_at datetime DEFAULT NULL,
+  PRIMARY KEY  (id),
+  KEY election_id (election_id),
+  KEY voter_id (voter_id)
+) {$charset};"
+	);
 }
 
 /**

@@ -20,6 +20,7 @@ require_once __DIR__ . '/import.php';
 require_once __DIR__ . '/patrol-members.php';
 require_once __DIR__ . '/applications.php';
 require_once __DIR__ . '/assignment-board.php';
+require_once __DIR__ . '/elections.php';
 
 /* ----- URLs and request helpers ----- */
 
@@ -100,7 +101,7 @@ function trp_admin_groups() {
 		array(
 			'por' => array(
 				'label' => __( 'POR', 'troop_press' ),
-				'keys'  => array( 'positions', 'assignments', 'assignment-board', 'applications' ),
+				'keys'  => array( 'positions', 'assignments', 'assignment-board', 'applications', 'elections' ), // Elections only when turned on in Settings.
 			),
 		)
 	);
@@ -276,7 +277,7 @@ add_action( 'admin_init', 'trp_admin_register_screen_options' );
  * Hide our one-time notice parameters from the address bar.
  */
 function trp_admin_removable_query_args( $args ) {
-	return array_merge( $args, array( 'trp_saved', 'trp_deleted', 'trp_blocked' ) );
+	return array_merge( $args, array( 'trp_saved', 'trp_deleted', 'trp_blocked', 'trp_locked' ) );
 }
 add_filter( 'removable_query_args', 'trp_admin_removable_query_args' );
 
@@ -336,6 +337,13 @@ function trp_admin_render_notices() {
 	if ( $blocked ) {
 		/* translators: %d: number of records */
 		$message = sprintf( _n( '%d record was not deleted because it is still in use (by assignments, patrol assignments, applications or sub-positions). Remove those first, or mark it inactive.', '%d records were not deleted because they are still in use (by assignments, patrol assignments, applications or sub-positions). Remove those first, or mark them inactive.', $blocked, 'troop_press' ), $blocked );
+		echo '<div class="notice notice-error is-dismissible"><p>' . esc_html( $message ) . '</p></div>';
+	}
+
+	$locked = isset( $_GET['trp_locked'] ) ? absint( $_GET['trp_locked'] ) : 0;
+	if ( $locked ) {
+		/* translators: %d: number of records */
+		$message = sprintf( _n( '%d record was not deleted because its term is locked.', '%d records were not deleted because their term is locked.', $locked, 'troop_press' ), $locked );
 		echo '<div class="notice notice-error is-dismissible"><p>' . esc_html( $message ) . '</p></div>';
 	}
 	// phpcs:enable
@@ -1084,7 +1092,10 @@ function trp_admin_handle_save() {
 		}
 
 		if ( $ok ) {
-			wp_safe_redirect( trp_admin_url( $key, array( 'trp_saved' => 1 ) ) );
+			// 'redirect_cb' can send the user somewhere else after saving (e.g. a new election's setup screen).
+			$saved_id = $id ? $id : (int) $wpdb->insert_id;
+			$url      = ! empty( $entity['redirect_cb'] ) && is_callable( $entity['redirect_cb'] ) ? call_user_func( $entity['redirect_cb'], $saved_id, ! $id ) : '';
+			wp_safe_redirect( $url ? $url : trp_admin_url( $key, array( 'trp_saved' => 1 ) ) );
 			exit;
 		}
 
@@ -1150,8 +1161,14 @@ function trp_admin_delete_records( $key, $ids ) {
 	$entity  = trp_admin_entities()[ $key ];
 	$deleted = 0;
 	$blocked = 0;
+	$locked  = 0;
 
 	foreach ( array_unique( array_filter( array_map( 'absint', $ids ) ) ) as $id ) {
+		// 'can_delete' callback, e.g. assignments in a locked term.
+		if ( ! empty( $entity['can_delete'] ) && is_callable( $entity['can_delete'] ) && ! call_user_func( $entity['can_delete'], $id ) ) {
+			++$locked;
+			continue;
+		}
 		// 'in_use' is one reference check or a list of them.
 		$checks = empty( $entity['in_use'] ) ? array() : ( isset( $entity['in_use']['table'] ) ? array( $entity['in_use'] ) : $entity['in_use'] );
 		foreach ( $checks as $use ) {
@@ -1163,11 +1180,19 @@ function trp_admin_delete_records( $key, $ids ) {
 		}
 		if ( $wpdb->delete( $entity['table'], array( 'id' => $id ), array( '%d' ) ) ) {
 			++$deleted;
+			// 'on_delete' removes rows that belong to the record (e.g. an election's ballots).
+			if ( ! empty( $entity['on_delete'] ) && is_callable( $entity['on_delete'] ) ) {
+				call_user_func( $entity['on_delete'], $id );
+			}
 		}
 	}
 
-	return array(
+	$result = array(
 		'trp_deleted' => $deleted,
 		'trp_blocked' => $blocked,
 	);
+	if ( $locked ) {
+		$result['trp_locked'] = $locked;
+	}
+	return $result;
 }

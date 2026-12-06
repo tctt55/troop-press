@@ -96,6 +96,9 @@ function trp_pm_ajax_move() {
 	if ( ! trp_term_is_start( $term ) || ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$roster} WHERE id = %d", $roster_id ) ) ) {
 		wp_send_json_error();
 	}
+	if ( trp_term_is_locked( $term ) ) {
+		wp_send_json_error( array( 'message' => trp_term_locked_message( $term ) ) );
+	}
 	if ( $patrol_id && ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$patrols} WHERE id = %d", $patrol_id ) ) ) {
 		wp_send_json_error();
 	}
@@ -140,6 +143,9 @@ function trp_pm_handle_copy() {
 	if ( ! trp_term_is_start( $to ) || ! trp_term_is_start( $from ) || $to === $from ) {
 		wp_safe_redirect( trp_pm_page_url( array( 'term' => $to ) ) );
 		exit;
+	}
+	if ( trp_term_is_locked( $to ) ) {
+		wp_die( esc_html( trp_term_locked_message( $to ) ), '', array( 'back_link' => true ) );
 	}
 
 	$members = $wpdb->prefix . 'trp_patrol_members';
@@ -208,6 +214,8 @@ function trp_pm_assets() {
 .trp-pm-card{margin:0 0 4px;padding:5px 8px;background:#f6f7f7;border:1px solid #dcdcde;border-radius:3px;cursor:grab;display:flex;justify-content:space-between;gap:6px}
 .trp-pm-card .trp-pm-age{color:#646970}
 .trp-pm-card.is-saving{opacity:.5}
+.trp-pm-board.is-locked .trp-pm-card{cursor:default}
+.trp-term-lock{margin:0}
 .trp-pm-card.is-hidden{display:none}
 .trp-pm-placeholder{height:28px;margin:0 0 4px;border:1px dashed #2271b1;border-radius:3px;background:#f0f6fc}
 .trp-pm-status{min-height:1.5em;color:#646970}
@@ -243,7 +251,8 @@ jQuery( function ( $ ) {
 		$status.text( text ).toggleClass( "is-error", !! isError );
 	}
 
-	$( ".trp-pm-list" ).sortable( {
+	// Locked term: no dragging (the server refuses changes too).
+	$( ".trp-pm-board:not(.is-locked) .trp-pm-list" ).sortable( {
 		connectWith: ".trp-pm-list",
 		items: ".trp-pm-card",
 		placeholder: "trp-pm-placeholder",
@@ -361,6 +370,10 @@ function trp_pm_render_page() {
 	$terms     = trp_term_options();
 	$requested = isset( $_GET['term'] ) ? sanitize_text_field( wp_unslash( $_GET['term'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$term_id   = isset( $terms[ $requested ] ) ? $requested : trp_term_current()['start'];
+	$locked    = trp_term_is_locked( $term_id );
+	foreach ( $terms as $start => $label ) {
+		$terms[ $start ] = trp_term_option_label( $start, $label );
+	}
 
 	$members_t = $wpdb->prefix . 'trp_patrol_members';
 	$roster_t  = $wpdb->prefix . 'trp_roster';
@@ -420,7 +433,9 @@ function trp_pm_render_page() {
 			<noscript><?php submit_button( __( 'Show', 'troop_press' ), 'secondary', '', false ); ?></noscript>
 		</form>
 
-		<?php if ( count( $terms ) > 1 ) : ?>
+		<?php trp_term_lock_control( $term_id, 'trp-patrol-members' ); ?>
+
+		<?php if ( count( $terms ) > 1 && ! $locked ) : ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="trp_patrol_copy">
 				<input type="hidden" name="term" value="<?php echo esc_attr( $term_id ); ?>">
@@ -453,9 +468,11 @@ function trp_pm_render_page() {
 		</p></div>
 	<?php endif; ?>
 
+	<?php trp_term_lock_notice( $term_id ); ?>
+
 	<p class="description"><?php esc_html_e( 'Drag scouts between columns. Each move is saved straight away. Numbers on the cards are ages.', 'troop_press' ); ?></p>
 
-	<div class="trp-pm-board" data-term="<?php echo esc_attr( $term_id ); ?>">
+	<div class="trp-pm-board<?php echo $locked ? ' is-locked' : ''; ?>" data-term="<?php echo esc_attr( $term_id ); ?>">
 		<div class="trp-pm-unassigned">
 			<?php trp_pm_column( 0, __( 'Unassigned', 'troop_press' ), $by_patrol[0] ); ?>
 		</div>

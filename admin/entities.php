@@ -420,6 +420,7 @@ function trp_admin_entities() {
 			'plural'   => __( 'Assignments', 'troop_press' ),
 			'singular' => __( 'Assignment', 'troop_press' ),
 			'validate' => 'trp_admin_validate_assignment',
+			'can_delete' => 'trp_admin_assignment_deletable',
 			'fields'   => array(
 				'term_start'  => array(
 					'label'       => __( 'Term', 'troop_press' ),
@@ -848,8 +849,31 @@ function trp_admin_validate_position( $data, $id = 0 ) {
  * @param int   $id   Assignment being edited, 0 for new.
  * @return string[] Error messages.
  */
+/**
+ * Assignments in a locked term cannot be deleted.
+ *
+ * @param int $id Assignment ID.
+ * @return bool
+ */
+function trp_admin_assignment_deletable( $id ) {
+	global $wpdb;
+	$term = $wpdb->get_var( $wpdb->prepare( "SELECT term_start FROM {$wpdb->prefix}trp_assignments WHERE id = %d", $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	return ! ( $term && trp_term_is_locked( $term ) );
+}
+
 function trp_admin_validate_assignment( $data, $id = 0 ) {
 	global $wpdb;
+
+	// Locked terms: no changes into, or out of, them.
+	if ( trp_term_is_locked( $data['term_start'] ) ) {
+		return array( trp_term_locked_message( $data['term_start'] ) );
+	}
+	if ( $id ) {
+		$old_term = $wpdb->get_var( $wpdb->prepare( "SELECT term_start FROM {$wpdb->prefix}trp_assignments WHERE id = %d", $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( $old_term && trp_term_is_locked( $old_term ) ) {
+			return array( trp_term_locked_message( $old_term ) );
+		}
+	}
 
 	if ( $data['start_date'] && $data['end_date'] && $data['end_date'] < $data['start_date'] ) {
 		return array( __( 'End date cannot be before the start date.', 'troop_press' ) );

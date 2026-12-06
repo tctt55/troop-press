@@ -113,6 +113,9 @@ function trp_por_roster_shortcode( $atts ) {
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$main = $wpdb->get_results( "SELECT id, title, is_active FROM {$positions} WHERE parent_id IS NULL ORDER BY category DESC, sort_order, title", ARRAY_A );
 
+	// Names follow TroopPress > Settings > Sort names by (after any set order).
+	$name_order = trp_name_order_sql( 'r' );
+
 	$placeholders = implode( ',', array_fill( 0, count( $terms ), '%s' ) );
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 	$rows = $wpdb->get_results(
@@ -126,7 +129,7 @@ function trp_por_roster_shortcode( $atts ) {
 			JOIN {$positions} pos ON pos.id = a.position_id
 			LEFT JOIN {$patrols} pt ON pt.id = a.patrol_id
 			WHERE a.term_start IN ({$placeholders})
-			ORDER BY pos.parent_id IS NOT NULL, pos.sort_order, a.sort_order, r.last_name, r.first_name",
+			ORDER BY pos.parent_id IS NOT NULL, pos.sort_order, a.sort_order, {$name_order}",
 			$terms
 		),
 		ARRAY_A

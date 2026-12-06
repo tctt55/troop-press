@@ -65,6 +65,7 @@ function trp_settings_sanitize( $input ) {
 	$clean['term_length'] = isset( $input['term_length'] ) && 6 === (int) $input['term_length'] ? 6 : 12;
 	$clean['term1_name']  = $text( 'term1_name', 30 );
 	$clean['term2_name']  = $text( 'term2_name', 30 );
+	$clean['name_sort']   = isset( $input['name_sort'] ) && 'first' === $input['name_sort'] ? 'first' : 'last';
 
 	foreach ( array( 'term1', 'term2' ) as $term ) {
 		$month = isset( $input[ $term . '_month' ] ) ? (int) $input[ $term . '_month' ] : 0;
@@ -124,6 +125,22 @@ function trp_settings_sanitize( $input ) {
 			/* translators: %s: list of rejected addresses */
 			add_settings_error( 'trp_settings', 'trp_' . $key, sprintf( __( 'These are not valid email addresses and were left out: %s', 'troop_press' ), implode( ', ', $bad ) ) );
 		}
+	}
+
+	// Elections.
+	$clean['elections_enabled']   = empty( $input['elections_enabled'] ) ? 0 : 1;
+	$clean['elections_anonymous'] = empty( $input['elections_anonymous'] ) ? 0 : 1;
+	$modes                        = trp_election_modes();
+	$mode                         = isset( $input['elections_mode'] ) ? (string) $input['elections_mode'] : '';
+	$clean['elections_mode']      = isset( $modes[ $mode ] ) && $modes[ $mode ]['available'] ? $mode : 'offline';
+	if ( isset( $input['elections_spl'] ) && isset( trp_election_spl_methods()[ $input['elections_spl'] ] ) ) {
+		$clean['elections_spl'] = $input['elections_spl'];
+	}
+	if ( isset( $input['elections_pl'] ) && isset( trp_election_pl_methods()[ $input['elections_pl'] ] ) ) {
+		$clean['elections_pl'] = $input['elections_pl'];
+	}
+	if ( $clean['elections_anonymous'] && 'troop_pool' === $clean['elections_pl'] ) {
+		add_settings_error( 'trp_settings', 'trp_elections_anon', __( 'Anonymous ballots are on, but patrol leaders are chosen from one list with scouts joining their top choice\'s patrol. That needs each scout\'s name on their ballot, so scouts will have to be placed in patrols by hand.', 'troop_press' ), 'warning' );
 	}
 
 	return $clean;
@@ -257,6 +274,17 @@ function trp_settings_render_page() {
 						<p class="description"><?php esc_html_e( 'Each term ends the day before the next one starts. Updated when you save. Changing these dates later does not move existing assignments or patrols; they keep the term they were saved in.', 'troop_press' ); ?></p>
 					</td>
 				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Sort names by', 'troop_press' ); ?></th>
+					<td>
+						<fieldset>
+							<legend class="screen-reader-text"><?php esc_html_e( 'Sort names by', 'troop_press' ); ?></legend>
+							<label><input type="radio" name="trp_settings[name_sort]" value="last" <?php checked( 'last', $s['name_sort'] ); ?>> <?php esc_html_e( 'Last name', 'troop_press' ); ?></label><br>
+							<label><input type="radio" name="trp_settings[name_sort]" value="first" <?php checked( 'first', $s['name_sort'] ); ?>> <?php esc_html_e( 'First name', 'troop_press' ); ?></label>
+							<p class="description"><?php esc_html_e( 'Order of names within each position on the POR list ([trp_por_roster]) and on Bulk Assign. Names you have put in a set order on Bulk Assign keep that order; use its A–Z button to go back to name order.', 'troop_press' ); ?></p>
+						</fieldset>
+					</td>
+				</tr>
 			</table>
 
 			<h2 id="applications"><?php esc_html_e( 'POR Applications', 'troop_press' ); ?></h2>
@@ -332,6 +360,57 @@ function trp_settings_render_page() {
 						<label><input type="checkbox" name="trp_settings[apps_cc_scout]" value="1" <?php checked( 1, (int) $s['apps_cc_scout'] ); ?>> <?php esc_html_e( 'Send a copy to the scout', 'troop_press' ); ?></label><br>
 						<label><input type="checkbox" name="trp_settings[apps_cc_parent]" value="1" <?php checked( 1, (int) $s['apps_cc_parent'] ); ?>> <?php esc_html_e( 'Send a copy to the parent', 'troop_press' ); ?></label>
 						<p class="description"><?php esc_html_e( 'The copy shows what was submitted. It does not include the requirements check, which only goes to the addresses above.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+			</table>
+
+			<h2 id="elections"><?php esc_html_e( 'Elections', 'troop_press' ); ?></h2>
+			<p><?php esc_html_e( 'Defaults for new elections. Each election can be set differently when you create it.', 'troop_press' ); ?></p>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Elections', 'troop_press' ); ?></th>
+					<td>
+						<label><input type="checkbox" name="trp_settings[elections_enabled]" value="1" <?php checked( 1, (int) $s['elections_enabled'] ); ?>> <?php esc_html_e( 'Run POR elections in TroopPress', 'troop_press' ); ?></label>
+						<p class="description"><?php esc_html_e( 'Shows Elections under POR, where you set up each election, print ballots, enter them and count the votes. (Elections screens are still being built.)', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Voting', 'troop_press' ); ?></th>
+					<td>
+						<fieldset>
+							<legend class="screen-reader-text"><?php esc_html_e( 'Voting', 'troop_press' ); ?></legend>
+							<?php foreach ( trp_election_modes() as $value => $mode ) : ?>
+								<label<?php echo $mode['available'] ? '' : ' style="color:#646970"'; ?>><input type="radio" name="trp_settings[elections_mode]" value="<?php echo esc_attr( $value ); ?>" <?php checked( $value, $s['elections_mode'] ); ?><?php disabled( ! $mode['available'] ); ?>> <?php echo esc_html( $mode['label'] ); ?></label><br>
+							<?php endforeach; ?>
+						</fieldset>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Anonymous ballots', 'troop_press' ); ?></th>
+					<td>
+						<label><input type="checkbox" name="trp_settings[elections_anonymous]" value="1" <?php checked( 1, (int) $s['elections_anonymous'] ); ?>> <?php esc_html_e( 'Ballots do not show or record who voted', 'troop_press' ); ?></label>
+						<p class="description"><?php esc_html_e( 'When off, each ballot is printed with the scout\'s name and patrol, and it is recorded who voted (not shown on results). Needed if scouts join the patrol of the patrol leader they ranked first.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-elections-spl"><?php esc_html_e( 'Senior Patrol Leader', 'troop_press' ); ?></label></th>
+					<td>
+						<select id="trp-elections-spl" name="trp_settings[elections_spl]">
+							<?php foreach ( trp_election_spl_methods() as $value => $label ) : ?>
+								<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $s['elections_spl'] ); ?>><?php echo esc_html( $label ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description"><?php esc_html_e( 'Ranked choice: scouts number the candidates in order. If no one has more than half of the first choices, the candidate with the fewest is dropped and those ballots go to their next choice, until someone has a majority.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-elections-pl"><?php esc_html_e( 'Patrol Leaders', 'troop_press' ); ?></label></th>
+					<td>
+						<select id="trp-elections-pl" name="trp_settings[elections_pl]">
+							<?php foreach ( trp_election_pl_methods() as $value => $label ) : ?>
+								<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $s['elections_pl'] ); ?>><?php echo esc_html( $label ); ?></option>
+							<?php endforeach; ?>
+						</select>
 					</td>
 				</tr>
 			</table>

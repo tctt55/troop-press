@@ -90,6 +90,9 @@ function trp_ab_term_options() {
 		}
 	}
 	krsort( $options );
+	foreach ( $options as $start => $label ) {
+		$options[ $start ] = trp_term_option_label( $start, $label );
+	}
 	return $options;
 }
 
@@ -165,7 +168,7 @@ function trp_ab_card_html( $a, $use_patrol ) {
 	$name = trp_ab_display_name( $a );
 	ob_start();
 	?>
-	<li class="trp-ab-card" data-id="<?php echo (int) $a['id']; ?>" data-person="<?php echo (int) $a['roster_id']; ?>">
+	<li class="trp-ab-card" data-id="<?php echo (int) $a['id']; ?>" data-person="<?php echo (int) $a['roster_id']; ?>" data-sort="<?php echo esc_attr( trp_name_sort_key( $a ) ); ?>" data-order="<?php echo (int) $a['sort_order']; ?>">
 		<div class="trp-ab-row">
 			<span class="trp-ab-name"><?php echo esc_html( $name ); ?></span>
 			<a class="trp-ab-edit" href="<?php echo esc_url( trp_admin_url( 'assignments', array( 'action' => 'edit', 'id' => (int) $a['id'] ) ) ); ?>" title="<?php esc_attr_e( 'Edit note, dates and more', 'troop_press' ); ?>">✎</a>
@@ -231,6 +234,9 @@ function trp_ab_ajax() {
 	if ( ! trp_term_is_start( $term ) ) {
 		trp_ab_fail();
 	}
+	if ( trp_term_is_locked( $term ) ) {
+		trp_ab_fail( trp_term_locked_message( $term ) );
+	}
 
 	$assign    = $wpdb->prefix . 'trp_assignments';
 	$roster    = $wpdb->prefix . 'trp_roster';
@@ -281,10 +287,12 @@ function trp_ab_ajax() {
 			if ( $error ) {
 				trp_ab_fail( $error );
 			}
-			if ( false === $wpdb->update( $assign, array( 'position_id' => $position ), array( 'id' => $id ), array( '%d' ), array( '%d' ) ) ) {
+			// Back to name order in the new position (the page saves a set order if that list has one).
+			if ( false === $wpdb->update( $assign, array( 'position_id' => $position, 'sort_order' => 0 ), array( 'id' => $id ), array( '%d', '%d' ), array( '%d' ) ) ) {
 				trp_ab_fail();
 			}
 			$row['position_id'] = $position;
+			$row['sort_order']  = 0;
 			wp_send_json_success( array( 'html' => trp_ab_card_html( $row, trp_ab_position_uses_patrol( $position ) ) ) );
 			break;
 
@@ -318,6 +326,15 @@ function trp_ab_ajax() {
 			}
 			wp_send_json_success();
 			break;
+
+		case 'reset':
+			// Back to name order: sort_order 0 lets the name sort setting decide.
+			$ids = isset( $_POST['positions'] ) ? array_filter( array_map( 'absint', (array) wp_unslash( $_POST['positions'] ) ) ) : array();
+			foreach ( $ids as $pid ) {
+				$wpdb->query( $wpdb->prepare( "UPDATE {$assign} SET sort_order = 0 WHERE term_start = %s AND position_id = %d", $term, $pid ) );
+			}
+			wp_send_json_success();
+			break;
 	}
 	// phpcs:enable
 
@@ -340,6 +357,9 @@ function trp_ab_handle_copy() {
 	if ( ! trp_term_is_start( $to ) || ! trp_term_is_start( $from ) || $to === $from ) {
 		wp_safe_redirect( trp_ab_page_url( array( 'term' => $to ) ) );
 		exit;
+	}
+	if ( trp_term_is_locked( $to ) ) {
+		wp_die( esc_html( trp_term_locked_message( $to ) ), '', array( 'back_link' => true ) );
 	}
 
 	$assign    = $wpdb->prefix . 'trp_assignments';
@@ -438,6 +458,11 @@ function trp_ab_assets() {
 .trp-ab-head h2{font-size:14px;margin:0;flex:1}
 .trp-ab-head small{display:block;font-weight:400;color:#646970}
 .trp-ab-count{background:#dcdcde;border-radius:10px;padding:0 8px;font-size:12px}
+.trp-ab-az{border:0;background:none;color:#2271b1;font-size:11px;cursor:pointer;padding:0 2px}
+.trp-ab-az:hover{text-decoration:underline}
+.trp-ab-board.is-locked .trp-ab-remove,.trp-ab-board.is-locked .trp-ab-az{display:none}
+.trp-ab-board.is-locked .trp-ab-card,.trp-ab-board.is-locked .trp-ab-pool-card{cursor:default}
+.trp-term-lock{margin:0}
 .trp-ab-subs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
 .trp-ab-sub-title{margin:6px 10px 0;font-size:12px;font-weight:600;color:#50575e}
 .trp-ab-list{list-style:none;margin:0;padding:6px;min-height:40px;border-radius:3px}
@@ -518,14 +543,49 @@ jQuery( function ( $ ) {
 		applyFilter();
 	}
 	function saveOrder( $list ) {
-		var ids = $list.children( ".trp-ab-card" ).map( function () {
-			return $( this ).attr( "data-id" );
-		} ).get();
-		return ids.length ? post( "order", { position: $list.data( "position" ), ids: ids } ) : $.when();
+		var $cards = $list.children( ".trp-ab-card" ),
+			ids = $cards.map( function () {
+				return $( this ).attr( "data-id" );
+			} ).get();
+		if ( ! ids.length ) {
+			return $.when();
+		}
+		return post( "order", { position: $list.data( "position" ), ids: ids } ).then( function ( d ) {
+			$cards.each( function ( i ) {
+				$( this ).attr( "data-order", i + 1 );
+			} );
+			return d;
+		} );
+	}
+	// A list someone has put in a set order (by dragging); otherwise names decide.
+	function hasSetOrder( $list ) {
+		return $list.children( ".trp-ab-card" ).filter( function () {
+			return $( this ).attr( "data-order" ) !== "0";
+		} ).length > 0;
+	}
+	// Put a card where it belongs by name (Settings > Sort names by).
+	function placeByName( $list, $card ) {
+		var key = $card.attr( "data-sort" ) || "", $before = null;
+		$list.children( ".trp-ab-card" ).not( $card ).each( function () {
+			if ( ( $( this ).attr( "data-sort" ) || "" ).localeCompare( key ) > 0 ) {
+				$before = $( this );
+				return false;
+			}
+		} );
+		if ( $before ) {
+			$card.insertBefore( $before );
+		} else {
+			$list.append( $card );
+		}
+	}
+	// After an add or move: name order, saved only if the list has a set order.
+	function settle( $list, $card ) {
+		placeByName( $list, $card );
+		return hasSetOrder( $list ) ? saveOrder( $list ) : $.when();
 	}
 
 	// Scouts list: drag a copy onto a position.
-	$( ".trp-ab-pool-card" ).draggable( {
+	$( ".trp-ab-board:not(.is-locked) .trp-ab-pool-card" ).draggable( {
 		helper: "clone",
 		appendTo: "body",
 		zIndex: 100000,
@@ -536,20 +596,25 @@ jQuery( function ( $ ) {
 		}
 	} );
 
-	$( ".trp-ab-list" ).droppable( {
+	$( ".trp-ab-board:not(.is-locked) .trp-ab-list" ).droppable( {
 		accept: ".trp-ab-pool-card",
 		greedy: true,
 		tolerance: "pointer",
 		classes: { "ui-droppable-hover": "is-over" },
 		drop: function ( e, ui ) {
 			var $list = $( this ),
-				$temp = $( "<li class=\"trp-ab-card is-saving\"></li>" ).text( ui.draggable.find( ".trp-ab-name" ).text() ).appendTo( $list );
+				$temp = $( "<li class=\"trp-ab-card is-saving\" data-order=\"0\"></li>" )
+					.text( ui.draggable.find( ".trp-ab-name" ).text() )
+					.attr( "data-sort", ui.draggable.attr( "data-sort" ) );
+			placeByName( $list, $temp );
 			setStatus( trpAb.saving );
 			post( "add", { person: ui.draggable.attr( "data-person" ), position: $list.data( "position" ) } ).then( function ( d ) {
-				$temp.replaceWith( d.html );
+				var $new = $( d.html );
+				$temp.replaceWith( $new );
 				refresh();
-				setStatus( trpAb.saved );
-				return saveOrder( $list );
+				return settle( $list, $new ).then( function () {
+					setStatus( trpAb.saved );
+				} );
 			} ).fail( function ( msg ) {
 				$temp.remove();
 				refresh();
@@ -560,7 +625,7 @@ jQuery( function ( $ ) {
 	} );
 
 	// Assigned cards: move between positions or reorder.
-	$( ".trp-ab-list" ).sortable( {
+	$( ".trp-ab-board:not(.is-locked) .trp-ab-list" ).sortable( {
 		connectWith: ".trp-ab-list",
 		items: ".trp-ab-card",
 		cancel: "input,textarea,button,select,option,a",
@@ -573,8 +638,9 @@ jQuery( function ( $ ) {
 			post( "move", { id: $card.attr( "data-id" ), position: $to.data( "position" ) } ).then( function ( d ) {
 				var $new = $( d.html );
 				$card.replaceWith( $new );
-				setStatus( trpAb.saved );
-				return saveOrder( $to );
+				return settle( $to, $new ).then( function () {
+					setStatus( trpAb.saved );
+				} );
 			} ).fail( function ( msg ) {
 				$card.removeClass( "is-saving" ).appendTo( $from );
 				refresh();
@@ -621,6 +687,29 @@ jQuery( function ( $ ) {
 		} );
 	} );
 
+	// A–Z: drop any set order in this position and go back to name order.
+	$board.on( "click", ".trp-ab-az", function () {
+		var $lists = $( this ).closest( ".trp-ab-col" ).find( ".trp-ab-list" ),
+			positions = $lists.map( function () {
+				return $( this ).data( "position" );
+			} ).get();
+		setStatus( trpAb.saving );
+		post( "reset", { positions: positions } ).then( function () {
+			$lists.each( function () {
+				var $list = $( this );
+				$list.children( ".trp-ab-card" ).attr( "data-order", "0" ).sort( function ( a, b ) {
+					return ( $( a ).attr( "data-sort" ) || "" ).localeCompare( $( b ).attr( "data-sort" ) || "" );
+				} ).appendTo( $list );
+			} );
+			setStatus( trpAb.saved );
+		}, function ( msg ) {
+			setStatus( msg, true );
+		} );
+	} );
+
+	// Locked term: look, but no changes (the server refuses them too).
+	$board.filter( ".is-locked" ).find( "select" ).prop( "disabled", true );
+
 	$( "#trp-ab-filter" ).on( "input", applyFilter );
 	$( "#trp-ab-all, #trp-ab-free" ).on( "change", applyFilter );
 	refresh();
@@ -656,10 +745,13 @@ function trp_ab_render_page() {
 	$terms     = trp_ab_term_options();
 	$requested = isset( $_GET['term'] ) ? sanitize_text_field( wp_unslash( $_GET['term'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$term_id   = isset( $terms[ $requested ] ) ? $requested : trp_term_current()['start'];
+	$locked    = trp_term_is_locked( $term_id );
 
 	$assign_t    = $wpdb->prefix . 'trp_assignments';
 	$roster_t    = $wpdb->prefix . 'trp_roster';
 	$positions_t = $wpdb->prefix . 'trp_positions';
+
+	$name_order = trp_name_order_sql( 'r' );
 
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$all_positions = $wpdb->get_results( "SELECT id, parent_id, title, abbreviation, category, allows_multiple, is_active FROM {$positions_t} ORDER BY sort_order, title", ARRAY_A );
@@ -668,12 +760,12 @@ function trp_ab_render_page() {
 			"SELECT a.*, r.first_name, r.last_name, r.goes_by
 			FROM {$assign_t} a JOIN {$roster_t} r ON r.id = a.roster_id
 			WHERE a.term_start = %s
-			ORDER BY a.sort_order, r.last_name, r.first_name",
+			ORDER BY a.sort_order, {$name_order}",
 			$term_id
 		),
 		ARRAY_A
 	);
-	$people = $wpdb->get_results( "SELECT id, first_name, last_name, goes_by, status FROM {$roster_t} WHERE member_type = 'youth' ORDER BY last_name, first_name", ARRAY_A );
+	$people = $wpdb->get_results( "SELECT r.id, r.first_name, r.last_name, r.goes_by, r.status FROM {$roster_t} r WHERE r.member_type = 'youth' ORDER BY {$name_order}", ARRAY_A );
 	// phpcs:enable
 
 	$by_position = array();
@@ -726,6 +818,9 @@ function trp_ab_render_page() {
 			<noscript><?php submit_button( __( 'Show', 'troop_press' ), 'secondary', '', false ); ?></noscript>
 		</form>
 
+		<?php trp_term_lock_control( $term_id, TRP_AB_SLUG ); ?>
+
+		<?php if ( ! $locked ) : ?>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 			<input type="hidden" name="action" value="trp_board_copy">
 			<input type="hidden" name="term" value="<?php echo esc_attr( $term_id ); ?>">
@@ -743,13 +838,16 @@ function trp_ab_render_page() {
 			</select>
 			<?php submit_button( __( 'Copy', 'troop_press' ), 'secondary', '', false, array( 'title' => __( 'Adds that term\'s assignments for active scouts and active positions to this term (whole term, no dates). Nothing already here is changed.', 'troop_press' ) ) ); ?>
 		</form>
+		<?php endif; ?>
 
 		<span class="trp-ab-status" role="status" aria-live="polite"></span>
 	</div>
 
-	<p class="description"><?php esc_html_e( 'Drag scouts from the list onto a position; they stay in the list, because a scout can hold more than one position. Drag cards between positions to move them, up and down to reorder, or click × to remove. Each change is saved straight away. ✎ opens the full form for notes and start/end dates.', 'troop_press' ); ?></p>
+	<?php trp_term_lock_notice( $term_id ); ?>
 
-	<div class="trp-ab-board" data-term="<?php echo esc_attr( $term_id ); ?>">
+	<p class="description"><?php esc_html_e( 'Drag scouts from the list onto a position; they stay in the list, because a scout can hold more than one position. Names go in name order as you place them (TroopPress > Settings > Sort names by). Drag cards between positions to move them, up and down to set your own order (A–Z puts it back), or click × to remove. Each change is saved straight away. ✎ opens the full form for notes and start/end dates.', 'troop_press' ); ?></p>
+
+	<div class="trp-ab-board<?php echo $locked ? ' is-locked' : ''; ?>" data-term="<?php echo esc_attr( $term_id ); ?>">
 		<div class="trp-ab-pool">
 			<div class="trp-ab-pool-tools">
 				<label for="trp-ab-filter" class="screen-reader-text"><?php esc_html_e( 'Filter by name', 'troop_press' ); ?></label>
@@ -760,7 +858,7 @@ function trp_ab_render_page() {
 			</div>
 			<ul class="trp-ab-pool-list">
 				<?php foreach ( $people as $person ) : ?>
-					<li class="trp-ab-pool-card<?php echo 'active' === $person['status'] ? '' : ' is-inactive'; ?>" data-person="<?php echo (int) $person['id']; ?>" title="<?php echo esc_attr( 'active' === $person['status'] ? '' : $person['status'] ); ?>">
+					<li class="trp-ab-pool-card<?php echo 'active' === $person['status'] ? '' : ' is-inactive'; ?>" data-person="<?php echo (int) $person['id']; ?>" data-sort="<?php echo esc_attr( trp_name_sort_key( $person ) ); ?>" title="<?php echo esc_attr( 'active' === $person['status'] ? '' : $person['status'] ); ?>">
 						<span class="trp-ab-name"><?php echo esc_html( trp_ab_display_name( $person ) ); ?></span>
 						<span class="trp-ab-held" title="<?php esc_attr_e( 'Positions this term', 'troop_press' ); ?>"></span>
 					</li>
@@ -795,6 +893,7 @@ function trp_ab_render_page() {
 								<small><?php echo esc_html( implode( ' · ', $hint ) ); ?></small>
 							<?php endif; ?>
 						</h2>
+						<button type="button" class="trp-ab-az" title="<?php echo esc_attr( 'first' === trp_name_sort() ? __( 'Put names back in first-name order', 'troop_press' ) : __( 'Put names back in last-name order', 'troop_press' ) ); ?>">A–Z</button>
 						<span class="trp-ab-count">0</span>
 					</div>
 					<?php if ( $subs ) : ?>

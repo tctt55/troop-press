@@ -26,6 +26,7 @@ function trp_settings_defaults() {
 		'term2_month' => 7, // Only used for 6-month terms.
 		'term2_day'   => 1,
 		'term2_name'  => '',
+		'name_sort'   => 'last', // POR lists: last or first (first name = "goes by" if set).
 
 		// POR applications (form: [trp_por_application]).
 		'apps_open'               => 0,
@@ -37,6 +38,13 @@ function trp_settings_defaults() {
 		'apps_emails_coordinator' => '',
 		'apps_cc_scout'           => 1,
 		'apps_cc_parent'          => 1,
+
+		// Elections: defaults for each new election (see includes/elections.php).
+		'elections_enabled'   => 0,
+		'elections_mode'      => 'offline', // offline or online (online not built yet).
+		'elections_anonymous' => 0, // 1 = ballots do not show or record who voted.
+		'elections_spl'       => 'troop_ranked',
+		'elections_pl'        => 'patrol',
 	);
 }
 
@@ -68,6 +76,39 @@ function trp_get_settings() {
 function trp_get_setting( $key ) {
 	$settings = trp_get_settings();
 	return isset( $settings[ $key ] ) ? $settings[ $key ] : null;
+}
+
+/**
+ * How names are sorted in POR lists: 'last' or 'first'.
+ *
+ * @return string
+ */
+function trp_name_sort() {
+	return 'first' === trp_get_setting( 'name_sort' ) ? 'first' : 'last';
+}
+
+/**
+ * ORDER BY expression for names, following the name sort setting. The first
+ * name is the "goes by" name when there is one, as shown on the site.
+ *
+ * @param string $alias Roster table alias.
+ * @return string
+ */
+function trp_name_order_sql( $alias = 'r' ) {
+	$first = "COALESCE(NULLIF({$alias}.goes_by, ''), {$alias}.first_name)";
+	return 'first' === trp_name_sort() ? "{$first}, {$alias}.last_name" : "{$alias}.last_name, {$first}";
+}
+
+/**
+ * Lower-case sort key for a roster row, matching trp_name_order_sql().
+ *
+ * @param array $row first_name, last_name, goes_by.
+ * @return string
+ */
+function trp_name_sort_key( $row ) {
+	$first = ! empty( $row['goes_by'] ) ? $row['goes_by'] : $row['first_name'];
+	$key   = 'first' === trp_name_sort() ? $first . ' ' . $row['last_name'] : $row['last_name'] . ' ' . $first;
+	return strtolower( remove_accents( $key ) );
 }
 
 /**
