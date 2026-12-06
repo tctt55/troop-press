@@ -1,0 +1,360 @@
+<?php
+/**
+ * TroopPress > Settings: unit details and POR term dates.
+ * Values are read with the helpers in includes/settings.php.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+function trp_settings_menu() {
+	add_submenu_page(
+		'trp-' . key( trp_admin_entities() ),
+		__( 'TroopPress Settings', 'troop_press' ),
+		__( 'Settings', 'troop_press' ),
+		trp_admin_capability(),
+		'trp-settings',
+		'trp_settings_render_page'
+	);
+}
+add_action( 'admin_menu', 'trp_settings_menu', 20 );
+
+function trp_settings_register() {
+	register_setting(
+		'trp_settings_group',
+		'trp_settings',
+		array(
+			'type'              => 'array',
+			'sanitize_callback' => 'trp_settings_sanitize',
+			'default'           => trp_settings_defaults(),
+		)
+	);
+}
+add_action( 'admin_init', 'trp_settings_register' );
+
+/**
+ * Let whoever can use TroopPress save these settings (options.php checks
+ * manage_options by default).
+ */
+function trp_settings_capability() {
+	return trp_admin_capability();
+}
+add_filter( 'option_page_capability_trp_settings_group', 'trp_settings_capability' );
+
+/**
+ * @param mixed $input Submitted values.
+ * @return array
+ */
+function trp_settings_sanitize( $input ) {
+	$input = is_array( $input ) ? $input : array();
+	$clean = trp_get_settings();
+
+	$text = function ( $key, $max ) use ( $input ) {
+		return isset( $input[ $key ] ) ? mb_substr( sanitize_text_field( $input[ $key ] ), 0, $max ) : '';
+	};
+
+	if ( isset( $input['unit_type'] ) && isset( trp_unit_types()[ $input['unit_type'] ] ) ) {
+		$clean['unit_type'] = $input['unit_type'];
+	}
+	$clean['unit_number'] = $text( 'unit_number', 10 );
+	$clean['council']     = $text( 'council', 100 );
+	$clean['city']        = $text( 'city', 100 );
+	$clean['state']       = isset( $input['state'] ) && isset( trp_us_states()[ $input['state'] ] ) ? $input['state'] : '';
+
+	$clean['term_length'] = isset( $input['term_length'] ) && 6 === (int) $input['term_length'] ? 6 : 12;
+	$clean['term1_name']  = $text( 'term1_name', 30 );
+	$clean['term2_name']  = $text( 'term2_name', 30 );
+
+	foreach ( array( 'term1', 'term2' ) as $term ) {
+		$month = isset( $input[ $term . '_month' ] ) ? (int) $input[ $term . '_month' ] : 0;
+		$day   = isset( $input[ $term . '_day' ] ) ? (int) $input[ $term . '_day' ] : 0;
+		if ( $month < 1 || $month > 12 || $day < 1 ) {
+			continue; // Keep the previous value.
+		}
+		$max = trp_days_in_month( $month );
+		if ( $day > $max ) {
+			add_settings_error(
+				'trp_settings',
+				'trp_day_' . $term,
+				/* translators: 1: month name, 2: last day used */
+				sprintf( __( '%1$s does not have that many days, so %2$d was used.', 'troop_press' ), date_i18n( 'F', gmmktime( 0, 0, 0, $month, 1, 2001 ) ), $max ),
+				'warning'
+			);
+			$day = $max;
+		}
+		$clean[ $term . '_month' ] = $month;
+		$clean[ $term . '_day' ]   = $day;
+	}
+
+	if ( 6 === $clean['term_length'] && $clean['term1_month'] === $clean['term2_month'] && $clean['term1_day'] === $clean['term2_day'] ) {
+		add_settings_error( 'trp_settings', 'trp_same_terms', __( 'The two terms cannot start on the same day. The second term was set to start six months after the first.', 'troop_press' ) );
+		$clean['term2_month'] = ( ( $clean['term1_month'] + 5 ) % 12 ) + 1;
+		$clean['term2_day']   = min( $clean['term1_day'], trp_days_in_month( $clean['term2_month'] ) );
+	}
+
+	// Applications.
+	$clean['apps_open']      = empty( $input['apps_open'] ) ? 0 : 1;
+	$clean['apps_cc_scout']  = empty( $input['apps_cc_scout'] ) ? 0 : 1;
+	$clean['apps_cc_parent'] = empty( $input['apps_cc_parent'] ) ? 0 : 1;
+	$clean['apps_term']      = isset( $input['apps_term'] ) && 'current' === $input['apps_term'] ? 'current' : 'next';
+
+	$close = isset( $input['apps_close'] ) ? sanitize_text_field( $input['apps_close'] ) : '';
+	$date  = '' !== $close ? DateTime::createFromFormat( '!Y-m-d', $close ) : false;
+	if ( '' === $close || ( $date && $date->format( 'Y-m-d' ) === $close ) ) {
+		$clean['apps_close'] = $close;
+	} else {
+		add_settings_error( 'trp_settings', 'trp_apps_close', __( 'The application closing date was not a valid date, so it was cleared.', 'troop_press' ) );
+		$clean['apps_close'] = '';
+	}
+
+	foreach ( array( 'apps_emails', 'apps_emails_elected', 'apps_emails_spl', 'apps_emails_coordinator' ) as $key ) {
+		$raw  = isset( $input[ $key ] ) ? (string) $input[ $key ] : '';
+		$good = array();
+		$bad  = array();
+		foreach ( preg_split( '/[\s,;]+/', $raw, -1, PREG_SPLIT_NO_EMPTY ) as $address ) {
+			if ( is_email( $address ) ) {
+				$good[] = sanitize_email( $address );
+			} else {
+				$bad[] = sanitize_text_field( $address );
+			}
+		}
+		$clean[ $key ] = implode( ', ', array_unique( $good ) );
+		if ( $bad ) {
+			/* translators: %s: list of rejected addresses */
+			add_settings_error( 'trp_settings', 'trp_' . $key, sprintf( __( 'These are not valid email addresses and were left out: %s', 'troop_press' ), implode( ', ', $bad ) ) );
+		}
+	}
+
+	return $clean;
+}
+
+/**
+ * Month and day dropdowns for one term start.
+ *
+ * @param string $term     term1 or term2.
+ * @param array  $settings Current settings.
+ */
+function trp_settings_month_day( $term, $settings ) {
+	$label = 'term1' === $term ? __( 'First term starts', 'troop_press' ) : __( 'Second term starts', 'troop_press' );
+
+	printf( '<label class="screen-reader-text" for="trp-%1$s-month">%2$s (%3$s)</label>', esc_attr( $term ), esc_html( $label ), esc_html__( 'month', 'troop_press' ) );
+	printf( '<select id="trp-%1$s-month" name="trp_settings[%1$s_month]">', esc_attr( $term ) );
+	for ( $m = 1; $m <= 12; $m++ ) {
+		printf( '<option value="%d"%s>%s</option>', (int) $m, selected( $m, (int) $settings[ $term . '_month' ], false ), esc_html( date_i18n( 'F', gmmktime( 0, 0, 0, $m, 1, 2001 ) ) ) );
+	}
+	echo '</select> ';
+
+	printf( '<label class="screen-reader-text" for="trp-%1$s-day">%2$s (%3$s)</label>', esc_attr( $term ), esc_html( $label ), esc_html__( 'day', 'troop_press' ) );
+	printf( '<select id="trp-%1$s-day" name="trp_settings[%1$s_day]">', esc_attr( $term ) );
+	for ( $d = 1; $d <= 31; $d++ ) {
+		printf( '<option value="%d"%s>%d</option>', (int) $d, selected( $d, (int) $settings[ $term . '_day' ], false ), (int) $d );
+	}
+	echo '</select> ';
+
+	printf(
+		'<label for="trp-%1$s-name" style="margin-left:12px;">%2$s</label> <input type="text" id="trp-%1$s-name" name="trp_settings[%1$s_name]" value="%3$s" maxlength="30" style="width:10em;" placeholder="%4$s">',
+		esc_attr( $term ),
+		esc_html__( 'Name', 'troop_press' ),
+		esc_attr( $settings[ $term . '_name' ] ),
+		esc_attr( 'term1' === $term ? __( 'e.g. Spring', 'troop_press' ) : __( 'e.g. Fall', 'troop_press' ) )
+	);
+}
+
+function trp_settings_render_page() {
+	if ( ! current_user_can( trp_admin_capability() ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'troop_press' ), 403 );
+	}
+
+	$s      = trp_get_settings();
+	$states = trp_us_states();
+	?>
+	<div class="wrap">
+		<h1><?php esc_html_e( 'TroopPress Settings', 'troop_press' ); ?></h1>
+		<?php settings_errors(); ?>
+
+		<form method="post" action="options.php">
+			<?php settings_fields( 'trp_settings_group' ); ?>
+
+			<h2><?php esc_html_e( 'Unit', 'troop_press' ); ?></h2>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><label for="trp-unit-type"><?php esc_html_e( 'Unit type', 'troop_press' ); ?></label></th>
+					<td>
+						<select id="trp-unit-type" name="trp_settings[unit_type]">
+							<?php foreach ( trp_unit_types() as $value => $label ) : ?>
+								<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $s['unit_type'] ); ?>><?php echo esc_html( $label ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-unit-number"><?php esc_html_e( 'Unit number', 'troop_press' ); ?></label></th>
+					<td>
+						<input type="text" id="trp-unit-number" name="trp_settings[unit_number]" value="<?php echo esc_attr( $s['unit_number'] ); ?>" class="small-text" maxlength="10">
+						<p class="description"><?php esc_html_e( 'e.g. 55', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-council"><?php esc_html_e( 'Council', 'troop_press' ); ?></label></th>
+					<td><input type="text" id="trp-council" name="trp_settings[council]" value="<?php echo esc_attr( $s['council'] ); ?>" class="regular-text" maxlength="100"></td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-city"><?php esc_html_e( 'City', 'troop_press' ); ?></label></th>
+					<td><input type="text" id="trp-city" name="trp_settings[city]" value="<?php echo esc_attr( $s['city'] ); ?>" class="regular-text" maxlength="100"></td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-state"><?php esc_html_e( 'State', 'troop_press' ); ?></label></th>
+					<td>
+						<select id="trp-state" name="trp_settings[state]">
+							<option value=""><?php esc_html_e( '— Select —', 'troop_press' ); ?></option>
+							<?php foreach ( $states as $abbr => $name ) : ?>
+								<option value="<?php echo esc_attr( $abbr ); ?>" <?php selected( $abbr, $s['state'] ); ?>><?php echo esc_html( $name ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					</td>
+				</tr>
+			</table>
+
+			<h2><?php esc_html_e( 'Positions of Responsibility', 'troop_press' ); ?></h2>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Term length', 'troop_press' ); ?></th>
+					<td>
+						<fieldset>
+							<legend class="screen-reader-text"><?php esc_html_e( 'Term length', 'troop_press' ); ?></legend>
+							<label><input type="radio" name="trp_settings[term_length]" value="12" <?php checked( 12, (int) $s['term_length'] ); ?>> <?php esc_html_e( '1 year', 'troop_press' ); ?></label><br>
+							<label><input type="radio" name="trp_settings[term_length]" value="6" <?php checked( 6, (int) $s['term_length'] ); ?>> <?php esc_html_e( '6 months (two terms a year)', 'troop_press' ); ?></label>
+						</fieldset>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'First term starts', 'troop_press' ); ?></th>
+					<td><?php trp_settings_month_day( 'term1', $s ); ?></td>
+				</tr>
+				<tr id="trp-term2-row"<?php echo 6 === (int) $s['term_length'] ? '' : ' style="display:none"'; ?>>
+					<th scope="row"><?php esc_html_e( 'Second term starts', 'troop_press' ); ?></th>
+					<td><?php trp_settings_month_day( 'term2', $s ); ?></td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Terms', 'troop_press' ); ?></th>
+					<td>
+						<?php foreach ( trp_term_ranges( $s ) as $i => $range ) : ?>
+							<?php
+							$name = trim( $s[ 'term' . ( $i + 1 ) . '_name' ] );
+							/* translators: 1: term name or number, 2: date range */
+							printf( esc_html__( '%1$s: %2$s', 'troop_press' ), esc_html( '' !== $name ? $name : sprintf( __( 'Term %d', 'troop_press' ), $i + 1 ) ), esc_html( $range['label'] ) );
+							?>
+							<br>
+						<?php endforeach; ?>
+						<p>
+							<?php
+							$current = trp_term_current();
+							/* translators: 1: term label, 2: start date, 3: end date */
+							printf( esc_html__( 'Current term: %1$s (%2$s – %3$s)', 'troop_press' ), '<strong>' . esc_html( $current['label'] ) . '</strong>', esc_html( mysql2date( get_option( 'date_format' ), $current['start'] ) ), esc_html( mysql2date( get_option( 'date_format' ), $current['end'] ) ) );
+							?>
+						</p>
+						<p class="description"><?php esc_html_e( 'Each term ends the day before the next one starts. Updated when you save. Changing these dates later does not move existing assignments or patrols; they keep the term they were saved in.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+			</table>
+
+			<h2 id="applications"><?php esc_html_e( 'POR Applications', 'troop_press' ); ?></h2>
+			<p>
+				<?php
+				printf(
+					/* translators: %s: shortcode */
+					esc_html__( 'Put %s on a page to show the application form. Visitors must be logged in (any account) to see it, because scouts pick their name from the roster on the form. If a scout\'s login is linked to them on the Roster (Website user), their name and email are filled in for them.', 'troop_press' ),
+					'<code>[trp_por_application]</code>'
+				);
+				?>
+			</p>
+			<?php $app_term = trp_app_term( $s ); ?>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Accepting applications', 'troop_press' ); ?></th>
+					<td>
+						<label><input type="checkbox" name="trp_settings[apps_open]" value="1" <?php checked( 1, (int) $s['apps_open'] ); ?>> <?php esc_html_e( 'The form is open', 'troop_press' ); ?></label>
+						<p class="description"><?php esc_html_e( 'When closed, the form shows a "not accepting applications" message (administrators still see the form, to check it).', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-apps-close"><?php esc_html_e( 'Last day to apply', 'troop_press' ); ?></label></th>
+					<td>
+						<input type="date" id="trp-apps-close" name="trp_settings[apps_close]" value="<?php echo esc_attr( $s['apps_close'] ); ?>">
+						<p class="description"><?php esc_html_e( 'Optional. The form closes automatically after this day.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Applying for', 'troop_press' ); ?></th>
+					<td>
+						<fieldset>
+							<legend class="screen-reader-text"><?php esc_html_e( 'Applying for', 'troop_press' ); ?></legend>
+							<label><input type="radio" name="trp_settings[apps_term]" value="next" <?php checked( 'next', $s['apps_term'] ); ?>> <?php esc_html_e( 'The next term', 'troop_press' ); ?></label><br>
+							<label><input type="radio" name="trp_settings[apps_term]" value="current" <?php checked( 'current', $s['apps_term'] ); ?>> <?php esc_html_e( 'The current term', 'troop_press' ); ?></label>
+							<p class="description">
+								<?php
+								/* translators: %s: term label */
+								printf( esc_html__( 'Applications now go to: %s', 'troop_press' ), '<strong>' . esc_html( $app_term['label'] ) . '</strong>' );
+								?>
+							</p>
+						</fieldset>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-apps-emails"><?php esc_html_e( 'Send applications to', 'troop_press' ); ?></label></th>
+					<td>
+						<input type="text" id="trp-apps-emails" name="trp_settings[apps_emails]" value="<?php echo esc_attr( $s['apps_emails'] ); ?>" class="large-text">
+						<p class="description">
+							<?php
+							/* translators: %s: site admin email address */
+							printf( esc_html__( 'Every application. Separate addresses with commas. If blank, the site admin address (%s) is used.', 'troop_press' ), esc_html( get_option( 'admin_email' ) ) );
+							?>
+						</p>
+					</td>
+				</tr>
+				<?php foreach ( trp_selection_methods() as $method => $method_label ) : ?>
+					<tr>
+						<th scope="row">
+							<label for="trp-apps-emails-<?php echo esc_attr( $method ); ?>">
+								<?php
+								/* translators: %s: how the position is filled, e.g. "Elected" */
+								printf( esc_html__( 'Also send "%s" positions to', 'troop_press' ), esc_html( $method_label ) );
+								?>
+							</label>
+						</th>
+						<td><input type="text" id="trp-apps-emails-<?php echo esc_attr( $method ); ?>" name="trp_settings[apps_emails_<?php echo esc_attr( $method ); ?>]" value="<?php echo esc_attr( $s[ 'apps_emails_' . $method ] ); ?>" class="large-text"></td>
+					</tr>
+				<?php endforeach; ?>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Confirmation email', 'troop_press' ); ?></th>
+					<td>
+						<label><input type="checkbox" name="trp_settings[apps_cc_scout]" value="1" <?php checked( 1, (int) $s['apps_cc_scout'] ); ?>> <?php esc_html_e( 'Send a copy to the scout', 'troop_press' ); ?></label><br>
+						<label><input type="checkbox" name="trp_settings[apps_cc_parent]" value="1" <?php checked( 1, (int) $s['apps_cc_parent'] ); ?>> <?php esc_html_e( 'Send a copy to the parent', 'troop_press' ); ?></label>
+						<p class="description"><?php esc_html_e( 'The copy shows what was submitted. It does not include the requirements check, which only goes to the addresses above.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+			</table>
+
+			<?php submit_button(); ?>
+		</form>
+	</div>
+	<script>
+	( function () {
+		var row = document.getElementById( 'trp-term2-row' );
+		document.querySelectorAll( 'input[name="trp_settings[term_length]"]' ).forEach( function ( radio ) {
+			radio.addEventListener( 'change', function () {
+				var six = '6' === radio.value && radio.checked;
+				row.style.display = six ? '' : 'none';
+				// Suggest a second term six months after the first, if it is still the same as the first.
+				var m1 = document.getElementById( 'trp-term1-month' ), d1 = document.getElementById( 'trp-term1-day' );
+				var m2 = document.getElementById( 'trp-term2-month' ), d2 = document.getElementById( 'trp-term2-day' );
+				if ( six && m1.value === m2.value && d1.value === d2.value ) {
+					m2.value = String( ( ( parseInt( m1.value, 10 ) + 5 ) % 12 ) + 1 );
+				}
+			} );
+		} );
+	} )();
+	</script>
+	<?php
+}

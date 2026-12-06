@@ -1,0 +1,415 @@
+<?php
+/**
+ * TroopPress > Applications: list cells and the review screen.
+ * The list itself is the generic one, defined in entities.php.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/* ----- List cells ----- */
+
+/** Roster name (plus what was typed, if quite different), or the typed name flagged as unmatched. */
+function trp_app_render_name_cell( $item ) {
+	if ( empty( $item['roster_id'] ) || null === $item['last_name'] ) {
+		return esc_html( $item['name_entered'] ) . ' <span class="trp-badge trp-badge-warn">' . esc_html__( 'not on roster', 'troop_press' ) . '</span>';
+	}
+	$roster = trim( ( $item['goes_by'] ? $item['goes_by'] : $item['first_name'] ) . ' ' . $item['last_name'] );
+	$html   = esc_html( $roster );
+	if ( trp_app_normalize_name( $roster ) !== trp_app_normalize_name( $item['name_entered'] ) ) {
+		/* translators: %s: name as typed on the form */
+		$html .= ' <span class="description">(' . esc_html( sprintf( __( 'typed "%s"', 'troop_press' ), $item['name_entered'] ) ) . ')</span>';
+	}
+	return $html;
+}
+
+/** Status, worded for the position ("Add to Ballot" for elected positions). */
+function trp_app_render_status_cell( $item ) {
+	return '<span class="trp-status trp-status-' . esc_attr( $item['status'] ) . '">' . esc_html( trp_app_status_label( $item['status'], $item['position_id'] ) ) . '</span>';
+}
+
+function trp_app_render_patrol_cell( $item ) {
+	return null === $item['patrol_name'] ? '—' : esc_html( $item['patrol_name'] );
+}
+
+/** Requirements summary: "Meets all", "2 missing", "1 preferred missing". */
+function trp_app_render_check_cell( $item ) {
+	$check = trp_app_check( $item );
+	$parts = array();
+	if ( $check['missing'] ) {
+		/* translators: %d: number of requirements */
+		$parts[] = '<span class="trp-badge trp-badge-bad">' . esc_html( sprintf( _n( '%d required missing', '%d required missing', $check['missing'], 'troop_press' ), $check['missing'] ) ) . '</span>';
+	}
+	if ( $check['short'] ) {
+		/* translators: %d: number of preferences */
+		$parts[] = '<span class="trp-badge trp-badge-warn">' . esc_html( sprintf( _n( '%d preferred missing', '%d preferred missing', $check['short'], 'troop_press' ), $check['short'] ) ) . '</span>';
+	}
+	if ( ! $parts ) {
+		$parts[] = $check['items']
+			? '<span class="trp-badge trp-badge-ok">' . esc_html__( 'Meets all', 'troop_press' ) . '</span>'
+			: '<span class="description">' . esc_html__( 'None set', 'troop_press' ) . '</span>';
+	}
+	return implode( ' ', $parts );
+}
+
+/**
+ * Short submitted time, e.g. "Dec 2, 8:56 pm" (with the year if it is not this year).
+ *
+ * @param string|null $utc created_at (UTC).
+ * @return string
+ */
+function trp_app_short_time( $utc ) {
+	if ( empty( $utc ) ) {
+		return '';
+	}
+	$time = strtotime( $utc . ' UTC' );
+	return wp_date( wp_date( 'Y', $time ) === wp_date( 'Y' ) ? 'M j, g:i a' : 'M j, Y, g:i a', $time );
+}
+
+function trp_app_render_submitted_cell( $item ) {
+	if ( empty( $item['created_at'] ) ) {
+		return '—';
+	}
+	$time = strtotime( $item['created_at'] . ' UTC' );
+	return esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $time ) );
+}
+
+/**
+ * Badges and narrow columns on the Applications screens.
+ */
+function trp_app_admin_styles() {
+	if ( 'applications' !== trp_admin_current_key() ) {
+		return;
+	}
+	wp_add_inline_style(
+		'common',
+		'.trp-badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;line-height:18px;white-space:nowrap}
+.trp-badge-ok{background:#d1f0d9;color:#0a5c22}
+.trp-badge-bad{background:#fbe0e0;color:#8a1f1f}
+.trp-badge-warn{background:#fcf0cf;color:#6b4e00}
+.trp-review{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.trp-review-main{flex:1 1 480px;max-width:50%;min-width:0}
+.trp-review-side{flex:1 1 480px;min-width:0;display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.trp-review-col{flex:1 1 260px;min-width:0}
+.trp-review-side .postbox{margin-bottom:16px;min-width:0}
+@media (max-width:1100px){.trp-review-main{max-width:none}}
+.trp-review-side .inside{margin:0;padding:8px 12px 12px}
+.trp-review .postbox-header h2{font-size:14px;padding:8px 12px;margin:0}
+.trp-review table.trp-summary th{width:34%;vertical-align:top}
+.trp-review table.trp-summary td{white-space:pre-wrap}
+.trp-checks{margin:0}
+.trp-checks li{margin:0 0 6px;padding-left:22px;position:relative}
+.trp-checks li:before{position:absolute;left:0;font-weight:700}
+.trp-checks .ok:before{content:"✔";color:#0a7a2f}
+.trp-checks .bad:before{content:"✖";color:#b32d2e}
+.trp-checks .warn:before{content:"–";color:#996800}
+.trp-checks .flag:before{content:"⚠";color:#996800}
+.trp-review-side select,.trp-review-side textarea{width:100%;max-width:100%}
+.wp-list-table .column-check{width:12em}.wp-list-table .column-status{width:8em}'
+	);
+}
+add_action( 'admin_enqueue_scripts', 'trp_app_admin_styles' );
+
+/* ----- Review screen ----- */
+
+/**
+ * Edit screen for an application: what was submitted, the requirements
+ * check, the scout's record, and the review fields (status, roster match,
+ * notes), which save through the generic trp_save handler.
+ *
+ * @param string $key    Entity key.
+ * @param array  $entity Entity definition.
+ * @param int    $id     Application ID.
+ */
+function trp_app_render_review( $key, $entity, $id ) {
+	global $wpdb;
+
+	$table = $entity['table'];
+	$app   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	if ( ! $app ) {
+		echo '<h1>' . esc_html( $entity['plural'] ) . '</h1>';
+		echo '<div class="notice notice-error"><p>' . esc_html__( 'Application not found. It may have been deleted.', 'troop_press' ) . '</p></div>';
+		echo '<p><a href="' . esc_url( trp_admin_url( $key ) ) . '">' . esc_html__( '← Back to list', 'troop_press' ) . '</a></p>';
+		return;
+	}
+
+	// After a failed save, show what was chosen along with the errors.
+	$values    = $app;
+	$errors    = array();
+	$transient = 'trp_form_' . get_current_user_id();
+	$saved     = get_transient( $transient );
+	if ( is_array( $saved ) && $saved['key'] === $key && (int) $saved['id'] === $id ) {
+		$values = array_merge( $values, $saved['input'] );
+		$errors = $saved['errors'];
+		delete_transient( $transient );
+	}
+
+	$check   = trp_app_check( $app );
+	$summary = trp_app_summary( $app );
+	$title   = trp_app_position_title( $app['position_id'] );
+	$all     = trp_app_all_positions();
+	$method  = isset( $all[ (int) $app['position_id'] ] ) ? $all[ (int) $app['position_id'] ]['selection_method'] : '';
+	$methods = trp_selection_methods();
+
+	$person = null;
+	if ( $app['roster_id'] ) {
+		$person = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}trp_roster WHERE id = %d", $app['roster_id'] ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	}
+
+	// Other applications by the same scout for the same term.
+	$others = $wpdb->get_results(
+		$app['roster_id']
+			? $wpdb->prepare( "SELECT id, position_id, status, created_at FROM {$table} WHERE term_start = %s AND roster_id = %d AND id <> %d ORDER BY created_at", $app['term_start'], $app['roster_id'], $id ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			: $wpdb->prepare( "SELECT id, position_id, status, created_at FROM {$table} WHERE term_start = %s AND roster_id IS NULL AND name_entered = %s AND id <> %d ORDER BY created_at", $app['term_start'], $app['name_entered'], $id ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		ARRAY_A
+	);
+	// Everyone else who applied for this position this term.
+	$rivals = $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT ap.id, ap.status, ap.created_at, ap.name_entered, ap.roster_id, r.first_name, r.last_name, r.goes_by
+			FROM {$table} ap LEFT JOIN {$wpdb->prefix}trp_roster r ON r.id = ap.roster_id
+			WHERE ap.term_start = %s AND ap.position_id = %d AND ap.id <> %d
+			ORDER BY COALESCE(r.last_name, ap.name_entered), r.first_name",
+			$app['term_start'],
+			$app['position_id'],
+			$id
+		), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		ARRAY_A
+	);
+
+	$scout = $person ? trim( ( $person['goes_by'] ? $person['goes_by'] : $person['first_name'] ) . ' ' . $person['last_name'] ) : $app['name_entered'];
+	?>
+	<h1 class="wp-heading-inline">
+		<?php
+		/* translators: 1: applicant name, 2: position */
+		echo esc_html( sprintf( __( '%1$s – %2$s', 'troop_press' ), $person ? trim( ( $person['goes_by'] ? $person['goes_by'] : $person['first_name'] ) . ' ' . $person['last_name'] ) : $app['name_entered'], $title ) );
+		?>
+	</h1>
+	<a href="<?php echo esc_url( trp_admin_url( $key ) ); ?>" class="page-title-action"><?php esc_html_e( '← All applications', 'troop_press' ); ?></a>
+	<hr class="wp-header-end">
+
+	<?php if ( $errors ) : ?>
+		<div class="notice notice-error">
+			<p><strong><?php esc_html_e( 'Not saved. Please fix the following:', 'troop_press' ); ?></strong></p>
+			<ul style="list-style:disc;padding-left:1.5em;">
+				<?php foreach ( $errors as $error ) : ?>
+					<li><?php echo esc_html( $error ); ?></li>
+				<?php endforeach; ?>
+			</ul>
+		</div>
+	<?php endif; ?>
+
+	<p>
+		<?php
+		printf(
+			/* translators: 1: term, 2: submitted date/time, 3: how the position is filled */
+			esc_html__( '%1$s term · submitted %2$s · %3$s', 'troop_press' ),
+			esc_html( trp_term_label( $app['term_start'] ) ),
+			trp_app_render_submitted_cell( $app ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped.
+			esc_html( isset( $methods[ $method ] ) ? $methods[ $method ] : '' )
+		);
+		?>
+	</p>
+
+	<div class="trp-review">
+		<div class="trp-review-main">
+			<table class="widefat striped trp-summary">
+				<tbody>
+					<?php foreach ( $summary as $label => $value ) : ?>
+						<tr>
+							<th scope="row"><?php echo esc_html( $label ); ?></th>
+							<td><?php echo esc_html( '' === (string) $value ? '—' : $value ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+		</div>
+
+		<div class="trp-review-side">
+			<?php // Two columns: the check and the other applicants on the left, Review on the right. ?>
+			<div class="trp-review-col">
+			<div class="postbox">
+				<div class="postbox-header"><h2><?php esc_html_e( 'Requirements check', 'troop_press' ); ?></h2></div>
+				<div class="inside">
+					<?php if ( ! $check['items'] && ! $check['flags'] ) : ?>
+						<p class="description"><?php esc_html_e( 'This position has no requirements set.', 'troop_press' ); ?></p>
+					<?php else : ?>
+						<ul class="trp-checks">
+							<?php foreach ( $check['flags'] as $flag ) : ?>
+								<li class="flag"><?php echo esc_html( $flag ); ?></li>
+							<?php endforeach; ?>
+							<?php foreach ( $check['items'] as $item ) : ?>
+								<?php $class = $item['met'] ? 'ok' : ( 'required' === $item['level'] ? 'bad' : 'warn' ); ?>
+								<li class="<?php echo esc_attr( $class ); ?>">
+									<?php echo esc_html( $item['text'] ); ?>
+									<?php if ( $item['note'] ) : ?>
+										<span class="description">(<?php echo esc_html( $item['note'] ); ?>)</span>
+									<?php endif; ?>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+						<p class="description"><?php esc_html_e( 'Rank and training are as reported by the scout. Prior positions are checked against Assignments history first.', 'troop_press' ); ?></p>
+					<?php endif; ?>
+				</div>
+			</div>
+
+			<div class="postbox">
+				<div class="postbox-header">
+					<h2>
+						<?php
+						/* translators: %s: position */
+						echo esc_html( sprintf( __( 'Other applicants for %s', 'troop_press' ), $title ) );
+						?>
+					</h2>
+				</div>
+				<div class="inside">
+					<?php if ( ! $rivals ) : ?>
+						<p class="description"><?php esc_html_e( 'Nobody else has applied for this position this term.', 'troop_press' ); ?></p>
+					<?php else : ?>
+						<ul style="margin:0;">
+							<?php foreach ( $rivals as $rival ) : ?>
+								<?php
+								$rival['position_id'] = $app['position_id'];
+								$rival_name           = null !== $rival['last_name'] ? trim( ( $rival['goes_by'] ? $rival['goes_by'] : $rival['first_name'] ) . ' ' . $rival['last_name'] ) : $rival['name_entered'];
+								?>
+								<li>
+									<a href="<?php echo esc_url( trp_admin_url( $key, array( 'action' => 'edit', 'id' => (int) $rival['id'] ) ) ); ?>"><?php echo esc_html( $rival_name ); ?></a>
+									– <?php echo trp_app_render_status_cell( $rival ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped. ?>
+									<span class="description"><?php echo esc_html( trp_app_short_time( $rival['created_at'] ) ); ?></span>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+					<?php endif; ?>
+				</div>
+			</div>
+			<div class="postbox">
+				<div class="postbox-header">
+					<h2>
+						<?php
+						/* translators: %s: scout's name */
+						echo esc_html( sprintf( __( '%s\'s other applications this term', 'troop_press' ), $scout ) );
+						?>
+					</h2>
+				</div>
+				<div class="inside">
+					<?php if ( ! $others ) : ?>
+						<p class="description"><?php esc_html_e( 'None.', 'troop_press' ); ?></p>
+					<?php else : ?>
+						<ul style="margin:0;">
+							<?php foreach ( $others as $other ) : ?>
+								<li>
+									<a href="<?php echo esc_url( trp_admin_url( $key, array( 'action' => 'edit', 'id' => (int) $other['id'] ) ) ); ?>"><?php echo esc_html( trp_app_position_title( $other['position_id'] ) ); ?></a>
+									– <?php echo trp_app_render_status_cell( $other ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped. ?>
+									<span class="description"><?php echo esc_html( trp_app_short_time( $other['created_at'] ) ); ?></span>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+					<?php endif; ?>
+				</div>
+			</div>
+
+			</div>
+			<div class="trp-review-col">
+			<div class="postbox">
+				<div class="postbox-header"><h2><?php esc_html_e( 'Review', 'troop_press' ); ?></h2></div>
+				<div class="inside">
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+						<input type="hidden" name="action" value="trp_save">
+						<input type="hidden" name="entity" value="<?php echo esc_attr( $key ); ?>">
+						<input type="hidden" name="id" value="<?php echo (int) $id; ?>">
+						<?php wp_nonce_field( 'trp_save_' . $key . '_' . $id ); ?>
+						<?php foreach ( $entity['fields'] as $name => $field ) : ?>
+							<?php
+							if ( 'status' === $name ) {
+								$field['options'] = trp_app_status_options( $method ? $method : 'coordinator' );
+							}
+							?>
+							<p>
+								<label for="trp-<?php echo esc_attr( $name ); ?>"><strong><?php echo esc_html( $field['label'] ); ?></strong></label><br>
+								<?php trp_admin_render_input( $name, $field, isset( $values[ $name ] ) ? $values[ $name ] : null ); ?>
+								<?php if ( ! empty( $field['description'] ) ) : ?>
+									<br><span class="description"><?php echo esc_html( $field['description'] ); ?></span>
+								<?php endif; ?>
+							</p>
+						<?php endforeach; ?>
+						<p>
+							<?php submit_button( __( 'Save review', 'troop_press' ), 'primary', 'submit', false ); ?>
+							<a href="<?php echo esc_url( trp_admin_delete_url( $key, $id ) ); ?>" class="submitdelete" style="margin-left:1em;color:#b32d2e;" onclick="return confirm('<?php echo esc_js( __( 'Delete this application permanently?', 'troop_press' ) ); ?>');"><?php esc_html_e( 'Delete', 'troop_press' ); ?></a>
+						</p>
+					</form>
+				</div>
+			</div>
+
+			<div class="postbox">
+				<div class="postbox-header"><h2><?php esc_html_e( 'On the roster', 'troop_press' ); ?></h2></div>
+				<div class="inside">
+					<?php if ( ! $person ) : ?>
+						<p><?php esc_html_e( 'Not matched to anyone on the roster. Choose the person under Review > Roster match.', 'troop_press' ); ?></p>
+					<?php else : ?>
+						<?php
+						$patrol  = $wpdb->get_var( $wpdb->prepare( "SELECT p.name FROM {$wpdb->prefix}trp_patrol_members m JOIN {$wpdb->prefix}trp_patrols p ON p.id = m.patrol_id WHERE m.roster_id = %d AND m.term_start = %s", $person['id'], trp_term_current()['start'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+						$history = $wpdb->get_results( $wpdb->prepare( "SELECT term_start, position_id FROM {$wpdb->prefix}trp_assignments WHERE roster_id = %d ORDER BY term_start DESC", $person['id'] ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+						?>
+						<p>
+							<a href="<?php echo esc_url( trp_admin_url( 'roster', array( 'action' => 'edit', 'id' => (int) $person['id'] ) ) ); ?>"><strong><?php echo esc_html( trp_admin_person_label( $person ) ); ?></strong></a><br>
+							<?php
+							/* translators: %s: patrol name */
+							echo esc_html( sprintf( __( 'Current patrol: %s', 'troop_press' ), $patrol ? $patrol : __( 'none', 'troop_press' ) ) );
+							?>
+							<?php if ( $person['dob'] ) : ?>
+								<br>
+								<?php
+								/* translators: %d: age in years */
+								echo esc_html( sprintf( __( 'Age: %d', 'troop_press' ), ( new DateTime( $person['dob'] ) )->diff( new DateTime( wp_date( 'Y-m-d' ) ) )->y ) );
+								?>
+							<?php endif; ?>
+							<?php if ( $person['date_joined'] ) : ?>
+								<br>
+								<?php
+								/* translators: %s: date */
+								echo esc_html( sprintf( __( 'Joined: %s', 'troop_press' ), mysql2date( get_option( 'date_format' ), $person['date_joined'] ) ) );
+								?>
+							<?php endif; ?>
+						</p>
+						<p><strong><?php esc_html_e( 'Positions on record', 'troop_press' ); ?></strong></p>
+						<?php if ( ! $history ) : ?>
+							<p class="description"><?php esc_html_e( 'None in Assignments.', 'troop_press' ); ?></p>
+						<?php else : ?>
+							<ul style="margin:0;">
+								<?php foreach ( $history as $row ) : ?>
+									<li><?php echo esc_html( trp_app_position_title( $row['position_id'] ) . ' – ' . trp_term_label( $row['term_start'] ) ); ?></li>
+								<?php endforeach; ?>
+							</ul>
+						<?php endif; ?>
+					<?php endif; ?>
+				</div>
+			</div>
+
+			</div>
+		</div>
+	</div>
+	<?php
+}
+
+/**
+ * Number of applications still waiting for review, shown on the menu.
+ */
+function trp_app_menu_count() {
+	global $submenu, $wpdb;
+
+	$parent = 'trp-' . key( trp_admin_entities() );
+	if ( empty( $submenu[ $parent ] ) ) {
+		return;
+	}
+	$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}trp_applications WHERE status = 'submitted'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	if ( ! $count ) {
+		return;
+	}
+	foreach ( $submenu[ $parent ] as $i => $item ) {
+		if ( 'trp-applications' === $item[2] ) {
+			$submenu[ $parent ][ $i ][0] .= ' <span class="awaiting-mod"><span class="pending-count">' . (int) $count . '</span></span>'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		}
+	}
+}
+add_action( 'admin_menu', 'trp_app_menu_count', 100 );

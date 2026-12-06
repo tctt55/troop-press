@@ -1,0 +1,72 @@
+<?php
+/**
+ * Plugin Name:       TroopPress
+ * Plugin URI:        https://www.troop55.org/troop-press
+ * Description:       Custom features for Scout troop websites.
+ * Version:           0.1.0
+ * Requires at least: 6.0
+ * Requires PHP:      7.4
+ * Author:            Thomas Thompson
+ * Author URI:        https://github.com/tctt55
+ * License:           GPL v2 or later
+ * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain:       troop_press
+ * Domain Path:       /languages
+ * Update URI:        https://github.com/tctt55/troop-press
+ */
+
+// Prevent direct access.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+// Keep in step with "Version:" in the header above.
+define( 'TRP_VERSION', '0.1.0' );
+define( 'TRP_PATH', plugin_dir_path( __FILE__ ) );
+define( 'TRP_URL', plugin_dir_url( __FILE__ ) );
+
+/*
+ * Updates: WordPress checks GitHub releases of tctt55/troop-press and offers
+ * "Update now" on the Plugins screen when a release has a higher version.
+ * Each release needs the plugin zip (made by build.ps1) attached to it.
+ */
+if ( is_readable( TRP_PATH . 'vendor/plugin-update-checker/plugin-update-checker.php' ) ) {
+	require_once TRP_PATH . 'vendor/plugin-update-checker/plugin-update-checker.php';
+	$trp_update_checker = YahnisElsts\PluginUpdateChecker\v6\PucFactory::buildUpdateChecker(
+		'https://github.com/tctt55/troop-press/',
+		__FILE__,
+		'troop-press'
+	);
+	$trp_update_checker->getVcsApi()->enableReleaseAssets( '/troop-press.*\.zip($|[?&#])/i' );
+}
+
+// TODO: re-enable once these files exist.
+// require_once TRP_PATH . 'includes/helpers.php';
+// require_once TRP_PATH . 'includes/post-types.php';
+// require_once TRP_PATH . 'includes/shortcodes.php';
+require_once TRP_PATH . 'includes/install/install.php';
+require_once TRP_PATH . 'includes/settings.php';
+require_once TRP_PATH . 'includes/terms.php';
+require_once TRP_PATH . 'includes/applications.php';
+require_once TRP_PATH . 'modules/por-roster/por-roster.php';
+require_once TRP_PATH . 'modules/applications/form.php';
+
+if ( is_admin() ) {
+	require_once TRP_PATH . 'admin/admin.php';
+	require_once TRP_PATH . 'admin/settings-page.php';
+}
+
+register_activation_hook( __FILE__, 'trp_activate' );
+register_deactivation_hook( __FILE__, 'trp_deactivate' );
+
+function trp_activate() {
+	// Register post types first, then flush rewrite rules.
+	// trp_register_post_types(); // TODO: define in includes/post-types.php.
+	// trp_por_register_post_type(); // Retired: terms now come from Settings.
+	trp_install();
+	flush_rewrite_rules();
+}
+
+function trp_deactivate() {
+	flush_rewrite_rules();
+}

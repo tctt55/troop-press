@@ -1,0 +1,344 @@
+<?php
+/**
+ * Database installer: creates and upgrades the plugin's custom tables.
+ *
+ * Tables (each prefixed with the WordPress prefix, e.g. wp_trp_roster):
+ *   trp_roster       Youth, adult leaders, parents.
+ *   trp_positions    Managed list of positions (youth/adult).
+ *   trp_assignments  Who held which position in which term.
+ *                    Terms are identified by their start date (see includes/terms.php).
+ *   trp_patrols      Patrols (name, section, logo).
+ *   trp_patrol_members  Which patrol each scout is in, per POR term.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+// Bump this whenever the table definitions below change.
+define( 'TRP_DB_VERSION', '1.6.0' );
+
+/**
+ * Runs once when the plugin is activated (called from trp_activate()).
+ */
+function trp_install() {
+	trp_create_tables();
+	if ( trp_seed_positions() ) {
+		trp_position_application_defaults();
+	}
+	update_option( 'trp_db_version', TRP_DB_VERSION );
+}
+
+/**
+ * Create or update the tables. dbDelta() adds missing tables and columns
+ * and leaves existing data alone, so it is safe to run repeatedly.
+ *
+ * dbDelta is picky: two spaces after PRIMARY KEY, one column per line,
+ * "KEY" not "INDEX", and no foreign keys.
+ */
+function trp_create_tables() {
+	global $wpdb;
+
+	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+	$charset     = $wpdb->get_charset_collate();
+	$roster      = $wpdb->prefix . 'trp_roster';
+	$positions   = $wpdb->prefix . 'trp_positions';
+	$assignments = $wpdb->prefix . 'trp_assignments';
+	$patrols     = $wpdb->prefix . 'trp_patrols';
+
+	$patrol_members = $wpdb->prefix . 'trp_patrol_members';
+	$applications   = $wpdb->prefix . 'trp_applications';
+
+	$sql_roster = "CREATE TABLE {$roster} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  member_type varchar(20) NOT NULL DEFAULT 'youth',
+  status varchar(20) NOT NULL DEFAULT 'active',
+  bsa_id int(11) DEFAULT NULL,
+  first_name varchar(100) NOT NULL,
+  middle_name varchar(100) DEFAULT NULL,
+  last_name varchar(100) NOT NULL,
+  suffix varchar(15) DEFAULT NULL,
+  goes_by varchar(45) DEFAULT NULL,
+  dob date DEFAULT NULL,
+  school varchar(150) DEFAULT NULL,
+  grad_year smallint(5) unsigned DEFAULT NULL,
+  date_joined date DEFAULT NULL,
+  wp_user_id bigint(20) unsigned DEFAULT NULL,
+  created_at datetime DEFAULT NULL,
+  updated_at datetime DEFAULT NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY bsa_id (bsa_id),
+  KEY last_name (last_name),
+  KEY member_type_status (member_type,status)
+) {$charset};";
+
+	$sql_positions = "CREATE TABLE {$positions} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  parent_id bigint(20) unsigned DEFAULT NULL,
+  title varchar(150) NOT NULL,
+  abbreviation varchar(20) DEFAULT NULL,
+  category varchar(20) NOT NULL DEFAULT 'youth',
+  sort_order int(11) NOT NULL DEFAULT 0,
+  allows_multiple tinyint(1) NOT NULL DEFAULT 0,
+  is_active tinyint(1) NOT NULL DEFAULT 1,
+  selection_method varchar(20) NOT NULL DEFAULT 'coordinator',
+  accepts_applications tinyint(1) NOT NULL DEFAULT 1,
+  description text DEFAULT NULL,
+  image_id bigint(20) unsigned DEFAULT NULL,
+  min_rank varchar(20) DEFAULT NULL,
+  prior_required varchar(255) DEFAULT NULL,
+  prior_preferred varchar(255) DEFAULT NULL,
+  training_required varchar(255) DEFAULT NULL,
+  training_preferred varchar(255) DEFAULT NULL,
+  questions longtext DEFAULT NULL,
+  PRIMARY KEY  (id),
+  KEY category_sort (category,sort_order),
+  KEY parent_id (parent_id)
+) {$charset};";
+
+	$sql_assignments = "CREATE TABLE {$assignments} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  term_start date NOT NULL,
+  roster_id bigint(20) unsigned NOT NULL,
+  position_id bigint(20) unsigned NOT NULL,
+  patrol_id bigint(20) unsigned DEFAULT NULL,
+  note varchar(150) DEFAULT NULL,
+  start_date date DEFAULT NULL,
+  end_date date DEFAULT NULL,
+  sort_order int(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY  (id),
+  KEY term_start (term_start),
+  KEY roster_id (roster_id),
+  KEY position_id (position_id)
+) {$charset};";
+
+	$sql_patrols = "CREATE TABLE {$patrols} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  name varchar(100) NOT NULL,
+  section varchar(50) DEFAULT NULL,
+  logo_id bigint(20) unsigned DEFAULT NULL,
+  is_active tinyint(1) NOT NULL DEFAULT 1,
+  PRIMARY KEY  (id),
+  KEY is_active (is_active)
+) {$charset};";
+
+	dbDelta( $sql_roster );
+	dbDelta( $sql_positions );
+	dbDelta( $sql_assignments );
+	// One row per scout per term: a scout is in at most one patrol each term.
+	$sql_patrol_members = "CREATE TABLE {$patrol_members} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  term_start date NOT NULL,
+  patrol_id bigint(20) unsigned NOT NULL,
+  roster_id bigint(20) unsigned NOT NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY term_person (term_start,roster_id),
+  KEY patrol_start (patrol_id,term_start)
+) {$charset};";
+
+	// POR applications. prior_positions and training are comma lists (position
+	// IDs / training codes); answers is JSON with each question's label saved
+	// alongside the answer, so editing a question later does not change it.
+	$sql_applications = "CREATE TABLE {$applications} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  term_start date NOT NULL,
+  position_id bigint(20) unsigned NOT NULL,
+  roster_id bigint(20) unsigned DEFAULT NULL,
+  name_entered varchar(150) NOT NULL,
+  scout_email varchar(100) NOT NULL,
+  parent_email varchar(100) DEFAULT NULL,
+  patrol_id bigint(20) unsigned DEFAULT NULL,
+  scout_rank varchar(20) DEFAULT NULL,
+  rank_date date DEFAULT NULL,
+  prior_positions varchar(255) DEFAULT NULL,
+  training varchar(100) DEFAULT NULL,
+  answers longtext DEFAULT NULL,
+  why text DEFAULT NULL,
+  status varchar(20) NOT NULL DEFAULT 'submitted',
+  reviewer_notes text DEFAULT NULL,
+  created_at datetime DEFAULT NULL,
+  updated_at datetime DEFAULT NULL,
+  PRIMARY KEY  (id),
+  KEY term_position (term_start,position_id),
+  KEY roster_id (roster_id),
+  KEY status (status)
+) {$charset};";
+
+	dbDelta( $sql_patrols );
+	dbDelta( $sql_patrol_members );
+	dbDelta( $sql_applications );
+}
+
+/**
+ * Fill the positions table from the default list, but only if it is empty,
+ * so reactivating never creates duplicates or overwrites your edits.
+ *
+ * @return bool True if positions were added.
+ */
+function trp_seed_positions() {
+	global $wpdb;
+
+	$table = $wpdb->prefix . 'trp_positions';
+
+	if ( (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ) > 0 ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return false;
+	}
+	if ( ! function_exists( 'trp_por_default_positions' ) ) {
+		return false;
+	}
+
+	$details = trp_default_position_details();
+
+	foreach ( array_values( trp_por_default_positions() ) as $i => $title ) {
+		$extra = isset( $details[ $title ] ) ? $details[ $title ] : array( null, 0 );
+		$wpdb->insert(
+			$table,
+			array(
+				'title'           => $title,
+				'abbreviation'    => $extra[0],
+				'category'        => 'youth',
+				'sort_order'      => $i,
+				'allows_multiple' => $extra[1],
+				'is_active'       => 1,
+			),
+			array( '%s', '%s', '%s', '%d', '%d', '%d' )
+		);
+	}
+	return true;
+}
+
+/**
+ * How positions are filled, for newly seeded or newly upgraded positions:
+ * SPL and Patrol Leader are elected, ASPLs are chosen by the SPL, everything
+ * else by the adult POR coordinator. Sub-positions (e.g. ASPL – Camping) are
+ * assigned after selection, so scouts do not apply for them directly.
+ */
+function trp_position_application_defaults() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'trp_positions';
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$wpdb->query( "UPDATE {$table} SET selection_method = 'elected' WHERE abbreviation IN ('SPL','PL') OR title IN ('Senior Patrol Leader','Patrol Leader')" );
+	$aspl = $wpdb->get_col( "SELECT id FROM {$table} WHERE parent_id IS NULL AND ( abbreviation = 'ASPL' OR title = 'Assistant Senior Patrol Leader' )" );
+	foreach ( $aspl as $id ) {
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET selection_method = 'spl' WHERE id = %d OR parent_id = %d", $id, $id ) );
+	}
+	$wpdb->query( "UPDATE {$table} SET accepts_applications = 0 WHERE parent_id IS NOT NULL" );
+	// phpcs:enable
+}
+
+/**
+ * Abbreviation and "allows multiple" for the standard positions, keyed by title.
+ *
+ * @return array title => array( abbreviation|null, allows_multiple )
+ */
+function trp_default_position_details() {
+	return apply_filters(
+		'trp_default_position_details',
+		array(
+			'Senior Patrol Leader'              => array( 'SPL', 0 ),
+			'Assistant Senior Patrol Leader'    => array( 'ASPL', 1 ),
+			'Troop Guide'                       => array( 'TG', 1 ),
+			'Patrol Leader'                     => array( 'PL', 1 ),
+			'Instructor'                        => array( null, 1 ),
+			'Quartermaster'                     => array( 'QM', 0 ),
+			'Den Chief'                         => array( 'DC', 1 ),
+			'Order of the Arrow Representative' => array( 'OA Rep', 0 ),
+			'Outdoor Ethics Guide'              => array( 'OEG', 0 ),
+			'Junior Assistant Scoutmaster'      => array( 'JASM', 1 ),
+		)
+	);
+}
+
+/**
+ * The activation hook does not run when a plugin is updated by replacing
+ * its files, so compare the stored version on each load and upgrade if needed.
+ */
+function trp_maybe_upgrade() {
+	$installed = get_option( 'trp_db_version' );
+	if ( $installed === TRP_DB_VERSION ) {
+		return;
+	}
+
+	// 1.5.0: terms come from Settings instead of term posts. Must run before
+	// dbDelta, which cannot drop the old column or its indexes.
+	if ( $installed && version_compare( $installed, '1.5.0', '<' ) ) {
+		trp_upgrade_terms_to_dates();
+	}
+
+	trp_create_tables();
+
+	// 1.1.0 added abbreviation / allows_multiple: fill them in for the standard
+	// positions that were seeded before, without touching anything renamed.
+	if ( $installed && version_compare( $installed, '1.1.0', '<' ) ) {
+		global $wpdb;
+		$table = $wpdb->prefix . 'trp_positions';
+		foreach ( trp_default_position_details() as $title => $extra ) {
+			$data = array( 'allows_multiple' => $extra[1] );
+			if ( null !== $extra[0] ) {
+				$data['abbreviation'] = $extra[0];
+			}
+			$wpdb->update( $table, $data, array( 'title' => $title ) );
+		}
+	}
+
+	// 1.2.0 replaced positions.sub_title with sub-positions (parent_id).
+	// dbDelta never drops columns, so remove it here.
+	if ( $installed && version_compare( $installed, '1.2.0', '<' ) ) {
+		global $wpdb;
+		$table = $wpdb->prefix . 'trp_positions';
+		if ( $wpdb->get_var( "SHOW COLUMNS FROM {$table} LIKE 'sub_title'" ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$table} DROP COLUMN sub_title" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+		}
+	}
+
+	// 1.6.0 added how each position is filled and whether it takes applications.
+	if ( $installed && version_compare( $installed, '1.6.0', '<' ) ) {
+		trp_position_application_defaults();
+	}
+
+	update_option( 'trp_db_version', TRP_DB_VERSION );
+}
+add_action( 'plugins_loaded', 'trp_maybe_upgrade' );
+
+/**
+ * Replace por_term_id (a term post ID) with term_start (the term's start date)
+ * in assignments and patrol memberships. Each row gets the start date of the
+ * term its old term post's start date falls in; rows whose term post had no
+ * start date cannot be placed and are removed.
+ */
+function trp_upgrade_terms_to_dates() {
+	global $wpdb;
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+	foreach ( array( 'trp_assignments', 'trp_patrol_members' ) as $name ) {
+		$table = $wpdb->prefix . $name;
+		if ( ! $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) || ! $wpdb->get_var( "SHOW COLUMNS FROM {$table} LIKE 'por_term_id'" ) ) {
+			continue;
+		}
+
+		if ( ! $wpdb->get_var( "SHOW COLUMNS FROM {$table} LIKE 'term_start'" ) ) {
+			$wpdb->query( "ALTER TABLE {$table} ADD term_start date NULL" );
+		}
+
+		// Old term post start date -> the term it falls in.
+		$rows = $wpdb->get_results(
+			"SELECT DISTINCT x.por_term_id, m.meta_value AS start
+			FROM {$table} x JOIN {$wpdb->postmeta} m ON m.post_id = x.por_term_id AND m.meta_key = '_trp_por_start'",
+			ARRAY_A
+		);
+		foreach ( $rows as $row ) {
+			if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $row['start'] ) ) {
+				$wpdb->update( $table, array( 'term_start' => trp_term_for_date( $row['start'] )['start'] ), array( 'por_term_id' => $row['por_term_id'] ) );
+			}
+		}
+		$wpdb->query( "DELETE FROM {$table} WHERE term_start IS NULL" );
+
+		foreach ( array_unique( $wpdb->get_col( "SHOW INDEX FROM {$table} WHERE Column_name = 'por_term_id'", 2 ) ) as $index ) {
+			$wpdb->query( "ALTER TABLE {$table} DROP INDEX `{$index}`" );
+		}
+		$wpdb->query( "ALTER TABLE {$table} DROP COLUMN por_term_id" );
+	}
+	// phpcs:enable
+}

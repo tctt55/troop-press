@@ -1,0 +1,1171 @@
+<?php
+/**
+ * TroopPress admin menu: list, add, edit and delete screens for the
+ * custom tables defined in entities.php.
+ *
+ * URLs:
+ *   admin.php?page=trp-{key}                     List
+ *   admin.php?page=trp-{key}&action=new          Add form
+ *   admin.php?page=trp-{key}&action=edit&id=N    Edit form
+ * Saves and single deletes go through admin-post.php (trp_save / trp_delete).
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+require_once __DIR__ . '/entities.php';
+require_once __DIR__ . '/class-trp-records-table.php';
+require_once __DIR__ . '/import.php';
+require_once __DIR__ . '/patrol-members.php';
+require_once __DIR__ . '/applications.php';
+
+/* ----- URLs and request helpers ----- */
+
+function trp_admin_url( $key, $args = array() ) {
+	return add_query_arg( $args, admin_url( 'admin.php?page=trp-' . $key ) );
+}
+
+function trp_admin_delete_url( $key, $id ) {
+	return wp_nonce_url(
+		admin_url( 'admin-post.php?action=trp_delete&entity=' . $key . '&id=' . (int) $id ),
+		'trp_delete_' . $key . '_' . (int) $id
+	);
+}
+
+/**
+ * Entity key of the TroopPress page being viewed, or '' if none.
+ *
+ * @return string
+ */
+function trp_admin_current_key() {
+	$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( 0 !== strpos( $page, 'trp-' ) ) {
+		return '';
+	}
+	$key = substr( $page, 4 );
+	return isset( trp_admin_entities()[ $key ] ) ? $key : '';
+}
+
+/**
+ * Current value of a list filter dropdown.
+ *
+ * @param string $name Field name.
+ * @return string
+ */
+function trp_admin_filter_value( $name ) {
+	$param = 'filter_' . $name;
+	return isset( $_GET[ $param ] ) ? sanitize_text_field( wp_unslash( $_GET[ $param ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+}
+
+/* ----- Menu ----- */
+
+function trp_admin_menu() {
+	$cap      = trp_admin_capability();
+	$entities = trp_admin_entities();
+	$parent   = 'trp-' . key( $entities );
+
+	add_menu_page(
+		__( 'TroopPress', 'troop_press' ),
+		__( 'TroopPress', 'troop_press' ),
+		$cap,
+		$parent,
+		'trp_admin_render_page',
+		'dashicons-flag',
+		26
+	);
+
+	foreach ( $entities as $key => $entity ) {
+		$hook = add_submenu_page( $parent, $entity['plural'], $entity['menu'], $cap, 'trp-' . $key, 'trp_admin_render_page' );
+		add_action( 'load-' . $hook, 'trp_admin_load_page' );
+	}
+}
+add_action( 'admin_menu', 'trp_admin_menu' );
+
+/* ----- Menu groups ----- */
+
+/*
+ * WordPress menus are only two levels deep, so a group (e.g. POR) is one
+ * menu item, and the group's pages are tabs across the top of each page.
+ * The pages keep their own URLs (admin.php?page=trp-positions etc.).
+ */
+
+/**
+ * @return array[] Group key => label and entity keys (the first is where the menu item goes).
+ */
+function trp_admin_groups() {
+	return apply_filters(
+		'trp_admin_groups',
+		array(
+			'por' => array(
+				'label' => __( 'POR', 'troop_press' ),
+				'keys'  => array( 'positions', 'assignments', 'applications' ),
+			),
+		)
+	);
+}
+
+/**
+ * Group an entity belongs to.
+ *
+ * @param string $key Entity key.
+ * @return array|null Group (label, keys) or null.
+ */
+function trp_admin_group_of( $key ) {
+	foreach ( trp_admin_groups() as $group ) {
+		if ( in_array( $key, $group['keys'], true ) ) {
+			return $group;
+		}
+	}
+	return null;
+}
+
+/**
+ * Replace each group's menu items with a single item, just before the menu
+ * is printed. It must not happen on admin_menu: WordPress looks pages up in
+ * the menu to check access and find the page, so hidden ones would be refused.
+ */
+function trp_admin_group_menu() {
+	global $submenu;
+
+	$parent = 'trp-' . key( trp_admin_entities() );
+	if ( empty( $submenu[ $parent ] ) ) {
+		return;
+	}
+	foreach ( trp_admin_groups() as $group ) {
+		$first = null;
+		$badge = '';
+		foreach ( $submenu[ $parent ] as $i => $item ) {
+			if ( ! in_array( substr( $item[2], 4 ), $group['keys'], true ) ) {
+				continue;
+			}
+			$pos = strpos( $item[0], '<span class="awaiting-mod' );
+			if ( false !== $pos ) {
+				$badge .= ' ' . substr( $item[0], $pos );
+			}
+			if ( null === $first && 'trp-' . $group['keys'][0] === $item[2] ) {
+				$first = $i;
+			} else {
+				unset( $submenu[ $parent ][ $i ] ); // Still reachable, just not listed.
+			}
+		}
+		if ( null !== $first ) {
+			$submenu[ $parent ][ $first ][0] = esc_html( $group['label'] ) . $badge; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		}
+	}
+}
+add_action( 'admin_head', 'trp_admin_group_menu' );
+
+/**
+ * Keep the group's menu item highlighted on all of its pages.
+ *
+ * @param string $parent_file Parent menu slug.
+ * @return string
+ */
+function trp_admin_group_parent_file( $parent_file ) {
+	global $submenu_file;
+	$key   = trp_admin_current_key();
+	$group = $key ? trp_admin_group_of( $key ) : null;
+	if ( $group ) {
+		$submenu_file = 'trp-' . $group['keys'][0]; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+	}
+	return $parent_file;
+}
+add_filter( 'parent_file', 'trp_admin_group_parent_file' );
+
+/**
+ * Tabs for the pages in a group.
+ *
+ * @param string $key Current entity key.
+ */
+function trp_admin_render_group_tabs( $key ) {
+	global $wpdb;
+
+	$group = trp_admin_group_of( $key );
+	if ( ! $group ) {
+		return;
+	}
+	$entities = trp_admin_entities();
+	echo '<nav class="nav-tab-wrapper" style="margin-bottom:12px;" aria-label="' . esc_attr( $group['label'] ) . '">';
+	foreach ( $group['keys'] as $tab ) {
+		if ( ! isset( $entities[ $tab ] ) ) {
+			continue;
+		}
+		$label = esc_html( $entities[ $tab ]['menu'] );
+		if ( 'applications' === $tab ) {
+			$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}trp_applications WHERE status = 'submitted'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			if ( $count ) {
+				$label .= ' <span class="count">(' . (int) $count . ')</span>';
+			}
+		}
+		printf(
+			'<a href="%s" class="nav-tab%s"%s>%s</a>',
+			esc_url( trp_admin_url( $tab ) ),
+			$tab === $key ? ' nav-tab-active' : '',
+			$tab === $key ? ' aria-current="page"' : '',
+			$label // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
+		);
+	}
+	echo '</nav>';
+}
+
+/**
+ * Runs before any output on a TroopPress page: handles bulk actions and
+ * registers the "Number of items per page" screen option.
+ */
+function trp_admin_load_page() {
+	$key = trp_admin_current_key();
+	if ( ! $key ) {
+		return;
+	}
+
+	// Pages not listed in the menu (grouped ones) have no browser-tab title otherwise.
+	global $title;
+	$title = trp_admin_entities()[ $key ]['plural']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- nonce is checked before acting.
+	$action = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : '';
+	if ( ( '' === $action || '-1' === $action ) && isset( $_GET['action2'] ) ) {
+		$action = sanitize_key( wp_unslash( $_GET['action2'] ) );
+	}
+
+	if ( 'delete' === $action && isset( $_GET['ids'] ) ) {
+		check_admin_referer( 'bulk-trp_' . $key );
+		$ids    = array_map( 'absint', (array) wp_unslash( $_GET['ids'] ) );
+		$result = trp_admin_delete_records( $key, $ids );
+		wp_safe_redirect( trp_admin_url( $key, $result ) );
+		exit;
+	}
+
+	// After a search/filter submit, drop the list form's nonce fields from the URL.
+	if ( ! empty( $_GET['_wp_http_referer'] ) && isset( $_SERVER['REQUEST_URI'] ) ) {
+		wp_safe_redirect( remove_query_arg( array( '_wp_http_referer', '_wpnonce', 'action', 'action2', 'filter_action', 'ids' ), wp_unslash( $_SERVER['REQUEST_URI'] ) ) );
+		exit;
+	}
+	// phpcs:enable
+
+	add_screen_option(
+		'per_page',
+		array(
+			'default' => 50,
+			'option'  => 'trp_' . $key . '_per_page',
+		)
+	);
+}
+
+/**
+ * Allow the per-page screen options to be saved.
+ */
+function trp_admin_register_screen_options() {
+	foreach ( array_keys( trp_admin_entities() ) as $key ) {
+		add_filter(
+			'set_screen_option_trp_' . $key . '_per_page',
+			function ( $status, $option, $value ) {
+				return max( 1, min( 999, (int) $value ) );
+			},
+			10,
+			3
+		);
+	}
+}
+add_action( 'admin_init', 'trp_admin_register_screen_options' );
+
+/**
+ * Hide our one-time notice parameters from the address bar.
+ */
+function trp_admin_removable_query_args( $args ) {
+	return array_merge( $args, array( 'trp_saved', 'trp_deleted', 'trp_blocked' ) );
+}
+add_filter( 'removable_query_args', 'trp_admin_removable_query_args' );
+
+/* ----- Pages ----- */
+
+function trp_admin_render_page() {
+	$key = trp_admin_current_key();
+	if ( ! $key || ! current_user_can( trp_admin_capability() ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'troop_press' ), 403 );
+	}
+	$entity = trp_admin_entities()[ $key ];
+
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$action = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : '';
+
+	$id = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+	echo '<div class="wrap">';
+	trp_admin_render_group_tabs( $key );
+	if ( 'new' === $action && trp_admin_can_add( $entity ) ) {
+		trp_admin_render_form( $key, $entity, 0 );
+	} elseif ( 'edit' === $action && $id && ! empty( $entity['edit_cb'] ) && is_callable( $entity['edit_cb'] ) ) {
+		call_user_func( $entity['edit_cb'], $key, $entity, $id );
+	} elseif ( 'edit' === $action ) {
+		trp_admin_render_form( $key, $entity, $id );
+	} else {
+		trp_admin_render_list( $key, $entity );
+	}
+	echo '</div>';
+}
+
+/**
+ * Entities like Applications are created elsewhere (the public form), so
+ * they set 'can_add' => false to hide "Add New".
+ *
+ * @param array $entity Entity definition.
+ * @return bool
+ */
+function trp_admin_can_add( $entity ) {
+	return ! isset( $entity['can_add'] ) || false !== $entity['can_add'];
+}
+
+function trp_admin_render_notices() {
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- display only.
+	if ( ! empty( $_GET['trp_saved'] ) ) {
+		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Saved.', 'troop_press' ) . '</p></div>';
+	}
+
+	$deleted = isset( $_GET['trp_deleted'] ) ? absint( $_GET['trp_deleted'] ) : 0;
+	if ( $deleted ) {
+		/* translators: %d: number of records */
+		$message = sprintf( _n( '%d record deleted.', '%d records deleted.', $deleted, 'troop_press' ), $deleted );
+		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( $message ) . '</p></div>';
+	}
+
+	$blocked = isset( $_GET['trp_blocked'] ) ? absint( $_GET['trp_blocked'] ) : 0;
+	if ( $blocked ) {
+		/* translators: %d: number of records */
+		$message = sprintf( _n( '%d record was not deleted because it is still in use (by assignments, patrol assignments, applications or sub-positions). Remove those first, or mark it inactive.', '%d records were not deleted because they are still in use (by assignments, patrol assignments, applications or sub-positions). Remove those first, or mark them inactive.', $blocked, 'troop_press' ), $blocked );
+		echo '<div class="notice notice-error is-dismissible"><p>' . esc_html( $message ) . '</p></div>';
+	}
+	// phpcs:enable
+}
+
+function trp_admin_render_list( $key, $entity ) {
+	$table = new TRP_Records_Table( $key, $entity );
+	$table->prepare_items();
+
+	// "Add New" pre-fills the form with the filters currently applied.
+	$new_args = array( 'action' => 'new' );
+	foreach ( array_keys( isset( $entity['list']['filters'] ) ? $entity['list']['filters'] : array() ) as $name ) {
+		$value = trp_admin_filter_value( $name );
+		if ( '' !== $value ) {
+			$new_args[ $name ] = $value;
+		}
+	}
+	$search = isset( $_REQUEST['s'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['s'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	?>
+	<h1 class="wp-heading-inline"><?php echo esc_html( $entity['plural'] ); ?></h1>
+	<?php if ( trp_admin_can_add( $entity ) ) : ?>
+		<a href="<?php echo esc_url( trp_admin_url( $key, $new_args ) ); ?>" class="page-title-action"><?php esc_html_e( 'Add New', 'troop_press' ); ?></a>
+	<?php endif; ?>
+	<?php if ( 'roster' === $key ) : ?>
+		<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-import' ) ); ?>" class="page-title-action"><?php esc_html_e( 'Import CSV', 'troop_press' ); ?></a>
+	<?php endif; ?>
+	<?php if ( '' !== $search ) : ?>
+		<span class="subtitle">
+			<?php
+			/* translators: %s: search terms */
+			printf( esc_html__( 'Search results for: %s', 'troop_press' ), '<strong>' . esc_html( $search ) . '</strong>' );
+			?>
+		</span>
+	<?php endif; ?>
+	<hr class="wp-header-end">
+
+	<?php trp_admin_render_notices(); ?>
+
+	<form method="get">
+		<input type="hidden" name="page" value="<?php echo esc_attr( 'trp-' . $key ); ?>">
+		<?php
+		if ( ! empty( $entity['list']['search'] ) ) {
+			$table->search_box( __( 'Search', 'troop_press' ), 'trp-search' );
+		}
+		$table->display();
+		?>
+	</form>
+	<?php
+}
+
+function trp_admin_render_form( $key, $entity, $id ) {
+	global $wpdb;
+
+	$values = array();
+	$errors = array();
+
+	if ( $id ) {
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$values = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$entity['table']} WHERE id = %d", $id ), ARRAY_A );
+		if ( ! $values ) {
+			echo '<h1>' . esc_html( $entity['plural'] ) . '</h1>';
+			echo '<div class="notice notice-error"><p>' . esc_html__( 'Record not found. It may have been deleted.', 'troop_press' ) . '</p></div>';
+			echo '<p><a href="' . esc_url( trp_admin_url( $key ) ) . '">' . esc_html__( '← Back to list', 'troop_press' ) . '</a></p>';
+			return;
+		}
+	} else {
+		foreach ( $entity['fields'] as $name => $field ) {
+			if ( isset( $_GET[ $name ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- pre-fill only.
+				$values[ $name ] = sanitize_text_field( wp_unslash( $_GET[ $name ] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			} elseif ( array_key_exists( 'default', $field ) ) {
+				$values[ $name ] = $field['default'];
+			}
+		}
+	}
+
+	// After a failed save, show what was typed along with the errors.
+	$transient = 'trp_form_' . get_current_user_id();
+	$saved     = get_transient( $transient );
+	if ( is_array( $saved ) && $saved['key'] === $key && (int) $saved['id'] === $id ) {
+		$values = array_merge( $values, $saved['input'] );
+		$errors = $saved['errors'];
+		delete_transient( $transient );
+	}
+
+	/* translators: %s: record type, e.g. "Person" */
+	$heading = sprintf( $id ? __( 'Edit %s', 'troop_press' ) : __( 'Add %s', 'troop_press' ), $entity['singular'] );
+	?>
+	<h1 class="wp-heading-inline"><?php echo esc_html( $heading ); ?></h1>
+	<?php if ( $id && trp_admin_can_add( $entity ) ) : ?>
+		<a href="<?php echo esc_url( trp_admin_url( $key, array( 'action' => 'new' ) ) ); ?>" class="page-title-action"><?php esc_html_e( 'Add New', 'troop_press' ); ?></a>
+	<?php endif; ?>
+	<hr class="wp-header-end">
+
+	<?php if ( $errors ) : ?>
+		<div class="notice notice-error">
+			<p><strong><?php esc_html_e( 'Not saved. Please fix the following:', 'troop_press' ); ?></strong></p>
+			<ul style="list-style:disc;padding-left:1.5em;">
+				<?php foreach ( $errors as $error ) : ?>
+					<li><?php echo esc_html( $error ); ?></li>
+				<?php endforeach; ?>
+			</ul>
+		</div>
+	<?php endif; ?>
+
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<input type="hidden" name="action" value="trp_save">
+		<input type="hidden" name="entity" value="<?php echo esc_attr( $key ); ?>">
+		<input type="hidden" name="id" value="<?php echo (int) $id; ?>">
+		<?php wp_nonce_field( 'trp_save_' . $key . '_' . $id ); ?>
+
+		<table class="form-table" role="presentation">
+			<tbody>
+				<?php foreach ( $entity['fields'] as $name => $field ) : ?>
+					<?php if ( ! empty( $field['section'] ) ) : ?>
+						<tr><td colspan="2" style="padding-left:0;"><h2 style="margin:1em 0 0;"><?php echo esc_html( $field['section'] ); ?></h2></td></tr>
+					<?php endif; ?>
+					<tr>
+						<th scope="row">
+							<label for="trp-<?php echo esc_attr( $name ); ?>">
+								<?php echo esc_html( $field['label'] ); ?>
+								<?php if ( ! empty( $field['required'] ) ) : ?>
+									<span class="required" aria-hidden="true" style="color:#d63638;">*</span>
+								<?php endif; ?>
+							</label>
+						</th>
+						<td>
+							<?php
+							trp_admin_render_input( $name, $field, isset( $values[ $name ] ) ? $values[ $name ] : null );
+							if ( ! empty( $field['description'] ) ) {
+								echo '<p class="description">' . esc_html( $field['description'] ) . '</p>';
+							}
+							?>
+						</td>
+					</tr>
+				<?php endforeach; ?>
+			</tbody>
+		</table>
+
+		<p class="submit">
+			<?php submit_button( $id ? __( 'Update', 'troop_press' ) : $heading, 'primary', 'submit', false ); ?>
+			<a href="<?php echo esc_url( trp_admin_url( $key ) ); ?>" class="button button-secondary"><?php esc_html_e( 'Cancel', 'troop_press' ); ?></a>
+			<?php if ( $id ) : ?>
+				<a href="<?php echo esc_url( trp_admin_delete_url( $key, $id ) ); ?>" class="submitdelete" style="margin-left:1em;color:#b32d2e;" onclick="return confirm('<?php echo esc_js( __( 'Delete this record permanently?', 'troop_press' ) ); ?>');"><?php esc_html_e( 'Delete', 'troop_press' ); ?></a>
+			<?php endif; ?>
+		</p>
+	</form>
+	<?php
+}
+
+/**
+ * Output one form control.
+ *
+ * @param string     $name  Field name.
+ * @param array      $field Field definition.
+ * @param mixed|null $value Current value.
+ */
+function trp_admin_render_input( $name, $field, $value ) {
+	$id       = 'trp-' . $name;
+	$input    = 'trp[' . $name . ']';
+	$required = ! empty( $field['required'] ) ? ' required' : '';
+
+	// Types whose value can be a list.
+	if ( 'multi' === $field['type'] ) {
+		$chosen = is_array( $value ) ? array_map( 'strval', $value ) : trp_csv_list( $value );
+		echo '<fieldset id="' . esc_attr( $id ) . '"><legend class="screen-reader-text">' . esc_html( $field['label'] ) . '</legend>';
+		foreach ( trp_admin_field_options( $field ) as $option_value => $label ) {
+			printf(
+				'<label style="display:inline-block;min-width:14em;margin:0 1em .35em 0;"><input type="checkbox" name="%s[]" value="%s"%s> %s</label>',
+				esc_attr( $input ),
+				esc_attr( $option_value ),
+				checked( in_array( (string) $option_value, $chosen, true ), true, false ),
+				esc_html( $label )
+			);
+		}
+		echo '</fieldset>';
+		return;
+	}
+	if ( 'questions' === $field['type'] ) {
+		trp_admin_render_questions_editor( $id, $input, $value );
+		return;
+	}
+
+	$value = null === $value || is_array( $value ) ? '' : (string) $value;
+
+	switch ( $field['type'] ) {
+		case 'textarea':
+			printf(
+				'<textarea class="large-text" rows="5" id="%s" name="%s"%s>%s</textarea>',
+				esc_attr( $id ),
+				esc_attr( $input ),
+				$required, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed string.
+				esc_textarea( $value )
+			);
+			break;
+
+		case 'checkbox':
+			printf(
+				'<input type="checkbox" id="%s" name="%s" value="1"%s>',
+				esc_attr( $id ),
+				esc_attr( $input ),
+				checked( (bool) $value, true, false )
+			);
+			break;
+
+		case 'date':
+			printf(
+				'<input type="date" id="%s" name="%s" value="%s"%s>',
+				esc_attr( $id ),
+				esc_attr( $input ),
+				esc_attr( $value ),
+				$required // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed string.
+			);
+			break;
+
+		case 'int':
+			printf(
+				'<input type="number" class="%s" step="1" id="%s" name="%s" value="%s"%s%s%s>',
+				esc_attr( isset( $field['class'] ) ? $field['class'] : 'small-text' ),
+				esc_attr( $id ),
+				esc_attr( $input ),
+				esc_attr( $value ),
+				isset( $field['min'] ) ? ' min="' . (int) $field['min'] . '"' : '',
+				isset( $field['max'] ) ? ' max="' . (int) $field['max'] . '"' : '',
+				$required // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed string.
+			);
+			break;
+
+		case 'select':
+		case 'rel':
+			$options = trp_admin_field_options( $field );
+			printf( '<select id="%s" name="%s"%s>', esc_attr( $id ), esc_attr( $input ), $required ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed string.
+			if ( empty( $field['required'] ) ) {
+				echo '<option value="">' . esc_html__( '— None —', 'troop_press' ) . '</option>';
+			} elseif ( '' === $value || ! isset( $options[ $value ] ) ) {
+				echo '<option value="">' . esc_html__( '— Select —', 'troop_press' ) . '</option>';
+			}
+			foreach ( $options as $option_value => $label ) {
+				printf(
+					'<option value="%s"%s>%s</option>',
+					esc_attr( $option_value ),
+					selected( (string) $option_value, $value, false ),
+					esc_html( $label )
+				);
+			}
+			echo '</select>';
+			break;
+
+		case 'image':
+			// Media Library picker; the script is added by trp_admin_form_assets().
+			$preview = $value ? wp_get_attachment_image( (int) $value, 'thumbnail', false, array( 'style' => 'max-width:150px;height:auto;' ) ) : '';
+			?>
+			<div class="trp-image-field">
+				<input type="hidden" id="<?php echo esc_attr( $id ); ?>" name="<?php echo esc_attr( $input ); ?>" value="<?php echo esc_attr( $value ); ?>">
+				<div class="trp-image-preview" style="margin-bottom:8px;"><?php echo $preview; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- core image markup. ?></div>
+				<button type="button" class="button trp-image-choose" data-title="<?php echo esc_attr( $field['label'] ); ?>" data-button="<?php esc_attr_e( 'Use this image', 'troop_press' ); ?>"><?php esc_html_e( 'Choose image', 'troop_press' ); ?></button>
+				<button type="button" class="button-link button-link-delete trp-image-remove" style="margin-left:8px;<?php echo $preview ? '' : 'display:none;'; ?>"><?php esc_html_e( 'Remove', 'troop_press' ); ?></button>
+			</div>
+			<?php
+			break;
+
+		default:
+			$list = '';
+			if ( ! empty( $field['suggest_cb'] ) && is_callable( $field['suggest_cb'] ) ) {
+				$list = $id . '-suggestions';
+				echo '<datalist id="' . esc_attr( $list ) . '">';
+				foreach ( (array) call_user_func( $field['suggest_cb'] ) as $suggestion ) {
+					echo '<option value="' . esc_attr( $suggestion ) . '">';
+				}
+				echo '</datalist>';
+			}
+			printf(
+				'<input type="text" class="regular-text" id="%s" name="%s" value="%s"%s%s%s>',
+				esc_attr( $id ),
+				esc_attr( $input ),
+				esc_attr( $value ),
+				isset( $field['max'] ) ? ' maxlength="' . (int) $field['max'] . '"' : '',
+				$list ? ' list="' . esc_attr( $list ) . '" autocomplete="off"' : '',
+				$required // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed string.
+			);
+	}
+}
+
+/**
+ * Editor for a position's extra questions: one row per question. Rows are
+ * posted as trp[questions][n][label|help|type|options|required|id] in page
+ * order, and cleaned up by trp_app_sanitize_questions().
+ *
+ * @param string       $id    Element ID.
+ * @param string       $input Input name prefix.
+ * @param string|array $value JSON from the database, or a list after a failed save.
+ */
+function trp_admin_render_questions_editor( $id, $input, $value ) {
+	$questions = is_array( $value ) ? $value : json_decode( (string) $value, true );
+	$questions = trp_app_sanitize_questions( is_array( $questions ) ? $questions : array() );
+	$types     = trp_app_question_types();
+
+	$row = function ( $index, $q ) use ( $input, $types ) {
+		$name = $input . '[' . $index . ']';
+		ob_start();
+		?>
+		<tr class="trp-q-row">
+			<td class="trp-q-handle" title="<?php esc_attr_e( 'Drag to reorder', 'troop_press' ); ?>" style="cursor:move;width:1.5em;color:#8c8f94;">☰</td>
+			<td>
+				<input type="hidden" name="<?php echo esc_attr( $name ); ?>[id]" value="<?php echo esc_attr( $q['id'] ); ?>">
+				<input type="text" class="large-text" name="<?php echo esc_attr( $name ); ?>[label]" value="<?php echo esc_attr( $q['label'] ); ?>" placeholder="<?php esc_attr_e( 'Question', 'troop_press' ); ?>" maxlength="200">
+				<input type="text" class="large-text" name="<?php echo esc_attr( $name ); ?>[help]" value="<?php echo esc_attr( $q['help'] ); ?>" placeholder="<?php esc_attr_e( 'Help text (optional)', 'troop_press' ); ?>" maxlength="200" style="margin-top:4px;">
+			</td>
+			<td>
+				<select name="<?php echo esc_attr( $name ); ?>[type]" class="trp-q-type">
+					<?php foreach ( $types as $code => $label ) : ?>
+						<option value="<?php echo esc_attr( $code ); ?>" <?php selected( $q['type'], $code ); ?>><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<label style="display:block;margin-top:6px;"><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[required]" value="1" <?php checked( $q['required'] ); ?>> <?php esc_html_e( 'Required', 'troop_press' ); ?></label>
+			</td>
+			<td>
+				<textarea class="trp-q-options large-text" rows="3" name="<?php echo esc_attr( $name ); ?>[options]" placeholder="<?php esc_attr_e( 'One choice per line', 'troop_press' ); ?>"<?php echo in_array( $q['type'], array( 'radio', 'checkboxes' ), true ) ? '' : ' style="display:none"'; ?>><?php echo esc_textarea( implode( "\n", $q['options'] ) ); ?></textarea>
+			</td>
+			<td style="width:5em;"><button type="button" class="button-link button-link-delete trp-q-remove"><?php esc_html_e( 'Remove', 'troop_press' ); ?></button></td>
+		</tr>
+		<?php
+		return ob_get_clean();
+	};
+
+	$blank = array(
+		'id'       => '',
+		'label'    => '',
+		'help'     => '',
+		'type'     => 'text',
+		'options'  => array(),
+		'required' => false,
+	);
+	?>
+	<div class="trp-questions" id="<?php echo esc_attr( $id ); ?>">
+		<table class="widefat striped" style="max-width:900px;">
+			<thead>
+				<tr>
+					<th></th>
+					<th><?php esc_html_e( 'Question', 'troop_press' ); ?></th>
+					<th style="width:11em;"><?php esc_html_e( 'Answer type', 'troop_press' ); ?></th>
+					<th style="width:14em;"><?php esc_html_e( 'Choices', 'troop_press' ); ?></th>
+					<th></th>
+				</tr>
+			</thead>
+			<tbody class="trp-q-rows">
+				<?php
+				foreach ( $questions as $i => $q ) {
+					echo $row( $i, $q ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the template.
+				}
+				?>
+			</tbody>
+		</table>
+		<p><button type="button" class="button trp-q-add"><?php esc_html_e( 'Add question', 'troop_press' ); ?></button></p>
+		<script type="text/html" class="trp-q-template"><?php echo $row( '__i__', $blank ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the template. ?></script>
+	</div>
+	<?php
+}
+
+/**
+ * Media Library picker for image fields, and the question editor, on add/edit forms.
+ */
+function trp_admin_form_assets() {
+	$key    = trp_admin_current_key();
+	$action = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( ! $key || ! in_array( $action, array( 'new', 'edit' ), true ) ) {
+		return;
+	}
+	$types = wp_list_pluck( trp_admin_entities()[ $key ]['fields'], 'type' );
+
+	if ( in_array( 'questions', $types, true ) ) {
+		wp_enqueue_script( 'jquery-ui-sortable' );
+		wp_add_inline_script(
+			'jquery-ui-sortable',
+			'jQuery( function ( $ ) {
+	$( ".trp-questions" ).each( function () {
+		var wrap = $( this ), rows = wrap.find( ".trp-q-rows" ), next = Date.now();
+		rows.sortable( { handle: ".trp-q-handle", axis: "y" } );
+		wrap.on( "click", ".trp-q-add", function () {
+			var html = wrap.find( ".trp-q-template" ).html().replace( /__i__/g, "n" + ( next++ ) );
+			rows.append( html );
+			rows.find( ".trp-q-row:last input[type=text]:first" ).trigger( "focus" );
+		} );
+		wrap.on( "click", ".trp-q-remove", function () {
+			$( this ).closest( ".trp-q-row" ).remove();
+		} );
+		wrap.on( "change", ".trp-q-type", function () {
+			var choice = "radio" === this.value || "checkboxes" === this.value;
+			$( this ).closest( ".trp-q-row" ).find( ".trp-q-options" ).toggle( choice );
+		} );
+	} );
+} );'
+		);
+	}
+
+	if ( ! in_array( 'image', $types, true ) ) {
+		return;
+	}
+
+	wp_enqueue_media();
+	wp_register_script( 'trp-image-field', false, array( 'media-views' ), TRP_VERSION, true );
+	wp_enqueue_script( 'trp-image-field' );
+	wp_add_inline_script(
+		'trp-image-field',
+		'document.addEventListener( "click", function ( e ) {
+	var btn = e.target.closest( ".trp-image-choose, .trp-image-remove" );
+	if ( ! btn ) { return; }
+	e.preventDefault();
+	var wrap = btn.closest( ".trp-image-field" ),
+		input = wrap.querySelector( "input[type=hidden]" ),
+		preview = wrap.querySelector( ".trp-image-preview" ),
+		remove = wrap.querySelector( ".trp-image-remove" );
+	if ( btn.classList.contains( "trp-image-remove" ) ) {
+		input.value = "";
+		preview.innerHTML = "";
+		remove.style.display = "none";
+		return;
+	}
+	var frame = wp.media( { title: btn.dataset.title, library: { type: "image" }, button: { text: btn.dataset.button }, multiple: false } );
+	frame.on( "select", function () {
+		var a = frame.state().get( "selection" ).first().toJSON();
+		var img = document.createElement( "img" );
+		img.src = a.sizes && a.sizes.thumbnail ? a.sizes.thumbnail.url : a.url;
+		img.style.maxWidth = "150px";
+		img.style.height = "auto";
+		input.value = a.id;
+		preview.innerHTML = "";
+		preview.appendChild( img );
+		remove.style.display = "";
+	} );
+	frame.open();
+} );'
+	);
+}
+add_action( 'admin_enqueue_scripts', 'trp_admin_form_assets' );
+
+/**
+ * Narrow image columns on list screens.
+ */
+function trp_admin_list_styles() {
+	if ( trp_admin_current_key() ) {
+		wp_add_inline_style( 'list-tables', '.wp-list-table .column-logo_id{width:56px}' );
+	}
+}
+add_action( 'admin_enqueue_scripts', 'trp_admin_list_styles' );
+
+/**
+ * Text shown in a list cell (escaped HTML).
+ *
+ * @param array  $entity Entity definition.
+ * @param array  $item   Row.
+ * @param string $column Column key.
+ * @return string
+ */
+function trp_admin_render_cell( $entity, $item, $column ) {
+	if ( isset( $entity['list']['render'][ $column ] ) ) {
+		return call_user_func( $entity['list']['render'][ $column ], $item );
+	}
+
+	$value = isset( $item[ $column ] ) ? (string) $item[ $column ] : '';
+	$field = isset( $entity['fields'][ $column ] ) ? $entity['fields'][ $column ] : null;
+
+	if ( $field ) {
+		if ( 'checkbox' === $field['type'] ) {
+			return $value ? esc_html__( 'Yes', 'troop_press' ) : esc_html__( 'No', 'troop_press' );
+		}
+		if ( 'image' === $field['type'] ) {
+			$image = $value ? wp_get_attachment_image( (int) $value, array( 40, 40 ), false, array( 'style' => 'width:40px;height:40px;object-fit:contain;' ) ) : '';
+			return $image ? $image : '—';
+		}
+		if ( 'multi' === $field['type'] ) {
+			$value = implode( ', ', array_intersect_key( trp_admin_field_options( $field ), array_flip( trp_csv_list( $value ) ) ) );
+		}
+		if ( 'textarea' === $field['type'] || 'questions' === $field['type'] ) {
+			$value = wp_trim_words( wp_strip_all_tags( $value ), 12 );
+		}
+		if ( 'select' === $field['type'] || 'rel' === $field['type'] ) {
+			$options = trp_admin_field_options( $field );
+			$value   = isset( $options[ $value ] ) ? $options[ $value ] : $value;
+		}
+		if ( 'date' === $field['type'] && '' !== $value ) {
+			$value = mysql2date( get_option( 'date_format' ), $value );
+		}
+	}
+
+	return '' === $value ? '—' : esc_html( $value );
+}
+
+/* ----- Roster "Active" checkbox ----- */
+
+/**
+ * Script and styles for the Active checkbox on the Roster list.
+ */
+function trp_admin_roster_assets() {
+	if ( 'roster' !== trp_admin_current_key() || isset( $_GET['action'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return;
+	}
+
+	wp_add_inline_style( 'list-tables', '.wp-list-table .column-active{width:4.5em;text-align:center}' );
+
+	wp_register_script( 'trp-roster-list', false, array(), TRP_VERSION, true );
+	wp_enqueue_script( 'trp-roster-list' );
+	wp_add_inline_script(
+		'trp-roster-list',
+		'var trpRoster = ' . wp_json_encode(
+			array(
+				'nonce' => wp_create_nonce( 'trp_toggle_active' ),
+				'error' => __( 'The change could not be saved. Please try again.', 'troop_press' ),
+			)
+		) . ';
+document.addEventListener( "change", function ( e ) {
+	var box = e.target;
+	if ( ! box.classList || ! box.classList.contains( "trp-active-toggle" ) ) {
+		return;
+	}
+	box.disabled = true;
+	var body = new URLSearchParams( { action: "trp_toggle_active", nonce: trpRoster.nonce, id: box.dataset.id, active: box.checked ? "1" : "0" } );
+	fetch( ajaxurl, { method: "POST", credentials: "same-origin", body: body } )
+		.then( function ( r ) { return r.json(); } )
+		.then( function ( res ) {
+			if ( ! res.success ) { throw new Error(); }
+			var cell = box.closest( "tr" ).querySelector( "td.column-status" );
+			if ( cell ) { cell.textContent = res.data.label; }
+		} )
+		.catch( function () { box.checked = ! box.checked; alert( trpRoster.error ); } )
+		.finally( function () { box.disabled = false; } );
+} );'
+	);
+}
+add_action( 'admin_enqueue_scripts', 'trp_admin_roster_assets' );
+
+/**
+ * AJAX: tick = active, untick = inactive.
+ */
+function trp_admin_ajax_toggle_active() {
+	global $wpdb;
+
+	check_ajax_referer( 'trp_toggle_active', 'nonce' );
+	if ( ! current_user_can( trp_admin_capability() ) ) {
+		wp_send_json_error( null, 403 );
+	}
+
+	$id     = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
+	$status = isset( $_POST['active'] ) && '1' === $_POST['active'] ? 'active' : 'inactive';
+
+	$updated = $wpdb->update(
+		$wpdb->prefix . 'trp_roster',
+		array(
+			'status'     => $status,
+			'updated_at' => current_time( 'mysql', true ),
+		),
+		array( 'id' => $id ),
+		array( '%s', '%s' ),
+		array( '%d' )
+	);
+	if ( ! $id || ! $updated ) {
+		wp_send_json_error();
+	}
+
+	$options = trp_admin_entities()['roster']['fields']['status']['options'];
+	wp_send_json_success(
+		array(
+			'status' => $status,
+			'label'  => $options[ $status ],
+		)
+	);
+}
+add_action( 'wp_ajax_trp_toggle_active', 'trp_admin_ajax_toggle_active' );
+
+/* ----- Saving and deleting ----- */
+
+/**
+ * Sanitize and validate submitted values against the field definitions.
+ *
+ * @param array $entity Entity definition.
+ * @param array $input  Raw (unslashed) input keyed by field name.
+ * @param int   $id     Record being edited, 0 for new.
+ * @return array { 0: array $data, 1: string[] $errors }
+ */
+function trp_admin_sanitize_record( $entity, $input, $id ) {
+	global $wpdb;
+
+	$data   = array();
+	$errors = array();
+
+	foreach ( $entity['fields'] as $name => $field ) {
+		$raw    = isset( $input[ $name ] ) && is_scalar( $input[ $name ] ) ? trim( (string) $input[ $name ] ) : '';
+		$list   = isset( $input[ $name ] ) && is_array( $input[ $name ] ) ? $input[ $name ] : array();
+		$value  = null;
+		$before = count( $errors );
+		$label  = $field['label'];
+
+		switch ( $field['type'] ) {
+			case 'multi':
+				// Comma list of the ticked options, in option order.
+				$given  = array_map( 'strval', array_filter( $list, 'is_scalar' ) );
+				$chosen = array_values( array_intersect( array_map( 'strval', array_keys( trp_admin_field_options( $field ) ) ), $given ) );
+				$value  = $chosen ? implode( ',', $chosen ) : null;
+				break;
+
+			case 'questions':
+				$questions = trp_app_sanitize_questions( $list );
+				$value     = $questions ? wp_json_encode( $questions ) : null;
+				break;
+
+			case 'textarea':
+				$value = ! empty( $field['html'] ) ? wp_kses_post( $raw ) : sanitize_textarea_field( $raw );
+				$value = '' === trim( $value ) ? null : mb_substr( $value, 0, isset( $field['max'] ) ? $field['max'] : 10000 );
+				break;
+
+			case 'checkbox':
+				$value = '' !== $raw ? 1 : 0;
+				break;
+
+			case 'image':
+				if ( '' !== $raw ) {
+					if ( ctype_digit( $raw ) && wp_attachment_is_image( (int) $raw ) ) {
+						$value = (int) $raw;
+					} else {
+						/* translators: %s: field label */
+						$errors[] = sprintf( __( '%s must be an image from the Media Library.', 'troop_press' ), $label );
+					}
+				}
+				break;
+
+			case 'date':
+				if ( '' !== $raw ) {
+					$date = DateTime::createFromFormat( '!Y-m-d', $raw );
+					if ( $date && $date->format( 'Y-m-d' ) === $raw ) {
+						$value = $raw;
+					} else {
+						/* translators: %s: field label */
+						$errors[] = sprintf( __( '%s must be a valid date.', 'troop_press' ), $label );
+					}
+				}
+				break;
+
+			case 'int':
+				if ( '' !== $raw ) {
+					if ( ! preg_match( '/^-?\d+$/', $raw ) ) {
+						/* translators: %s: field label */
+						$errors[] = sprintf( __( '%s must be a whole number.', 'troop_press' ), $label );
+					} elseif ( ( isset( $field['min'] ) && (int) $raw < $field['min'] ) || ( isset( $field['max'] ) && (int) $raw > $field['max'] ) ) {
+						/* translators: 1: field label, 2: minimum, 3: maximum */
+						$errors[] = sprintf( __( '%1$s must be between %2$s and %3$s.', 'troop_press' ), $label, isset( $field['min'] ) ? $field['min'] : '…', isset( $field['max'] ) ? $field['max'] : '…' );
+					} else {
+						$value = (int) $raw;
+					}
+				}
+				break;
+
+			case 'select':
+			case 'rel':
+				if ( '' !== $raw ) {
+					$options = trp_admin_field_options( $field );
+					if ( isset( $options[ $raw ] ) ) {
+						$value = 'rel' === $field['type'] ? (int) $raw : $raw;
+					} else {
+						/* translators: %s: field label */
+						$errors[] = sprintf( __( 'Choose a valid %s.', 'troop_press' ), $label );
+					}
+				}
+				break;
+
+			default:
+				$value = sanitize_text_field( $raw );
+				if ( '' === $value ) {
+					$value = null;
+				} elseif ( isset( $field['max'] ) ) {
+					$value = mb_substr( $value, 0, $field['max'] );
+				}
+		}
+
+		if ( null === $value && array_key_exists( 'default', $field ) ) {
+			$value = $field['default'];
+		}
+
+		if ( count( $errors ) === $before ) {
+			if ( null === $value && ! empty( $field['required'] ) ) {
+				/* translators: %s: field label */
+				$errors[] = sprintf( __( '%s is required.', 'troop_press' ), $label );
+			} elseif ( null !== $value && ! empty( $field['unique'] ) ) {
+				$taken = $wpdb->get_var(
+					$wpdb->prepare(
+						"SELECT id FROM {$entity['table']} WHERE {$name} = %s AND id <> %d LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+						$value,
+						$id
+					)
+				);
+				if ( $taken ) {
+					/* translators: %s: field label */
+					$errors[] = sprintf( __( 'Another record already uses this %s.', 'troop_press' ), $label );
+				}
+			}
+		}
+
+		$data[ $name ] = $value;
+	}
+
+	if ( ! $errors && ! empty( $entity['validate'] ) && is_callable( $entity['validate'] ) ) {
+		$errors = (array) call_user_func( $entity['validate'], $data, $id );
+	}
+
+	return array( $data, $errors );
+}
+
+function trp_admin_handle_save() {
+	global $wpdb;
+
+	$entities = trp_admin_entities();
+	$key      = isset( $_POST['entity'] ) ? sanitize_key( wp_unslash( $_POST['entity'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked below.
+	$id       = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+
+	if ( ! isset( $entities[ $key ] ) || ! current_user_can( trp_admin_capability() ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	check_admin_referer( 'trp_save_' . $key . '_' . $id );
+
+	$entity = $entities[ $key ];
+	if ( ! $id && ! trp_admin_can_add( $entity ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized per field below.
+	$input = isset( $_POST['trp'] ) && is_array( $_POST['trp'] ) ? wp_unslash( $_POST['trp'] ) : array();
+
+	list( $data, $errors ) = trp_admin_sanitize_record( $entity, $input, $id );
+
+	if ( ! $errors ) {
+		if ( ! empty( $entity['timestamps'] ) ) {
+			$now                = current_time( 'mysql', true );
+			$data['updated_at'] = $now;
+			if ( ! $id ) {
+				$data['created_at'] = $now;
+			}
+		}
+
+		$formats = array();
+		foreach ( array_keys( $data ) as $name ) {
+			$type      = isset( $entity['fields'][ $name ] ) ? $entity['fields'][ $name ]['type'] : 'text';
+			$formats[] = in_array( $type, array( 'int', 'rel', 'checkbox', 'image' ), true ) ? '%d' : '%s';
+		}
+
+		if ( $id ) {
+			$ok = false !== $wpdb->update( $entity['table'], $data, array( 'id' => $id ), $formats, array( '%d' ) );
+		} else {
+			$ok = (bool) $wpdb->insert( $entity['table'], $data, $formats );
+		}
+
+		if ( $ok ) {
+			wp_safe_redirect( trp_admin_url( $key, array( 'trp_saved' => 1 ) ) );
+			exit;
+		}
+
+		/* translators: %s: database error message */
+		$errors[] = sprintf( __( 'Database error: %s', 'troop_press' ), $wpdb->last_error ? $wpdb->last_error : __( 'unknown', 'troop_press' ) );
+	}
+
+	// Keep what was typed so the form can show it again.
+	$typed = array();
+	foreach ( $entity['fields'] as $name => $field ) {
+		if ( in_array( $field['type'], array( 'multi', 'questions', 'textarea' ), true ) ) {
+			$typed[ $name ] = isset( $data[ $name ] ) ? $data[ $name ] : ''; // Already cleaned, keeps lists and line breaks.
+		} else {
+			$typed[ $name ] = isset( $input[ $name ] ) && is_scalar( $input[ $name ] ) ? sanitize_text_field( (string) $input[ $name ] ) : '';
+		}
+	}
+	set_transient(
+		'trp_form_' . get_current_user_id(),
+		array(
+			'key'    => $key,
+			'id'     => $id,
+			'input'  => $typed,
+			'errors' => $errors,
+		),
+		5 * MINUTE_IN_SECONDS
+	);
+
+	$args = $id ? array( 'action' => 'edit', 'id' => $id ) : array( 'action' => 'new' );
+	wp_safe_redirect( trp_admin_url( $key, $args ) );
+	exit;
+}
+add_action( 'admin_post_trp_save', 'trp_admin_handle_save' );
+
+function trp_admin_handle_delete() {
+	$key = isset( $_GET['entity'] ) ? sanitize_key( wp_unslash( $_GET['entity'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- checked below.
+	$id  = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+	if ( ! isset( trp_admin_entities()[ $key ] ) || ! current_user_can( trp_admin_capability() ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	check_admin_referer( 'trp_delete_' . $key . '_' . $id );
+
+	wp_safe_redirect( trp_admin_url( $key, trp_admin_delete_records( $key, array( $id ) ) ) );
+	exit;
+}
+add_action( 'admin_post_trp_delete', 'trp_admin_handle_delete' );
+
+/**
+ * Delete records, skipping any that assignments still point to.
+ * Callers must check capability and nonce first.
+ *
+ * @param string $key Entity key.
+ * @param int[]  $ids Record IDs.
+ * @return array Query args for the result notice.
+ */
+function trp_admin_delete_records( $key, $ids ) {
+	global $wpdb;
+
+	if ( ! current_user_can( trp_admin_capability() ) ) {
+		return array();
+	}
+
+	$entity  = trp_admin_entities()[ $key ];
+	$deleted = 0;
+	$blocked = 0;
+
+	foreach ( array_unique( array_filter( array_map( 'absint', $ids ) ) ) as $id ) {
+		// 'in_use' is one reference check or a list of them.
+		$checks = empty( $entity['in_use'] ) ? array() : ( isset( $entity['in_use']['table'] ) ? array( $entity['in_use'] ) : $entity['in_use'] );
+		foreach ( $checks as $use ) {
+			$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$use['table']} WHERE {$use['column']} = %d", $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			if ( $count ) {
+				++$blocked;
+				continue 2;
+			}
+		}
+		if ( $wpdb->delete( $entity['table'], array( 'id' => $id ), array( '%d' ) ) ) {
+			++$deleted;
+		}
+	}
+
+	return array(
+		'trp_deleted' => $deleted,
+		'trp_blocked' => $blocked,
+	);
+}

@@ -1,0 +1,910 @@
+<?php
+/**
+ * Definitions of the custom tables for the admin screens.
+ *
+ * Each entity describes one table: its fields (used by the edit form and when
+ * saving) and its list screen (columns, sorting, search, filters). The generic
+ * code in admin.php and class-trp-records-table.php reads these definitions,
+ * so a new column usually needs only a new entry here.
+ *
+ * Field types: text (optional 'suggest_cb' for typing suggestions), int,
+ * date, checkbox, select (fixed 'options'), rel (options from an
+ * 'options_cb' callback, stored as an ID), image (Media Library attachment ID).
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/*
+ * Moved to includes/settings.php so the front end (applications form) can use it.
+ *
+ * function trp_admin_capability() {
+ *     return apply_filters( 'trp_admin_capability', 'manage_options' );
+ * }
+ */
+
+/**
+ * @return array[] Entity definitions keyed by entity key (also used in page slugs).
+ */
+function trp_admin_entities() {
+	global $wpdb;
+
+	$roster      = $wpdb->prefix . 'trp_roster';
+	$positions   = $wpdb->prefix . 'trp_positions';
+	$assignments = $wpdb->prefix . 'trp_assignments';
+	$patrols     = $wpdb->prefix . 'trp_patrols';
+	$members     = $wpdb->prefix . 'trp_patrol_members';
+	$applications = $wpdb->prefix . 'trp_applications';
+	$current     = trp_term_current();
+
+	$entities = array(
+		'roster'      => array(
+			'table'      => $roster,
+			'menu'       => __( 'Roster', 'troop_press' ),
+			'plural'     => __( 'Roster', 'troop_press' ),
+			'singular'   => __( 'Person', 'troop_press' ),
+			'timestamps' => true,
+			'in_use'     => array(
+				array(
+					'table'  => $assignments,
+					'column' => 'roster_id',
+				),
+				array(
+					'table'  => $wpdb->prefix . 'trp_patrol_members',
+					'column' => 'roster_id',
+				),
+				array(
+					'table'  => $applications,
+					'column' => 'roster_id',
+				),
+			),
+			'fields'     => array(
+				'first_name'  => array(
+					'label'    => __( 'First name', 'troop_press' ),
+					'type'     => 'text',
+					'max'      => 100,
+					'required' => true,
+				),
+				'middle_name' => array(
+					'label' => __( 'Middle name', 'troop_press' ),
+					'type'  => 'text',
+					'max'   => 100,
+				),
+				'last_name'   => array(
+					'label'    => __( 'Last name', 'troop_press' ),
+					'type'     => 'text',
+					'max'      => 100,
+					'required' => true,
+				),
+				'suffix'      => array(
+					'label' => __( 'Suffix', 'troop_press' ),
+					'type'  => 'text',
+					'max'   => 15,
+				),
+				'goes_by'     => array(
+					'label'       => __( 'Goes by', 'troop_press' ),
+					'type'        => 'text',
+					'max'         => 45,
+					'description' => __( 'Nickname or preferred first name.', 'troop_press' ),
+				),
+				'member_type' => array(
+					'label'    => __( 'Member type', 'troop_press' ),
+					'type'     => 'select',
+					'required' => true,
+					'default'  => 'youth',
+					'options'  => array(
+						'youth'  => __( 'Youth', 'troop_press' ),
+						'adult'  => __( 'Adult Leader', 'troop_press' ),
+						'parent' => __( 'Parent', 'troop_press' ),
+					),
+				),
+				'status'      => array(
+					'label'    => __( 'Status', 'troop_press' ),
+					'type'     => 'select',
+					'required' => true,
+					'default'  => 'active',
+					'options'  => array(
+						'active'   => __( 'Active', 'troop_press' ),
+						'inactive' => __( 'Inactive', 'troop_press' ),
+						'alumni'   => __( 'Alumni', 'troop_press' ),
+					),
+				),
+				'bsa_id'      => array(
+					'label'  => __( 'BSA ID', 'troop_press' ),
+					'type'   => 'int',
+					'class'  => 'regular-text',
+					'min'    => 1,
+					'max'    => 2147483647,
+					'unique' => true,
+				),
+				'dob'         => array(
+					'label' => __( 'Date of birth', 'troop_press' ),
+					'type'  => 'date',
+				),
+				'school'      => array(
+					'label' => __( 'School', 'troop_press' ),
+					'type'  => 'text',
+					'max'   => 150,
+				),
+				'grad_year'   => array(
+					'label' => __( 'Graduation year', 'troop_press' ),
+					'type'  => 'int',
+					'min'   => 1900,
+					'max'   => 2100,
+				),
+				'date_joined' => array(
+					'label' => __( 'Date joined', 'troop_press' ),
+					'type'  => 'date',
+				),
+				'wp_user_id'  => array(
+					'label'       => __( 'Website user', 'troop_press' ),
+					'type'        => 'rel',
+					'options_cb'  => 'trp_admin_user_options',
+					'description' => __( 'Optional: link this person to their login on this site.', 'troop_press' ),
+				),
+			),
+			'list'       => array(
+				// Patrol is the scout's patrol in the current term (Patrol Assignments page).
+				'select'   => 'r.*, cp.name AS patrol',
+				'from'     => "{$roster} r
+					LEFT JOIN {$members} cm ON cm.roster_id = r.id AND cm.term_start = '" . esc_sql( $current['start'] ) . "'
+					LEFT JOIN {$patrols} cp ON cp.id = cm.patrol_id",
+				'bulk'     => false,
+				'primary'  => 'first_name',
+				'columns'  => array(
+					'active'      => __( 'Active', 'troop_press' ),
+					'first_name'  => __( 'First Name', 'troop_press' ),
+					'last_name'   => __( 'Last Name', 'troop_press' ),
+					'patrol'      => __( 'Patrol', 'troop_press' ),
+					'member_type' => __( 'Type', 'troop_press' ),
+					'status'      => __( 'Status', 'troop_press' ),
+					'bsa_id'      => __( 'BSA ID', 'troop_press' ),
+					'grad_year'   => __( 'Grad year', 'troop_press' ),
+					'school'      => __( 'School', 'troop_press' ),
+				),
+				'sortable' => array(
+					'first_name'  => array( 'r.first_name', 'r.last_name' ),
+					'last_name'   => array( 'r.last_name', 'r.first_name' ),
+					'patrol'      => array( 'cp.name IS NULL', 'cp.name', 'r.last_name' ),
+					'member_type' => array( 'r.member_type' ),
+					'status'      => array( 'r.status' ),
+					'bsa_id'      => array( 'r.bsa_id' ),
+					'grad_year'   => array( 'r.grad_year' ),
+				),
+				'default'  => array( 'last_name', 'asc' ),
+				'tiebreak' => 'r.id ASC',
+				'search'   => array( 'r.first_name', 'r.last_name', 'r.goes_by', 'r.bsa_id', 'cp.name' ),
+				'filters'  => array(
+					'member_type' => 'r.member_type',
+					'status'      => 'r.status',
+				),
+				'render'   => array(
+					'active'     => 'trp_admin_render_active_toggle',
+					'first_name' => 'trp_admin_render_first_name',
+					'last_name'  => 'trp_admin_render_last_name',
+				),
+			),
+		),
+
+		'patrols'     => array(
+			'table'    => $patrols,
+			'menu'     => __( 'Patrols', 'troop_press' ),
+			'plural'   => __( 'Patrols', 'troop_press' ),
+			'singular' => __( 'Patrol', 'troop_press' ),
+			'in_use'   => array(
+				array(
+					'table'  => $assignments,
+					'column' => 'patrol_id',
+				),
+				array(
+					'table'  => $wpdb->prefix . 'trp_patrol_members',
+					'column' => 'patrol_id',
+				),
+				array(
+					'table'  => $applications,
+					'column' => 'patrol_id',
+				),
+			),
+			'fields'   => array(
+				'name'      => array(
+					'label'    => __( 'Patrol name', 'troop_press' ),
+					'type'     => 'text',
+					'max'      => 100,
+					'required' => true,
+				),
+				'section'   => array(
+					'label'       => __( 'Section', 'troop_press' ),
+					'type'        => 'text',
+					'max'         => 50,
+					'suggest_cb'  => 'trp_admin_patrol_sections',
+					'description' => __( 'Optional grouping, e.g. New Scout or Venture. Sections you have used before are suggested as you type.', 'troop_press' ),
+				),
+				'logo_id'   => array(
+					'label' => __( 'Logo', 'troop_press' ),
+					'type'  => 'image',
+				),
+				'is_active' => array(
+					'label'       => __( 'Active', 'troop_press' ),
+					'type'        => 'checkbox',
+					'default'     => 1,
+					'description' => __( 'Untick for a patrol that no longer meets. Its history is kept.', 'troop_press' ),
+				),
+			),
+			'list'     => array(
+				'select'   => 'pt.*',
+				'from'     => "{$patrols} pt",
+				'primary'  => 'name',
+				'columns'  => array(
+					'logo_id'   => __( 'Logo', 'troop_press' ),
+					'name'      => __( 'Patrol Name', 'troop_press' ),
+					'section'   => __( 'Section', 'troop_press' ),
+					'is_active' => __( 'Active', 'troop_press' ),
+				),
+				'sortable' => array(
+					'name'      => array( 'pt.name' ),
+					'section'   => array( 'pt.section' ),
+					'is_active' => array( 'pt.is_active' ),
+				),
+				'default'  => array( 'name', 'asc' ),
+				'tiebreak' => 'pt.id ASC',
+				'search'   => array( 'pt.name', 'pt.section' ),
+			),
+		),
+
+		'positions'   => array(
+			'table'    => $positions,
+			'menu'     => __( 'Positions', 'troop_press' ),
+			'plural'   => __( 'Positions', 'troop_press' ),
+			'singular' => __( 'Position', 'troop_press' ),
+			'validate' => 'trp_admin_validate_position',
+			'in_use'   => array(
+				array(
+					'table'  => $assignments,
+					'column' => 'position_id',
+				),
+				array(
+					'table'  => $positions,
+					'column' => 'parent_id',
+				),
+				array(
+					'table'  => $applications,
+					'column' => 'position_id',
+				),
+			),
+			'fields'   => array(
+				'title'           => array(
+					'label'       => __( 'Title', 'troop_press' ),
+					'type'        => 'text',
+					'max'         => 150,
+					'required'    => true,
+					'description' => __( 'For a sub-position, just the role, e.g. "Camping" under ASPL.', 'troop_press' ),
+				),
+				'abbreviation'    => array(
+					'label'       => __( 'Abbreviation', 'troop_press' ),
+					'type'        => 'text',
+					'max'         => 20,
+					'description' => __( 'e.g. SPL, ASPL, QM.', 'troop_press' ),
+				),
+				'parent_id'       => array(
+					'label'       => __( 'Parent position', 'troop_press' ),
+					'type'        => 'rel',
+					'options_cb'  => 'trp_admin_parent_position_options',
+					'description' => __( 'Leave blank for a main position. Choose one (e.g. ASPL) to make this a specific role within it.', 'troop_press' ),
+				),
+				'category'   => array(
+					'label'    => __( 'Category', 'troop_press' ),
+					'type'     => 'select',
+					'required' => true,
+					'default'  => 'youth',
+					'options'  => array(
+						'youth' => __( 'Youth', 'troop_press' ),
+						'adult' => __( 'Adult', 'troop_press' ),
+					),
+				),
+				'sort_order' => array(
+					'label'       => __( 'Sort order', 'troop_press' ),
+					'type'        => 'int',
+					'default'     => 0,
+					'description' => __( 'Lower numbers are listed first. Sub-positions are ordered within their parent.', 'troop_press' ),
+				),
+				'allows_multiple' => array(
+					'label'       => __( 'Allows multiple', 'troop_press' ),
+					'type'        => 'checkbox',
+					'default'     => 0,
+					'description' => __( 'Tick if more than one person can hold this position at the same time (e.g. Patrol Leader).', 'troop_press' ),
+				),
+				'is_active'  => array(
+					'label'       => __( 'Active', 'troop_press' ),
+					'type'        => 'checkbox',
+					'default'     => 1,
+					'description' => __( 'Untick to retire a position without losing past assignments.', 'troop_press' ),
+				),
+
+				// Applications (form: [trp_por_application]).
+				'selection_method'     => array(
+					'section'  => __( 'Applications', 'troop_press' ),
+					'label'    => __( 'How it is filled', 'troop_press' ),
+					'type'     => 'select',
+					'required' => true,
+					'default'  => 'coordinator',
+					'options'  => trp_selection_methods(),
+				),
+				'accepts_applications' => array(
+					'label'       => __( 'Takes applications', 'troop_press' ),
+					'type'        => 'checkbox',
+					'default'     => 1,
+					'description' => __( 'List this position on the application form.', 'troop_press' ),
+				),
+				'description'          => array(
+					'label'       => __( 'Description', 'troop_press' ),
+					'type'        => 'textarea',
+					'html'        => true,
+					'description' => __( 'Shown on the form when this position is chosen. Basic HTML (links, bold, lists) is allowed.', 'troop_press' ),
+				),
+				'image_id'             => array(
+					'label'       => __( 'Image', 'troop_press' ),
+					'type'        => 'image',
+					'description' => __( 'Optional, shown with the description (e.g. the position patch).', 'troop_press' ),
+				),
+				'min_rank'             => array(
+					'label'       => __( 'Minimum rank', 'troop_press' ),
+					'type'        => 'select',
+					'options_cb'  => 'trp_ranks',
+					'description' => __( 'Requirements are shown on the form. Applicants who do not meet them can still apply; the review screen flags what is missing.', 'troop_press' ),
+				),
+				'prior_required'       => array(
+					'label'       => __( 'Required prior position', 'troop_press' ),
+					'type'        => 'multi',
+					'options_cb'  => 'trp_app_prior_position_options',
+					'description' => __( 'If you tick more than one, any one of them is enough.', 'troop_press' ),
+				),
+				'prior_preferred'      => array(
+					'label'      => __( 'Preferred prior position', 'troop_press' ),
+					'type'       => 'multi',
+					'options_cb' => 'trp_app_prior_position_options',
+				),
+				'training_required'    => array(
+					'label'      => __( 'Required training', 'troop_press' ),
+					'type'       => 'multi',
+					'options_cb' => 'trp_trainings',
+				),
+				'training_preferred'   => array(
+					'label'      => __( 'Preferred training', 'troop_press' ),
+					'type'       => 'multi',
+					'options_cb' => 'trp_trainings',
+				),
+				'questions'            => array(
+					'label'       => __( 'Extra questions', 'troop_press' ),
+					'type'        => 'questions',
+					'description' => __( 'Asked only of scouts applying for this position (e.g. "What instrument do you play?" for Bugler). Drag rows to reorder.', 'troop_press' ),
+				),
+			),
+			'list'     => array(
+				'select'   => 'pos.*, par.title AS parent_title',
+				'from'     => "{$positions} pos LEFT JOIN {$positions} par ON par.id = pos.parent_id",
+				'primary'  => 'title',
+				'columns'  => array(
+					'title'                => __( 'Title', 'troop_press' ),
+					'abbreviation'         => __( 'Abbreviation', 'troop_press' ),
+					'category'             => __( 'Category', 'troop_press' ),
+					'sort_order'           => __( 'Sort order', 'troop_press' ),
+					'allows_multiple'      => __( 'Multiple', 'troop_press' ),
+					'selection_method'     => __( 'Filled by', 'troop_press' ),
+					'accepts_applications' => __( 'Applications', 'troop_press' ),
+					'is_active'            => __( 'Active', 'troop_press' ),
+				),
+				'sortable' => array(
+					'title'            => array( 'pos.title' ),
+					'abbreviation'     => array( 'pos.abbreviation' ),
+					'category'         => array( 'COALESCE(par.category, pos.category)' ),
+					'selection_method' => array( 'pos.selection_method' ),
+					'is_active'        => array( 'pos.is_active' ),
+				),
+				'default'  => array( 'category', 'desc' ),
+				// Keep sub-positions directly under their parent.
+				'tiebreak' => 'COALESCE(par.sort_order, pos.sort_order) ASC, COALESCE(par.id, pos.id) ASC, pos.parent_id IS NOT NULL ASC, pos.sort_order ASC, pos.title ASC',
+				'search'   => array( 'pos.title', 'pos.abbreviation', 'par.title' ),
+				'filters'  => array(
+					'category' => 'pos.category',
+				),
+				'render'   => array(
+					'title' => 'trp_admin_render_position_title',
+				),
+			),
+		),
+
+		'assignments' => array(
+			'table'    => $assignments,
+			'menu'     => __( 'Assignments', 'troop_press' ),
+			'plural'   => __( 'Assignments', 'troop_press' ),
+			'singular' => __( 'Assignment', 'troop_press' ),
+			'validate' => 'trp_admin_validate_assignment',
+			'fields'   => array(
+				'term_start'  => array(
+					'label'       => __( 'Term', 'troop_press' ),
+					'type'        => 'select',
+					'required'    => true,
+					'options_cb'  => 'trp_term_options',
+					'default'     => trp_term_current()['start'],
+					'description' => __( 'Term dates are set in TroopPress > Settings.', 'troop_press' ),
+				),
+				'position_id' => array(
+					'label'      => __( 'Position', 'troop_press' ),
+					'type'       => 'rel',
+					'required'   => true,
+					'options_cb' => 'trp_admin_position_options',
+				),
+				'roster_id'   => array(
+					'label'      => __( 'Person', 'troop_press' ),
+					'type'       => 'rel',
+					'required'   => true,
+					'options_cb' => 'trp_admin_roster_options',
+				),
+				'patrol_id'   => array(
+					'label'      => __( 'Patrol', 'troop_press' ),
+					'type'       => 'rel',
+					'options_cb' => 'trp_admin_patrol_options',
+				),
+				'note'        => array(
+					'label'       => __( 'Note', 'troop_press' ),
+					'type'        => 'text',
+					'max'         => 150,
+					'description' => __( 'e.g. "Meetings ASPL".', 'troop_press' ),
+				),
+				'start_date'  => array(
+					'label'       => __( 'Start date', 'troop_press' ),
+					'type'        => 'date',
+					'description' => __( 'Leave blank if the person served the whole term.', 'troop_press' ),
+				),
+				'end_date'    => array(
+					'label' => __( 'End date', 'troop_press' ),
+					'type'  => 'date',
+				),
+				'sort_order'  => array(
+					'label'       => __( 'Sort order', 'troop_press' ),
+					'type'        => 'int',
+					'default'     => 0,
+					'description' => __( 'Orders people who hold the same position in a term.', 'troop_press' ),
+				),
+			),
+			'list'     => array(
+				'select'   => "a.*, CONCAT(r.last_name, ', ', r.first_name) AS person_name, pos.title AS position_title, pp.title AS position_parent_title, pp.abbreviation AS position_parent_abbr",
+				'from'     => "{$assignments} a
+					LEFT JOIN {$roster} r ON r.id = a.roster_id
+					LEFT JOIN {$positions} pos ON pos.id = a.position_id
+					LEFT JOIN {$positions} pp ON pp.id = pos.parent_id",
+				'primary'  => 'position',
+				'columns'  => array(
+					'position' => __( 'Position', 'troop_press' ),
+					'person'   => __( 'Person', 'troop_press' ),
+					'term'     => __( 'Term', 'troop_press' ),
+					'dates'    => __( 'Dates', 'troop_press' ),
+					'note'     => __( 'Note', 'troop_press' ),
+				),
+				'sortable' => array(
+					'position' => array( 'COALESCE(pp.sort_order, pos.sort_order)', 'pos.sort_order', 'pos.title' ),
+					'person'   => array( 'r.last_name', 'r.first_name' ),
+					'term'     => array( 'a.term_start' ),
+					'dates'    => array( 'a.start_date' ),
+				),
+				'default'  => array( 'term', 'desc' ),
+				'tiebreak' => 'COALESCE(pp.sort_order, pos.sort_order) ASC, COALESCE(pp.id, pos.id) ASC, pos.parent_id IS NOT NULL ASC, pos.sort_order ASC, a.sort_order ASC, a.id ASC',
+				'search'   => array( 'r.first_name', 'r.last_name', 'r.goes_by', 'pos.title', 'pos.abbreviation', 'pp.title', 'pp.abbreviation', 'a.note' ),
+				'filters'  => array(
+					'term_start'  => 'a.term_start',
+					'position_id' => 'a.position_id',
+				),
+				'render'   => array(
+					'position' => 'trp_admin_render_assignment_position',
+					'person'   => 'trp_admin_render_assignment_person',
+					'term'     => 'trp_admin_render_assignment_term',
+					'dates'    => 'trp_admin_render_assignment_dates',
+				),
+			),
+		),
+
+		// Submitted from the public form; leaders review, they do not add.
+		// Only the review fields below are editable (see admin/applications.php).
+		'applications' => array(
+			'table'         => $applications,
+			'menu'          => __( 'Applications', 'troop_press' ),
+			'plural'        => __( 'POR Applications', 'troop_press' ),
+			'singular'      => __( 'Application', 'troop_press' ),
+			'can_add'       => false,
+			'edit_cb'       => 'trp_app_render_review',
+			'edit_label'    => __( 'Review', 'troop_press' ),
+			'timestamps'    => true,
+			'fields'        => array(
+				'status'         => array(
+					'label'    => __( 'Status', 'troop_press' ),
+					'type'     => 'select',
+					'required' => true,
+					'default'  => 'submitted',
+					'options'  => trp_app_statuses(),
+				),
+				'roster_id'      => array(
+					'label'       => __( 'Roster match', 'troop_press' ),
+					'type'        => 'rel',
+					'options_cb'  => 'trp_admin_roster_options',
+					'description' => __( 'The person on the roster who applied. Set this if the scout was not matched automatically.', 'troop_press' ),
+				),
+				'reviewer_notes' => array(
+					'label'       => __( 'Notes', 'troop_press' ),
+					'type'        => 'textarea',
+					'description' => __( 'Only leaders see these.', 'troop_press' ),
+				),
+			),
+			// Filters on columns that are not editable.
+			'filter_fields' => array(
+				'term_start'  => array(
+					'label'      => __( 'Term', 'troop_press' ),
+					'type'       => 'select',
+					'options_cb' => 'trp_term_options',
+				),
+				'position_id' => array(
+					'label'      => __( 'Position', 'troop_press' ),
+					'type'       => 'rel',
+					'options_cb' => 'trp_admin_position_options',
+				),
+			),
+			'list'          => array(
+				'select'   => 'ap.*, pos.title AS position_title, pp.title AS position_parent_title, pp.abbreviation AS position_parent_abbr, r.first_name, r.last_name, r.goes_by, pt.name AS patrol_name',
+				'from'     => "{$applications} ap
+					LEFT JOIN {$roster} r ON r.id = ap.roster_id
+					LEFT JOIN {$positions} pos ON pos.id = ap.position_id
+					LEFT JOIN {$positions} pp ON pp.id = pos.parent_id
+					LEFT JOIN {$patrols} pt ON pt.id = ap.patrol_id",
+				'primary'  => 'name',
+				'columns'  => array(
+					'name'       => __( 'Name', 'troop_press' ),
+					'position'   => __( 'Position', 'troop_press' ),
+					'patrol'     => __( 'Patrol', 'troop_press' ),
+					'check'      => __( 'Requirements', 'troop_press' ),
+					'status'     => __( 'Status', 'troop_press' ),
+					'term'       => __( 'Term', 'troop_press' ),
+					'created_at' => __( 'Submitted', 'troop_press' ),
+				),
+				'sortable' => array(
+					'name'       => array( 'COALESCE(r.last_name, ap.name_entered)', 'r.first_name' ),
+					'position'   => array( 'COALESCE(pp.sort_order, pos.sort_order)', 'pos.parent_id IS NOT NULL', 'pos.sort_order' ),
+					'patrol'     => array( 'pt.name' ),
+					'status'     => array( 'ap.status' ),
+					'term'       => array( 'ap.term_start' ),
+					'created_at' => array( 'ap.created_at' ),
+				),
+				'default'  => array( 'created_at', 'desc' ),
+				'tiebreak' => 'ap.id DESC',
+				'search'   => array( 'ap.name_entered', 'r.first_name', 'r.last_name', 'r.goes_by', 'ap.scout_email', 'ap.parent_email', 'pos.title', 'pos.abbreviation' ),
+				'filters'  => array(
+					'term_start'  => 'ap.term_start',
+					'position_id' => 'ap.position_id',
+					'status'      => 'ap.status',
+				),
+				'render'   => array(
+					'name'       => 'trp_app_render_name_cell',
+					'position'   => 'trp_admin_render_assignment_position',
+					'patrol'     => 'trp_app_render_patrol_cell',
+					'status'     => 'trp_app_render_status_cell',
+					'check'      => 'trp_app_render_check_cell',
+					'term'       => 'trp_admin_render_assignment_term',
+					'created_at' => 'trp_app_render_submitted_cell',
+				),
+			),
+		),
+	);
+
+	return apply_filters( 'trp_admin_entities', $entities );
+}
+
+/**
+ * Options for a select or rel field, as value => label.
+ *
+ * @param array $field Field definition.
+ * @return array
+ */
+function trp_admin_field_options( $field ) {
+	static $cache = array();
+
+	if ( isset( $field['options'] ) ) {
+		return $field['options'];
+	}
+	if ( empty( $field['options_cb'] ) || ! is_callable( $field['options_cb'] ) ) {
+		return array();
+	}
+	$cb = $field['options_cb'];
+	if ( ! isset( $cache[ $cb ] ) ) {
+		$cache[ $cb ] = (array) call_user_func( $cb );
+	}
+	return $cache[ $cb ];
+}
+
+/* ----- Option lists for rel fields ----- */
+
+/*
+ * Retired: terms used to be trp_por_term posts. They now come from
+ * TroopPress > Settings (see trp_term_options() in includes/terms.php).
+ *
+ * function trp_admin_term_options() {
+ *     $posts = get_posts( array( 'post_type' => 'trp_por_term', ... ) );
+ *     ...
+ * }
+ */
+
+function trp_admin_roster_options() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'trp_roster';
+	$rows  = $wpdb->get_results( "SELECT id, first_name, last_name, goes_by, status FROM {$table} ORDER BY last_name, first_name", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+	$options = array();
+	foreach ( (array) $rows as $row ) {
+		$options[ $row['id'] ] = trp_admin_person_label( $row ) . ( 'active' !== $row['status'] ? ' (' . $row['status'] . ')' : '' );
+	}
+	return $options;
+}
+
+function trp_admin_position_options() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'trp_positions';
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$rows = $wpdb->get_results(
+		"SELECT pos.id, pos.title, pos.is_active, par.title AS parent_title, par.abbreviation AS parent_abbr
+		FROM {$table} pos LEFT JOIN {$table} par ON par.id = pos.parent_id
+		ORDER BY COALESCE(par.category, pos.category) DESC, COALESCE(par.sort_order, pos.sort_order), COALESCE(par.id, pos.id), pos.parent_id IS NOT NULL, pos.sort_order, pos.title",
+		ARRAY_A
+	);
+
+	$options = array();
+	foreach ( (array) $rows as $row ) {
+		$label = $row['title'];
+		if ( null !== $row['parent_title'] ) {
+			$label = ( $row['parent_abbr'] ? $row['parent_abbr'] : $row['parent_title'] ) . ' – ' . $label;
+		}
+		if ( ! (int) $row['is_active'] ) {
+			$label .= ' ' . __( '(inactive)', 'troop_press' );
+		}
+		$options[ $row['id'] ] = $label;
+	}
+	return $options;
+}
+
+/**
+ * Main (top-level) positions, for the "Parent position" dropdown.
+ */
+function trp_admin_parent_position_options() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'trp_positions';
+	$rows  = $wpdb->get_results( "SELECT id, title, abbreviation FROM {$table} WHERE parent_id IS NULL ORDER BY category DESC, sort_order, title", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+	$options = array();
+	foreach ( (array) $rows as $row ) {
+		$options[ $row['id'] ] = $row['title'] . ( $row['abbreviation'] ? ' (' . $row['abbreviation'] . ')' : '' );
+	}
+	return $options;
+}
+
+function trp_admin_patrol_options() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'trp_patrols';
+	$rows  = $wpdb->get_results( "SELECT id, name, is_active FROM {$table} ORDER BY is_active DESC, name", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+	$options = array();
+	foreach ( (array) $rows as $row ) {
+		$options[ $row['id'] ] = $row['name'] . ( (int) $row['is_active'] ? '' : ' ' . __( '(inactive)', 'troop_press' ) );
+	}
+	return $options;
+}
+
+/**
+ * Sections already used, offered as suggestions on the patrol form.
+ *
+ * @return string[]
+ */
+function trp_admin_patrol_sections() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'trp_patrols';
+	return $wpdb->get_col( "SELECT DISTINCT section FROM {$table} WHERE section IS NOT NULL AND section <> '' ORDER BY section" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+}
+
+function trp_admin_user_options() {
+	$users = get_users(
+		array(
+			'fields'  => array( 'ID', 'display_name', 'user_login' ),
+			'orderby' => 'display_name',
+		)
+	);
+
+	$options = array();
+	foreach ( $users as $user ) {
+		$options[ $user->ID ] = $user->display_name . ' (' . $user->user_login . ')';
+	}
+	return $options;
+}
+
+/* ----- List cell renderers (return escaped HTML) ----- */
+
+/**
+ * "Last, First" plus the "goes by" name when it differs.
+ *
+ * @param array $row Roster row.
+ * @return string Plain text (not escaped).
+ */
+function trp_admin_person_label( $row ) {
+	$label = $row['last_name'] . ', ' . $row['first_name'];
+	if ( ! empty( $row['goes_by'] ) && $row['goes_by'] !== $row['first_name'] ) {
+		$label .= ' "' . $row['goes_by'] . '"';
+	}
+	return $label;
+}
+
+/** First name, plus the "goes by" name when it differs. */
+function trp_admin_render_first_name( $item ) {
+	$label = $item['first_name'];
+	if ( ! empty( $item['goes_by'] ) && $item['goes_by'] !== $item['first_name'] ) {
+		$label .= ' "' . $item['goes_by'] . '"';
+	}
+	return esc_html( $label );
+}
+
+/** Last name, plus suffix. */
+function trp_admin_render_last_name( $item ) {
+	return esc_html( $item['last_name'] . ( ! empty( $item['suffix'] ) ? ' ' . $item['suffix'] : '' ) );
+}
+
+/** Checkbox that switches the person between active and inactive (saved by AJAX). */
+function trp_admin_render_active_toggle( $item ) {
+	return sprintf(
+		'<input type="checkbox" class="trp-active-toggle" data-id="%d"%s aria-label="%s">',
+		(int) $item['id'],
+		checked( 'active', $item['status'], false ),
+		/* translators: %s: person's name */
+		esc_attr( sprintf( __( 'Active: %s', 'troop_press' ), $item['first_name'] . ' ' . $item['last_name'] ) )
+	);
+}
+
+function trp_admin_render_assignment_position( $item ) {
+	if ( null === $item['position_title'] ) {
+		/* translators: %d: position ID */
+		return esc_html( sprintf( __( '(missing position #%d)', 'troop_press' ), $item['position_id'] ) );
+	}
+	$label = $item['position_title'];
+	if ( ! empty( $item['position_parent_title'] ) ) {
+		$parent = ! empty( $item['position_parent_abbr'] ) ? $item['position_parent_abbr'] : $item['position_parent_title'];
+		$label  = $parent . ' – ' . $label;
+	}
+	return esc_html( $label );
+}
+
+/**
+ * Positions list: sub-positions are indented under their parent.
+ *
+ * @param array $item Position row (with parent_title).
+ * @return string
+ */
+function trp_admin_render_position_title( $item ) {
+	if ( empty( $item['parent_id'] ) ) {
+		return esc_html( $item['title'] );
+	}
+	return '— ' . esc_html( $item['title'] ) . ' <span class="description">(' . esc_html( (string) $item['parent_title'] ) . ')</span>';
+}
+
+function trp_admin_render_assignment_person( $item ) {
+	if ( null === $item['person_name'] ) {
+		/* translators: %d: roster ID */
+		return esc_html( sprintf( __( '(missing person #%d)', 'troop_press' ), $item['roster_id'] ) );
+	}
+	return esc_html( $item['person_name'] );
+}
+
+function trp_admin_render_assignment_term( $item ) {
+	return esc_html( trp_term_label( $item['term_start'] ) );
+}
+
+function trp_admin_render_assignment_dates( $item ) {
+	$format = get_option( 'date_format' );
+	$start  = $item['start_date'] ? mysql2date( $format, $item['start_date'] ) : '';
+	$end    = $item['end_date'] ? mysql2date( $format, $item['end_date'] ) : '';
+
+	if ( '' === $start && '' === $end ) {
+		return esc_html__( 'Full term', 'troop_press' );
+	}
+	return esc_html( ( '' !== $start ? $start : '…' ) . ' – ' . ( '' !== $end ? $end : '…' ) );
+}
+
+/* ----- Extra validation ----- */
+
+/**
+ * Sub-positions are one level deep: a position cannot be its own parent,
+ * and a position that has sub-positions cannot itself be moved under another.
+ *
+ * @param array $data Sanitized position values.
+ * @param int   $id   Position being edited, 0 for new.
+ * @return string[] Error messages.
+ */
+function trp_admin_validate_position( $data, $id = 0 ) {
+	global $wpdb;
+
+	if ( empty( $data['parent_id'] ) ) {
+		return array();
+	}
+	if ( $id && (int) $data['parent_id'] === (int) $id ) {
+		return array( __( 'A position cannot be its own parent.', 'troop_press' ) );
+	}
+	if ( $id ) {
+		$table    = $wpdb->prefix . 'trp_positions';
+		$children = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE parent_id = %d", $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( $children ) {
+			return array( __( 'This position has its own sub-positions, so it cannot be placed under another position.', 'troop_press' ) );
+		}
+	}
+	return array();
+}
+
+/**
+ * Dates must be in order, and a position that does not allow multiple
+ * people cannot have two overlapping assignments in the same term.
+ *
+ * @param array $data Sanitized assignment values.
+ * @param int   $id   Assignment being edited, 0 for new.
+ * @return string[] Error messages.
+ */
+function trp_admin_validate_assignment( $data, $id = 0 ) {
+	global $wpdb;
+
+	if ( $data['start_date'] && $data['end_date'] && $data['end_date'] < $data['start_date'] ) {
+		return array( __( 'End date cannot be before the start date.', 'troop_press' ) );
+	}
+
+	// Mid-term start/end dates must fall inside the term.
+	$term = trp_term_for_date( $data['term_start'] );
+	foreach ( array( 'start_date', 'end_date' ) as $field ) {
+		if ( $data[ $field ] && ( $data[ $field ] < $data['term_start'] || $data[ $field ] > $term['end'] ) ) {
+			return array(
+				sprintf(
+					/* translators: 1: term label, 2: first day, 3: last day */
+					__( 'Start and end dates must fall within the %1$s term (%2$s – %3$s). Leave them blank if the person served the whole term.', 'troop_press' ),
+					$term['label'],
+					mysql2date( get_option( 'date_format' ), $data['term_start'] ),
+					mysql2date( get_option( 'date_format' ), $term['end'] )
+				),
+			);
+		}
+	}
+
+	$positions   = $wpdb->prefix . 'trp_positions';
+	$assignments = $wpdb->prefix . 'trp_assignments';
+	$roster      = $wpdb->prefix . 'trp_roster';
+
+	$position = $wpdb->get_row( $wpdb->prepare( "SELECT title, allows_multiple FROM {$positions} WHERE id = %d", $data['position_id'] ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	if ( ! $position || (int) $position['allows_multiple'] ) {
+		return array();
+	}
+
+	// Blank dates mean the whole term. Two assignments overlap unless one
+	// ends before the other starts.
+	$sql  = "SELECT CONCAT(r.first_name, ' ', r.last_name)
+		FROM {$assignments} a LEFT JOIN {$roster} r ON r.id = a.roster_id
+		WHERE a.term_start = %s AND a.position_id = %d AND a.id <> %d";
+	$args = array( $data['term_start'], $data['position_id'], $id );
+	if ( $data['end_date'] ) {
+		$sql   .= ' AND ( a.start_date IS NULL OR a.start_date <= %s )';
+		$args[] = $data['end_date'];
+	}
+	if ( $data['start_date'] ) {
+		$sql   .= ' AND ( a.end_date IS NULL OR a.end_date >= %s )';
+		$args[] = $data['start_date'];
+	}
+	$holder = $wpdb->get_var( $wpdb->prepare( $sql . ' LIMIT 1', $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+
+	if ( null !== $holder ) {
+		return array(
+			sprintf(
+				/* translators: 1: position title, 2: person's name */
+				__( '%1$s allows only one person at a time, and %2$s already holds it in this term. Set start/end dates if one replaced the other, or tick "Allows multiple" on the position.', 'troop_press' ),
+				$position['title'],
+				$holder
+			),
+		);
+	}
+	return array();
+}

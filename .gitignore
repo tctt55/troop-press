@@ -1,0 +1,8 @@
+# Built release zips (attach these to GitHub releases; do not commit).
+dist/
+
+# Editor / OS clutter.
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

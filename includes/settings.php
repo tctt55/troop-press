@@ -1,0 +1,205 @@
+<?php
+/**
+ * Unit settings: stored in the trp_settings option, read anywhere with
+ * trp_get_settings() / trp_get_setting(). The admin screen is in
+ * admin/settings-page.php.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * @return array
+ */
+function trp_settings_defaults() {
+	return array(
+		'unit_type'   => 'troop',
+		'unit_number' => '',
+		'council'     => '',
+		'city'        => '',
+		'state'       => '',
+		'term_length' => 12, // Months: 12 or 6.
+		'term1_month' => 1,
+		'term1_day'   => 1,
+		'term1_name'  => '', // Optional, e.g. "Spring": labels become "Spring 2027".
+		'term2_month' => 7, // Only used for 6-month terms.
+		'term2_day'   => 1,
+		'term2_name'  => '',
+
+		// POR applications (form: [trp_por_application]).
+		'apps_open'               => 0,
+		'apps_term'               => 'next', // next or current.
+		'apps_close'              => '', // Y-m-d, last day applications are accepted.
+		'apps_emails'             => '', // Comma list; blank = site admin email.
+		'apps_emails_elected'     => '', // Also notified, by how the position is filled.
+		'apps_emails_spl'         => '',
+		'apps_emails_coordinator' => '',
+		'apps_cc_scout'           => 1,
+		'apps_cc_parent'          => 1,
+	);
+}
+
+/**
+ * Capability needed to view and edit TroopPress data. The roster holds
+ * youth personal data, so the default is administrators only.
+ * (Moved here from admin/entities.php so the front end can use it too.)
+ *
+ * @return string
+ */
+function trp_admin_capability() {
+	return apply_filters( 'trp_admin_capability', 'manage_options' );
+}
+
+/**
+ * All settings, with defaults for anything not saved yet.
+ *
+ * @return array
+ */
+function trp_get_settings() {
+	$saved = get_option( 'trp_settings', array() );
+	return array_merge( trp_settings_defaults(), is_array( $saved ) ? $saved : array() );
+}
+
+/**
+ * @param string $key Setting name.
+ * @return mixed
+ */
+function trp_get_setting( $key ) {
+	$settings = trp_get_settings();
+	return isset( $settings[ $key ] ) ? $settings[ $key ] : null;
+}
+
+/**
+ * @return array slug => label
+ */
+function trp_unit_types() {
+	return apply_filters(
+		'trp_unit_types',
+		array(
+			'troop' => __( 'Troop', 'troop_press' ),
+			'crew'  => __( 'Crew', 'troop_press' ),
+			'ship'  => __( 'Ship', 'troop_press' ),
+		)
+	);
+}
+
+/**
+ * e.g. "Troop 55", or just "Troop" if no number is set.
+ *
+ * @return string
+ */
+function trp_unit_name() {
+	$settings = trp_get_settings();
+	$types    = trp_unit_types();
+	$type     = isset( $types[ $settings['unit_type'] ] ) ? $types[ $settings['unit_type'] ] : '';
+	return trim( $type . ' ' . $settings['unit_number'] );
+}
+
+/**
+ * Number of days in a month, ignoring leap years so a saved date works every year.
+ *
+ * @param int $month 1-12.
+ * @return int
+ */
+function trp_days_in_month( $month ) {
+	return (int) gmdate( 't', gmmktime( 0, 0, 0, (int) $month, 1, 2001 ) );
+}
+
+/**
+ * The POR terms in a year. Each term ends the day before the next one starts.
+ *
+ * @param array|null $settings Settings (defaults to the saved ones).
+ * @return array[] Each: array( 'start' => array( month, day ), 'end' => array( month, day ), 'label' => 'January 1 – June 30' ).
+ */
+function trp_term_ranges( $settings = null ) {
+	$settings = $settings ? $settings : trp_get_settings();
+
+	$starts = array( array( (int) $settings['term1_month'], (int) $settings['term1_day'] ) );
+	if ( 6 === (int) $settings['term_length'] ) {
+		$starts[] = array( (int) $settings['term2_month'], (int) $settings['term2_day'] );
+	}
+
+	$ranges = array();
+	foreach ( $starts as $i => $start ) {
+		$next  = $starts[ ( $i + 1 ) % count( $starts ) ];
+		$end_t = gmmktime( 0, 0, 0, $next[0], $next[1] - 1, 2001 ); // Day before the next start.
+		$end   = array( (int) gmdate( 'n', $end_t ), (int) gmdate( 'j', $end_t ) );
+
+		$end_label = date_i18n( 'F j', $end_t );
+		if ( 3 === $next[0] && 1 === $next[1] ) {
+			$end_label .= '/29'; // Ends on the last day of February, which is the 29th in leap years.
+		}
+
+		$ranges[] = array(
+			'start' => $start,
+			'end'   => $end,
+			'label' => date_i18n( 'F j', gmmktime( 0, 0, 0, $start[0], $start[1], 2001 ) ) . ' – ' . $end_label,
+		);
+	}
+	return $ranges;
+}
+
+/**
+ * @return array abbreviation => name
+ */
+function trp_us_states() {
+	return array(
+		'AL' => 'Alabama',
+		'AK' => 'Alaska',
+		'AZ' => 'Arizona',
+		'AR' => 'Arkansas',
+		'CA' => 'California',
+		'CO' => 'Colorado',
+		'CT' => 'Connecticut',
+		'DE' => 'Delaware',
+		'DC' => 'District of Columbia',
+		'FL' => 'Florida',
+		'GA' => 'Georgia',
+		'HI' => 'Hawaii',
+		'ID' => 'Idaho',
+		'IL' => 'Illinois',
+		'IN' => 'Indiana',
+		'IA' => 'Iowa',
+		'KS' => 'Kansas',
+		'KY' => 'Kentucky',
+		'LA' => 'Louisiana',
+		'ME' => 'Maine',
+		'MD' => 'Maryland',
+		'MA' => 'Massachusetts',
+		'MI' => 'Michigan',
+		'MN' => 'Minnesota',
+		'MS' => 'Mississippi',
+		'MO' => 'Missouri',
+		'MT' => 'Montana',
+		'NE' => 'Nebraska',
+		'NV' => 'Nevada',
+		'NH' => 'New Hampshire',
+		'NJ' => 'New Jersey',
+		'NM' => 'New Mexico',
+		'NY' => 'New York',
+		'NC' => 'North Carolina',
+		'ND' => 'North Dakota',
+		'OH' => 'Ohio',
+		'OK' => 'Oklahoma',
+		'OR' => 'Oregon',
+		'PA' => 'Pennsylvania',
+		'RI' => 'Rhode Island',
+		'SC' => 'South Carolina',
+		'SD' => 'South Dakota',
+		'TN' => 'Tennessee',
+		'TX' => 'Texas',
+		'UT' => 'Utah',
+		'VT' => 'Vermont',
+		'VA' => 'Virginia',
+		'WA' => 'Washington',
+		'WV' => 'West Virginia',
+		'WI' => 'Wisconsin',
+		'WY' => 'Wyoming',
+		'AS' => 'American Samoa',
+		'GU' => 'Guam',
+		'MP' => 'Northern Mariana Islands',
+		'PR' => 'Puerto Rico',
+		'VI' => 'U.S. Virgin Islands',
+	);
+}

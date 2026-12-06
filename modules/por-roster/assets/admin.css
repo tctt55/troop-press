@@ -1,0 +1,24 @@
+.trp-por-row {
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+	margin-bottom: 10px;
+	padding: 10px;
+}
+.trp-por-row-head {
+	align-items: center;
+	display: flex;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+.trp-por-handle {
+	color: #787c82;
+	cursor: move;
+}
+.trp-por-title {
+	flex: 1;
+	font-weight: 600;
+}
+.trp-por-row textarea {
+	width: 100%;
+}

@@ -1,0 +1,472 @@
+<?php
+/**
+ * TroopPress > Patrol Assignments: drag scouts between patrols for a POR term.
+ *
+ * Each drop is saved immediately by AJAX (one row per scout per term in
+ * trp_patrol_members). Memberships can also be copied from another term.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+function trp_pm_page_url( $args = array() ) {
+	return add_query_arg( $args, admin_url( 'admin.php?page=trp-patrol-members' ) );
+}
+
+/* ----- Menu ----- */
+
+function trp_pm_menu() {
+	add_submenu_page(
+		'trp-' . key( trp_admin_entities() ),
+		__( 'Patrol Assignments', 'troop_press' ),
+		__( 'Patrol Assignments', 'troop_press' ),
+		trp_admin_capability(),
+		'trp-patrol-members',
+		'trp_pm_render_page'
+	);
+}
+add_action( 'admin_menu', 'trp_pm_menu', 20 );
+
+/**
+ * Put "Patrol Assignments" directly under "Patrols" in the menu.
+ */
+function trp_pm_menu_order() {
+	global $submenu;
+	$parent = 'trp-' . key( trp_admin_entities() );
+	if ( empty( $submenu[ $parent ] ) ) {
+		return;
+	}
+
+	$items = array_values( $submenu[ $parent ] );
+	$slugs = wp_list_pluck( $items, 2 );
+	$from  = array_search( 'trp-patrol-members', $slugs, true );
+	$after = array_search( 'trp-patrols', $slugs, true );
+	if ( false === $from || false === $after ) {
+		return;
+	}
+
+	$item = array_splice( $items, $from, 1 );
+	if ( $from < $after ) {
+		--$after;
+	}
+	array_splice( $items, $after + 1, 0, $item );
+	$submenu[ $parent ] = $items; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+}
+add_action( 'admin_menu', 'trp_pm_menu_order', 99 );
+
+/* ----- Data ----- */
+
+/**
+ * Age in whole years, or null.
+ *
+ * @param string|null $dob Y-m-d.
+ * @return int|null
+ */
+function trp_pm_age( $dob ) {
+	if ( ! $dob ) {
+		return null;
+	}
+	try {
+		return ( new DateTime( $dob ) )->diff( new DateTime( current_time( 'Y-m-d' ) ) )->y;
+	} catch ( Exception $e ) {
+		return null;
+	}
+}
+
+/* ----- AJAX: move one scout ----- */
+
+function trp_pm_ajax_move() {
+	global $wpdb;
+
+	check_ajax_referer( 'trp_patrol_move', 'nonce' );
+	if ( ! current_user_can( trp_admin_capability() ) ) {
+		wp_send_json_error( null, 403 );
+	}
+
+	$term      = isset( $_POST['term'] ) ? sanitize_text_field( wp_unslash( $_POST['term'] ) ) : '';
+	$roster_id = isset( $_POST['person'] ) ? absint( $_POST['person'] ) : 0;
+	$patrol_id = isset( $_POST['patrol'] ) ? absint( $_POST['patrol'] ) : 0; // 0 = unassigned.
+
+	$members = $wpdb->prefix . 'trp_patrol_members';
+	$roster  = $wpdb->prefix . 'trp_roster';
+	$patrols = $wpdb->prefix . 'trp_patrols';
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	if ( ! trp_term_is_start( $term ) || ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$roster} WHERE id = %d", $roster_id ) ) ) {
+		wp_send_json_error();
+	}
+	if ( $patrol_id && ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$patrols} WHERE id = %d", $patrol_id ) ) ) {
+		wp_send_json_error();
+	}
+
+	if ( $patrol_id ) {
+		$ok = false !== $wpdb->query(
+			$wpdb->prepare(
+				"INSERT INTO {$members} (term_start, patrol_id, roster_id) VALUES (%s, %d, %d) ON DUPLICATE KEY UPDATE patrol_id = VALUES(patrol_id)",
+				$term,
+				$patrol_id,
+				$roster_id
+			)
+		);
+	} else {
+		$ok = false !== $wpdb->delete(
+			$members,
+			array(
+				'term_start' => $term,
+				'roster_id'  => $roster_id,
+			),
+			array( '%s', '%d' )
+		);
+	}
+	// phpcs:enable
+
+	$ok ? wp_send_json_success() : wp_send_json_error();
+}
+add_action( 'wp_ajax_trp_patrol_move', 'trp_pm_ajax_move' );
+
+/* ----- Copy from another term ----- */
+
+function trp_pm_handle_copy() {
+	global $wpdb;
+
+	if ( ! current_user_can( trp_admin_capability() ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	check_admin_referer( 'trp_patrol_copy' );
+
+	$to   = isset( $_POST['term'] ) ? sanitize_text_field( wp_unslash( $_POST['term'] ) ) : '';
+	$from = isset( $_POST['from_term'] ) ? sanitize_text_field( wp_unslash( $_POST['from_term'] ) ) : '';
+	if ( ! trp_term_is_start( $to ) || ! trp_term_is_start( $from ) || $to === $from ) {
+		wp_safe_redirect( trp_pm_page_url( array( 'term' => $to ) ) );
+		exit;
+	}
+
+	$members = $wpdb->prefix . 'trp_patrol_members';
+	$roster  = $wpdb->prefix . 'trp_roster';
+	$patrols = $wpdb->prefix . 'trp_patrols';
+
+	// Active scouts in active patrols; anyone already placed in this term is left where they are.
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$copied = $wpdb->query(
+		$wpdb->prepare(
+			"INSERT IGNORE INTO {$members} (term_start, patrol_id, roster_id)
+			SELECT %s, m.patrol_id, m.roster_id
+			FROM {$members} m
+			JOIN {$roster} r ON r.id = m.roster_id AND r.status = 'active'
+			JOIN {$patrols} p ON p.id = m.patrol_id AND p.is_active = 1
+			WHERE m.term_start = %s",
+			$to,
+			$from
+		)
+	);
+
+	wp_safe_redirect(
+		trp_pm_page_url(
+			array(
+				'term'       => $to,
+				'trp_copied' => (int) $copied,
+			)
+		)
+	);
+	exit;
+}
+add_action( 'admin_post_trp_patrol_copy', 'trp_pm_handle_copy' );
+
+function trp_pm_removable_query_args( $args ) {
+	$args[] = 'trp_copied';
+	return $args;
+}
+add_filter( 'removable_query_args', 'trp_pm_removable_query_args' );
+
+/* ----- Assets ----- */
+
+function trp_pm_assets() {
+	$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( 'trp-patrol-members' !== $page ) {
+		return;
+	}
+
+	wp_register_style( 'trp-patrol-members', false, array(), TRP_VERSION );
+	wp_enqueue_style( 'trp-patrol-members' );
+	wp_add_inline_style(
+		'trp-patrol-members',
+		'.trp-pm-tools{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:16px 0}
+.trp-pm-tools form{display:flex;gap:6px;align-items:center;margin:0}
+.trp-pm-board{display:flex;gap:12px;align-items:flex-start}
+.trp-pm-unassigned{flex:0 0 240px;position:sticky;top:44px}
+.trp-pm-patrols{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.trp-pm-col{background:#fff;border:1px solid #c3c4c7;border-radius:4px;display:flex;flex-direction:column}
+.trp-pm-col.is-inactive{opacity:.7}
+.trp-pm-head{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #dcdcde;background:#f6f7f7}
+.trp-pm-head img{width:32px;height:32px;object-fit:contain}
+.trp-pm-head h2{font-size:14px;margin:0;flex:1}
+.trp-pm-head .trp-pm-section{display:block;font-weight:400;color:#646970;font-size:12px}
+.trp-pm-count{background:#dcdcde;border-radius:10px;padding:0 8px;font-size:12px}
+.trp-pm-list{list-style:none;margin:0;padding:6px;min-height:48px}
+.trp-pm-unassigned .trp-pm-list{max-height:calc(100vh - 260px);overflow-y:auto}
+.trp-pm-card{margin:0 0 4px;padding:5px 8px;background:#f6f7f7;border:1px solid #dcdcde;border-radius:3px;cursor:grab;display:flex;justify-content:space-between;gap:6px}
+.trp-pm-card .trp-pm-age{color:#646970}
+.trp-pm-card.is-saving{opacity:.5}
+.trp-pm-card.is-hidden{display:none}
+.trp-pm-placeholder{height:28px;margin:0 0 4px;border:1px dashed #2271b1;border-radius:3px;background:#f0f6fc}
+.trp-pm-status{min-height:1.5em;color:#646970}
+.trp-pm-status.is-error{color:#d63638}'
+	);
+
+	wp_register_script( 'trp-patrol-members', false, array( 'jquery', 'jquery-ui-sortable' ), TRP_VERSION, true );
+	wp_enqueue_script( 'trp-patrol-members' );
+	wp_add_inline_script(
+		'trp-patrol-members',
+		'var trpPm = ' . wp_json_encode(
+			array(
+				'nonce'  => wp_create_nonce( 'trp_patrol_move' ),
+				'saving' => __( 'Saving…', 'troop_press' ),
+				'saved'  => __( 'Saved.', 'troop_press' ),
+				'error'  => __( 'That move could not be saved, so it was undone. Please try again.', 'troop_press' ),
+			)
+		) . ';
+jQuery( function ( $ ) {
+	var $status = $( ".trp-pm-status" ), term = $( ".trp-pm-board" ).data( "term" );
+
+	function sortList( $list ) {
+		$list.children( ".trp-pm-card" ).sort( function ( a, b ) {
+			return $( a ).data( "sort" ).localeCompare( $( b ).data( "sort" ) );
+		} ).appendTo( $list );
+	}
+	function updateCounts() {
+		$( ".trp-pm-col" ).each( function () {
+			$( this ).find( ".trp-pm-count" ).text( $( this ).find( ".trp-pm-card" ).length );
+		} );
+	}
+	function setStatus( text, isError ) {
+		$status.text( text ).toggleClass( "is-error", !! isError );
+	}
+
+	$( ".trp-pm-list" ).sortable( {
+		connectWith: ".trp-pm-list",
+		items: ".trp-pm-card",
+		placeholder: "trp-pm-placeholder",
+		tolerance: "pointer",
+		receive: function ( e, ui ) {
+			var $card = ui.item, $to = $( this ), $from = ui.sender;
+			$card.addClass( "is-saving" );
+			setStatus( trpPm.saving );
+			$.post( ajaxurl, {
+				action: "trp_patrol_move",
+				nonce: trpPm.nonce,
+				term: term,
+				person: $card.data( "id" ),
+				patrol: $to.data( "patrol" )
+			} ).then( function ( res ) {
+				// A JSON error reply counts as a failure too.
+				return res && res.success ? res : $.Deferred().reject().promise();
+			} ).then( function () {
+				setStatus( trpPm.saved );
+			}, function () {
+				$card.appendTo( $from );
+				sortList( $from );
+				updateCounts();
+				setStatus( trpPm.error, true );
+			} ).always( function () {
+				$card.removeClass( "is-saving" );
+			} );
+			sortList( $to );
+			updateCounts();
+		},
+		stop: function () {
+			updateCounts();
+		}
+	} ).disableSelection();
+
+	$( "#trp-pm-filter" ).on( "input", function () {
+		var q = this.value.toLowerCase().trim();
+		$( ".trp-pm-card" ).each( function () {
+			$( this ).toggleClass( "is-hidden", q !== "" && $( this ).data( "sort" ).indexOf( q ) === -1 && $( this ).text().toLowerCase().indexOf( q ) === -1 );
+		} );
+	} );
+} );'
+	);
+}
+add_action( 'admin_enqueue_scripts', 'trp_pm_assets' );
+
+/* ----- Page ----- */
+
+/**
+ * One scout card.
+ *
+ * @param array $person Roster row.
+ */
+function trp_pm_card( $person ) {
+	$first = ! empty( $person['goes_by'] ) ? $person['goes_by'] : $person['first_name'];
+	$age   = trp_pm_age( $person['dob'] );
+	$sort  = mb_strtolower( $person['last_name'] . ' ' . $person['first_name'] );
+	printf(
+		'<li class="trp-pm-card" data-id="%d" data-sort="%s"><span>%s</span>%s</li>',
+		(int) $person['id'],
+		esc_attr( $sort ),
+		esc_html( $first . ' ' . $person['last_name'] ),
+		null !== $age ? '<span class="trp-pm-age" title="' . esc_attr__( 'Age', 'troop_press' ) . '">' . (int) $age . '</span>' : ''
+	);
+}
+
+/**
+ * One column (a patrol, or Unassigned).
+ *
+ * @param int        $patrol_id 0 for Unassigned.
+ * @param string     $title     Heading.
+ * @param array[]    $people    Roster rows.
+ * @param array|null $patrol    Patrol row.
+ */
+function trp_pm_column( $patrol_id, $title, $people, $patrol = null ) {
+	$classes = 'trp-pm-col' . ( $patrol && ! (int) $patrol['is_active'] ? ' is-inactive' : '' );
+	?>
+	<div class="<?php echo esc_attr( $classes ); ?>">
+		<div class="trp-pm-head">
+			<?php
+			if ( $patrol && $patrol['logo_id'] ) {
+				echo wp_get_attachment_image( (int) $patrol['logo_id'], array( 32, 32 ) );
+			}
+			?>
+			<h2>
+				<?php echo esc_html( $title ); ?>
+				<?php if ( $patrol && ( $patrol['section'] || ! (int) $patrol['is_active'] ) ) : ?>
+					<span class="trp-pm-section"><?php echo esc_html( trim( $patrol['section'] . ( (int) $patrol['is_active'] ? '' : ' ' . __( '(inactive)', 'troop_press' ) ) ) ); ?></span>
+				<?php endif; ?>
+			</h2>
+			<span class="trp-pm-count"><?php echo count( $people ); ?></span>
+		</div>
+		<ul class="trp-pm-list" data-patrol="<?php echo (int) $patrol_id; ?>">
+			<?php
+			foreach ( $people as $person ) {
+				trp_pm_card( $person );
+			}
+			?>
+		</ul>
+	</div>
+	<?php
+}
+
+function trp_pm_render_page() {
+	global $wpdb;
+
+	if ( ! current_user_can( trp_admin_capability() ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'troop_press' ), 403 );
+	}
+
+	echo '<div class="wrap">';
+	echo '<h1>' . esc_html__( 'Patrol Assignments', 'troop_press' ) . '</h1>';
+
+	// Terms come from TroopPress > Settings; the current one is the default.
+	$terms     = trp_term_options();
+	$requested = isset( $_GET['term'] ) ? sanitize_text_field( wp_unslash( $_GET['term'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$term_id   = isset( $terms[ $requested ] ) ? $requested : trp_term_current()['start'];
+
+	$members_t = $wpdb->prefix . 'trp_patrol_members';
+	$roster_t  = $wpdb->prefix . 'trp_roster';
+	$patrols_t = $wpdb->prefix . 'trp_patrols';
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// Active patrols, plus any inactive patrol that still has scouts this term.
+	$patrols = $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT * FROM {$patrols_t}
+			WHERE is_active = 1 OR id IN ( SELECT patrol_id FROM {$members_t} WHERE term_start = %s )
+			ORDER BY is_active DESC, section, name",
+			$term_id
+		),
+		ARRAY_A
+	);
+	// Active youth, plus anyone already placed in a patrol this term.
+	$people = $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT r.id, r.first_name, r.last_name, r.goes_by, r.dob, m.patrol_id
+			FROM {$roster_t} r
+			LEFT JOIN {$members_t} m ON m.roster_id = r.id AND m.term_start = %s
+			WHERE ( r.member_type = 'youth' AND r.status = 'active' ) OR m.id IS NOT NULL
+			ORDER BY r.last_name, r.first_name",
+			$term_id
+		),
+		ARRAY_A
+	);
+	// phpcs:enable
+
+	$by_patrol = array( 0 => array() );
+	foreach ( $patrols as $patrol ) {
+		$by_patrol[ (int) $patrol['id'] ] = array();
+	}
+	foreach ( $people as $person ) {
+		$pid                 = (int) $person['patrol_id'];
+		$by_patrol[ isset( $by_patrol[ $pid ] ) ? $pid : 0 ][] = $person;
+	}
+
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( isset( $_GET['trp_copied'] ) ) {
+		$copied = absint( $_GET['trp_copied'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		/* translators: %d: number of scouts */
+		$message = sprintf( _n( '%d scout copied into their patrol.', '%d scouts copied into their patrols.', $copied, 'troop_press' ), $copied );
+		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( $message ) . '</p></div>';
+	}
+	?>
+	<div class="trp-pm-tools">
+		<form method="get">
+			<input type="hidden" name="page" value="trp-patrol-members">
+			<label for="trp-pm-term"><strong><?php esc_html_e( 'Term', 'troop_press' ); ?></strong></label>
+			<select id="trp-pm-term" name="term" onchange="this.form.submit()">
+				<?php foreach ( $terms as $id => $label ) : ?>
+					<option value="<?php echo esc_attr( $id ); ?>" <?php selected( $id, $term_id ); ?>><?php echo esc_html( $label ); ?></option>
+				<?php endforeach; ?>
+			</select>
+			<noscript><?php submit_button( __( 'Show', 'troop_press' ), 'secondary', '', false ); ?></noscript>
+		</form>
+
+		<?php if ( count( $terms ) > 1 ) : ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="trp_patrol_copy">
+				<input type="hidden" name="term" value="<?php echo esc_attr( $term_id ); ?>">
+				<?php wp_nonce_field( 'trp_patrol_copy' ); ?>
+				<label for="trp-pm-from"><?php esc_html_e( 'Copy patrols from', 'troop_press' ); ?></label>
+				<select id="trp-pm-from" name="from_term">
+					<?php foreach ( $terms as $id => $label ) : ?>
+						<?php
+						if ( $id === $term_id ) {
+							continue;
+						}
+						?>
+						<option value="<?php echo esc_attr( $id ); ?>"><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<?php submit_button( __( 'Copy', 'troop_press' ), 'secondary', '', false, array( 'title' => __( 'Places active scouts in the same active patrols as that term. Scouts already placed in this term are not moved.', 'troop_press' ) ) ); ?>
+			</form>
+		<?php endif; ?>
+
+		<label for="trp-pm-filter" class="screen-reader-text"><?php esc_html_e( 'Filter by name', 'troop_press' ); ?></label>
+		<input type="search" id="trp-pm-filter" placeholder="<?php esc_attr_e( 'Filter by name…', 'troop_press' ); ?>">
+
+		<span class="trp-pm-status" role="status" aria-live="polite"></span>
+	</div>
+
+	<?php if ( ! $patrols ) : ?>
+		<div class="notice notice-warning inline"><p>
+			<?php esc_html_e( 'There are no active patrols yet.', 'troop_press' ); ?>
+			<a href="<?php echo esc_url( trp_admin_url( 'patrols', array( 'action' => 'new' ) ) ); ?>"><?php esc_html_e( 'Add a patrol', 'troop_press' ); ?></a>
+		</p></div>
+	<?php endif; ?>
+
+	<p class="description"><?php esc_html_e( 'Drag scouts between columns. Each move is saved straight away. Numbers on the cards are ages.', 'troop_press' ); ?></p>
+
+	<div class="trp-pm-board" data-term="<?php echo esc_attr( $term_id ); ?>">
+		<div class="trp-pm-unassigned">
+			<?php trp_pm_column( 0, __( 'Unassigned', 'troop_press' ), $by_patrol[0] ); ?>
+		</div>
+		<div class="trp-pm-patrols">
+			<?php
+			foreach ( $patrols as $patrol ) {
+				trp_pm_column( (int) $patrol['id'], $patrol['name'], $by_patrol[ (int) $patrol['id'] ], $patrol );
+			}
+			?>
+		</div>
+	</div>
+	<?php
+	echo '</div>';
+}
