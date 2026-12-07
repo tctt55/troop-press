@@ -679,7 +679,7 @@ function trp_el_voters_table( $election, $editable ) {
 	$id     = (int) $election['id'];
 	$voters = trp_el_voters( $id );
 	$pl     = trp_el_pl_rule( $election['pl_method'] );
-	$ranks  = trp_ranks();
+	$ranks  = trp_ranks( true );
 
 	if ( $editable ) {
 		echo '<p>';
@@ -697,7 +697,7 @@ function trp_el_voters_table( $election, $editable ) {
 		echo '<p class="description">' . esc_html(
 			sprintf(
 				/* translators: %s: term label */
-				__( 'Every active scout, with their patrol in %s. Everyone gets the SPL section (or only the patrol leaders\' council, if that is the SPL method). The Patrol Leader section goes to scouts in the patrols chosen in Settings; tick it for anyone else, e.g. new scouts moving up. "Move to OS Patrol" is offered to scouts who will be 15½ at the start of the term, or 15 and Star or above (rank from their latest POR application; check scouts with no rank shown).', 'troop_press' ),
+				__( 'Every active scout, with their patrol in %s. Everyone gets the SPL section (or only the patrol leaders\' council, if that is the SPL method). The Patrol Leader section goes to scouts in the patrols chosen in Settings; tick it for anyone else, e.g. new scouts moving up. "Move to OS Patrol" is offered to scouts who will be 15½ at the start of the term, or 15 and Star or above (rank from their rank records, or else their latest POR application; check scouts with no rank shown).', 'troop_press' ),
 				trp_term_label( trp_el_voter_term( $election ) )
 			)
 		) . '</p>';
@@ -731,7 +731,7 @@ function trp_el_voters_table( $election, $editable ) {
 			<th><?php esc_html_e( 'Scout', 'troop_press' ); ?></th>
 			<th><?php esc_html_e( 'Patrol', 'troop_press' ); ?></th>
 			<th><?php esc_html_e( 'Age at term start', 'troop_press' ); ?></th>
-			<th><?php esc_html_e( 'Rank (from application)', 'troop_press' ); ?></th>
+			<th><?php esc_html_e( 'Rank', 'troop_press' ); ?></th>
 			<th><?php esc_html_e( 'SPL', 'troop_press' ); ?></th>
 			<th><?php esc_html_e( 'Patrol Leader', 'troop_press' ); ?></th>
 			<th><?php esc_html_e( 'Move to OSP option', 'troop_press' ); ?></th>
@@ -752,7 +752,7 @@ function trp_el_voters_table( $election, $editable ) {
 				</td>
 				<td><?php echo esc_html( $v['patrol_name'] ? $v['patrol_name'] . ( $v['patrol_section'] ? ' (' . $v['patrol_section'] . ')' : '' ) : '—' ); ?></td>
 				<td><?php echo null === $months ? '<span class="trp-el-muted">' . esc_html__( 'no birth date', 'troop_press' ) . '</span>' : esc_html( sprintf( /* translators: 1: years, 2: months */ __( '%1$d y %2$d m', 'troop_press' ), intdiv( $months, 12 ), $months % 12 ) ); ?></td>
-				<td><?php echo esc_html( isset( $ranks[ $rank ] ) ? $ranks[ $rank ] : '—' ); ?></td>
+				<td><?php echo esc_html( null !== $rank && isset( $ranks[ $rank ] ) ? $ranks[ $rank ] : '—' ); ?></td>
 				<?php foreach ( array( 'spl' => 'votes_spl', 'pl' => 'votes_pl', 'osp' => 'osp_option' ) as $name => $col ) : ?>
 					<td><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[<?php echo (int) $vid; ?>]" value="1" <?php checked( 1, (int) $v[ $col ] ); ?><?php disabled( ! $editable ); ?> aria-label="<?php echo esc_attr( trp_el_name( $v ) . ': ' . $name ); ?>"></td>
 				<?php endforeach; ?>

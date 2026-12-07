@@ -45,6 +45,7 @@ function trp_admin_entities() {
 			'plural'     => __( 'Roster', 'troop_press' ),
 			'singular'   => __( 'Person', 'troop_press' ),
 			'timestamps' => true,
+			'view_cb'    => 'trp_profile_render', // Profile page (admin/profile.php); names link here.
 			'in_use'     => array(
 				array(
 					'table'  => $assignments,
@@ -152,6 +153,7 @@ function trp_admin_entities() {
 					LEFT JOIN {$patrols} cp ON cp.id = cm.patrol_id",
 				'bulk'     => false,
 				'primary'  => 'first_name',
+				'link_columns' => array( 'last_name' ),
 				'columns'  => array(
 					'active'      => __( 'Active', 'troop_press' ),
 					'first_name'  => __( 'First Name', 'troop_press' ),
@@ -524,6 +526,7 @@ function trp_admin_entities() {
 			'timestamps'    => true,
 			'after_save'    => 'trp_app_after_save', // Accepting makes the POR assignment.
 			'validate'      => 'trp_app_validate_review', // The status must fit how the position is filled.
+			'redirect_cb'   => 'trp_app_after_save_redirect', // Back to the tab it was opened from.
 			'fields'        => array(
 				'status'         => array(
 					'label'    => __( 'Status', 'troop_press' ),
@@ -589,7 +592,20 @@ function trp_admin_entities() {
 				'filters'  => array(
 					'term_start'  => 'ap.term_start',
 					'position_id' => 'ap.position_id',
-					'status'      => 'ap.status',
+					// 'status'      => 'ap.status', // Replaced by the status tabs below.
+				),
+				// Opens on the term applications are being taken for.
+				'filter_defaults' => array(
+					'term_start' => trp_app_term()['start'],
+				),
+				// Status tabs: label, statuses (none = all).
+				'views_column' => 'ap.status',
+				'views'        => array(
+					'submitted' => array( __( 'Submitted', 'troop_press' ), array( 'submitted' ) ),
+					'review'    => array( __( 'In Review', 'troop_press' ), array( 'follow_up', 'tentative', 'pending_election' ) ),
+					'approved'  => array( __( 'Approved', 'troop_press' ), array( 'ballot', 'pick_list', 'accepted' ) ),
+					'closed'    => array( __( 'Closed', 'troop_press' ), array( 'declined', 'withdrawn' ) ),
+					'all'       => array( __( 'All', 'troop_press' ), array() ),
 				),
 				'render'   => array(
 					'name'       => 'trp_app_render_name_cell',

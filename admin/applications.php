@@ -317,6 +317,11 @@ function trp_app_render_review( $key, $entity, $id ) {
 					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 						<input type="hidden" name="action" value="trp_save">
 						<input type="hidden" name="entity" value="<?php echo esc_attr( $key ); ?>">
+						<?php
+						// Back to the list (tab, term, page) the review was opened from.
+						$return = isset( $_GET['trp_return'] ) ? wp_unslash( $_GET['trp_return'] ) : (string) wp_get_referer(); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- checked in trp_app_return_url().
+						?>
+						<input type="hidden" name="trp_return" value="<?php echo esc_attr( trp_app_return_url( $return ) ); ?>">
 						<input type="hidden" name="id" value="<?php echo (int) $id; ?>">
 						<?php wp_nonce_field( 'trp_save_' . $key . '_' . $id ); ?>
 						<?php foreach ( $entity['fields'] as $name => $field ) : ?>
@@ -390,6 +395,31 @@ function trp_app_render_review( $key, $entity, $id ) {
 		</div>
 	</div>
 	<?php
+}
+
+/**
+ * A URL of the Applications list (any tab/filters), or '' if it is anything else.
+ *
+ * @param string $url Candidate.
+ * @return string
+ */
+function trp_app_return_url( $url ) {
+	$url = wp_validate_redirect( (string) $url, '' );
+	if ( '' === $url ) {
+		return '';
+	}
+	$query = array();
+	wp_parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+	if ( ! isset( $query['page'] ) || 'trp-applications' !== $query['page'] || ! empty( $query['action'] ) ) {
+		return '';
+	}
+	return remove_query_arg( array( 'trp_saved', 'trp_deleted', 'trp_blocked', 'trp_locked' ), $url );
+}
+
+/** After saving a review, go back to the list it was opened from. */
+function trp_app_after_save_redirect( $id, $is_new ) {
+	$return = isset( $_POST['trp_return'] ) ? trp_app_return_url( wp_unslash( $_POST['trp_return'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce checked by the save handler; URL checked above.
+	return $return ? add_query_arg( 'trp_saved', 1, $return ) : '';
 }
 
 /**

@@ -11,24 +11,75 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /* ----- Lists ----- */
 
-/**
- * Ranks, lowest first (the order is used to compare against a minimum rank).
+/*
+ * Retired in 1.8.0: ranks were text codes; they are now rank numbers from
+ * the trp_ranks table (see trp_ranks() below).
  *
- * @return array code => label
+ * function trp_ranks() {
+ * 	return apply_filters(
+ * 		'trp_ranks',
+ * 		array(
+ * 			'scout'        => __( 'Scout', 'troop_press' ),
+ * 			'tenderfoot'   => __( 'Tenderfoot', 'troop_press' ),
+ * 			'second_class' => __( 'Second Class', 'troop_press' ),
+ * 			'first_class'  => __( 'First Class', 'troop_press' ),
+ * 			'star'         => __( 'Star', 'troop_press' ),
+ * 			'life'         => __( 'Life', 'troop_press' ),
+ * 			'eagle'        => __( 'Eagle', 'troop_press' ),
+ * 		)
+ * 	);
+ * }
  */
-function trp_ranks() {
-	return apply_filters(
-		'trp_ranks',
-		array(
-			'scout'        => __( 'Scout', 'troop_press' ),
-			'tenderfoot'   => __( 'Tenderfoot', 'troop_press' ),
-			'second_class' => __( 'Second Class', 'troop_press' ),
-			'first_class'  => __( 'First Class', 'troop_press' ),
-			'star'         => __( 'Star', 'troop_press' ),
-			'life'         => __( 'Life', 'troop_press' ),
-			'eagle'        => __( 'Eagle', 'troop_press' ),
-		)
-	);
+
+/**
+ * Ranks from the trp_ranks table, lowest first. The key is the rank number
+ * stored everywhere else (positions.min_rank, applications.scout_rank,
+ * trp_scout_ranks.rank_level), so a higher number is a higher rank.
+ *
+ * @param bool $with_none Include rank 0 ("No Rank"). Pick lists leave it out.
+ * @return array rank number => name
+ */
+function trp_ranks( $with_none = false ) {
+	global $wpdb;
+	static $all = null;
+
+	if ( null === $all ) {
+		$all   = array();
+		$table = $wpdb->prefix . 'trp_ranks';
+		$rows  = $wpdb->get_results( "SELECT rank_value, rank_name FROM {$table} ORDER BY rank_value", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		foreach ( (array) $rows as $row ) {
+			$all[ (int) $row['rank_value'] ] = $row['rank_name'];
+		}
+		if ( ! $all && function_exists( 'trp_rank_defaults' ) ) {
+			foreach ( trp_rank_defaults() as $value => $rank ) { // Table not created yet.
+				$all[ $value ] = $rank[0];
+			}
+		}
+	}
+
+	$ranks = $all;
+	if ( ! $with_none ) {
+		unset( $ranks[0] );
+	}
+	return apply_filters( 'trp_ranks', $ranks, $with_none );
+}
+
+/**
+ * A scout's highest rank on record in trp_scout_ranks.
+ *
+ * @param int $roster_id Person (matched by their BSA ID).
+ * @return array|null rank (int), date (Y-m-d), or null if none on record.
+ */
+function trp_rank_on_record( $roster_id ) {
+	global $wpdb;
+	$roster = $wpdb->prefix . 'trp_roster';
+	$scout  = $wpdb->prefix . 'trp_scout_ranks';
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$row = $wpdb->get_row( $wpdb->prepare( "SELECT sr.rank_level, sr.rank_date FROM {$scout} sr JOIN {$roster} r ON r.bsa_id = sr.bsa_id WHERE r.id = %d ORDER BY sr.rank_level DESC LIMIT 1", $roster_id ), ARRAY_A );
+	return $row ? array(
+		'rank' => (int) $row['rank_level'],
+		'date' => $row['rank_date'],
+	) : null;
 }
 
 /**
@@ -433,7 +484,7 @@ function trp_app_positions_on_record( $roster_id, $before ) {
 function trp_app_check( $app ) {
 	$all      = trp_app_all_positions();
 	$position = isset( $all[ (int) $app['position_id'] ] ) ? $all[ (int) $app['position_id'] ] : null;
-	$ranks    = array_keys( trp_ranks() );
+	// $ranks = array_keys( trp_ranks() ); // Retired 1.8.0: ranks are numbers now, compared directly.
 	$result   = array(
 		'items'   => array(),
 		'missing' => 0,
@@ -457,8 +508,9 @@ function trp_app_check( $app ) {
 		$note = '';
 		switch ( $req['kind'] ) {
 			case 'rank':
-				$have = array_search( (string) $app['scout_rank'], $ranks, true );
-				$met  = false !== $have && $have >= array_search( $req['values'][0], $ranks, true );
+				// $have = array_search( (string) $app['scout_rank'], $ranks, true );
+				// $met  = false !== $have && $have >= array_search( $req['values'][0], $ranks, true );
+				$met = null !== $app['scout_rank'] && '' !== (string) $app['scout_rank'] && (int) $app['scout_rank'] >= (int) $req['values'][0];
 				break;
 			case 'prior':
 				if ( array_intersect( $req['values'], $on_record ) ) {
@@ -499,9 +551,9 @@ function trp_app_check( $app ) {
 function trp_app_summary( $app ) {
 	global $wpdb;
 
-	$ranks     = trp_ranks();
+	$ranks     = trp_ranks( true );
 	$trainings = trp_trainings();
-	$patrol    = $app['patrol_id'] ? $wpdb->get_var( $wpdb->prepare( "SELECT name FROM {$wpdb->prefix}trp_patrols WHERE id = %d", $app['patrol_id'] ) ) : ''; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$patrol   = $app['patrol_id'] ? $wpdb->get_var( $wpdb->prepare( "SELECT name FROM {$wpdb->prefix}trp_patrols WHERE id = %d", $app['patrol_id'] ) ) : ''; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$rank      = isset( $ranks[ $app['scout_rank'] ] ) ? $ranks[ $app['scout_rank'] ] : (string) $app['scout_rank'];
 	if ( $rank && $app['rank_date'] ) {
 		$rank .= ' (' . mysql2date( get_option( 'date_format' ), $app['rank_date'] ) . ')';

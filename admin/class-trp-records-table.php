@@ -66,10 +66,13 @@ class TRP_Records_Table extends WP_List_Table {
 	protected function column_default( $item, $column_name ) {
 		$html = trp_admin_render_cell( $this->entity, $item, $column_name );
 
-		if ( $column_name === $this->entity['list']['primary'] ) {
+		// The primary column, plus any in 'link_columns' (e.g. last name beside first name), links to the record.
+		$links = isset( $this->entity['list']['link_columns'] ) ? (array) $this->entity['list']['link_columns'] : array();
+		if ( $column_name === $this->entity['list']['primary'] || in_array( $column_name, $links, true ) ) {
 			$html = sprintf(
 				'<strong><a class="row-title" href="%s">%s</a></strong>',
-				esc_url( trp_admin_url( $this->key, array( 'action' => 'edit', 'id' => (int) $item['id'] ) ) ),
+				// To the record's view page when it has one (e.g. a person's profile), else Edit.
+				esc_url( trp_admin_url( $this->key, array( 'action' => empty( $this->entity['view_cb'] ) ? 'edit' : 'view', 'id' => (int) $item['id'] ) ) ),
 				$html
 			);
 		}
@@ -82,7 +85,11 @@ class TRP_Records_Table extends WP_List_Table {
 		}
 
 		$id      = (int) $item['id'];
-		$actions = array(
+		$actions = array();
+		if ( ! empty( $this->entity['view_cb'] ) ) {
+			$actions['view'] = sprintf( '<a href="%s">%s</a>', esc_url( trp_admin_url( $this->key, array( 'action' => 'view', 'id' => $id ) ) ), esc_html__( 'View', 'troop_press' ) );
+		}
+		$actions += array(
 			'edit'   => sprintf(
 				'<a href="%s">%s</a>',
 				esc_url( trp_admin_url( $this->key, array( 'action' => 'edit', 'id' => $id ) ) ),
@@ -149,6 +156,94 @@ class TRP_Records_Table extends WP_List_Table {
 		echo '</div>';
 	}
 
+	/**
+	 * Status tabs above the list, from the entity's list 'views':
+	 * key => array( label, values ); the column is 'views_column'. An empty
+	 * values list means all. The first view is the default.
+	 *
+	 * @return string The current view key ('' if the entity has none).
+	 */
+	public function current_view() {
+		$views = isset( $this->entity['list']['views'] ) ? $this->entity['list']['views'] : array();
+		if ( ! $views ) {
+			return '';
+		}
+		$view = isset( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return isset( $views[ $view ] ) ? $view : (string) key( $views );
+	}
+
+	protected function get_views() {
+		global $wpdb;
+		$views = isset( $this->entity['list']['views'] ) ? $this->entity['list']['views'] : array();
+		if ( ! $views ) {
+			return array();
+		}
+		// Counts follow the other filters and the search, not the tab.
+		list( $where_sql, $args ) = $this->build_where( false );
+		$column = $this->entity['list']['views_column'];
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+		$sql    = "SELECT {$column} AS v, COUNT(*) AS n FROM {$this->entity['list']['from']} WHERE {$where_sql} GROUP BY {$column}";
+		$counts = wp_list_pluck( $wpdb->get_results( $args ? $wpdb->prepare( $sql, $args ) : $sql, ARRAY_A ), 'n', 'v' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+
+		$current = $this->current_view();
+		$base    = remove_query_arg( array( 'view', 'paged', 'trp_saved', 'trp_deleted', 'trp_blocked', 'trp_locked' ) );
+		$links   = array();
+		foreach ( $views as $key => $view ) {
+			$n = 0;
+			foreach ( $counts as $value => $count ) {
+				if ( ! $view[1] || in_array( (string) $value, $view[1], true ) ) {
+					$n += (int) $count;
+				}
+			}
+			$links[ $key ] = sprintf(
+				'<a href="%s"%s>%s <span class="count">(%d)</span></a>',
+				esc_url( add_query_arg( 'view', $key, $base ) ),
+				$key === $current ? ' class="current" aria-current="page"' : '',
+				esc_html( $view[0] ),
+				$n
+			);
+		}
+		return $links;
+	}
+
+	/**
+	 * WHERE clause for the search, filters and (optionally) the current view.
+	 *
+	 * @param bool $with_view Include the status tab.
+	 * @return array SQL, args.
+	 */
+	private function build_where( $with_view = true ) {
+		global $wpdb;
+		$list  = $this->entity['list'];
+		$where = array( '1=1' );
+		$args  = array();
+
+		$search = isset( $_REQUEST['s'] ) ? trim( sanitize_text_field( wp_unslash( $_REQUEST['s'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( '' !== $search && ! empty( $list['search'] ) ) {
+			$like  = '%' . $wpdb->esc_like( $search ) . '%';
+			$parts = array();
+			foreach ( $list['search'] as $column ) {
+				$parts[] = "{$column} LIKE %s";
+				$args[]  = $like;
+			}
+			$where[] = '(' . implode( ' OR ', $parts ) . ')';
+		}
+		foreach ( (array) ( isset( $list['filters'] ) ? $list['filters'] : array() ) as $name => $column ) {
+			$value = trp_admin_filter_value( $name, $this->entity );
+			if ( '' !== $value ) {
+				$where[] = "{$column} = %s";
+				$args[]  = $value;
+			}
+		}
+		$view = $with_view ? $this->current_view() : '';
+		if ( '' !== $view && $list['views'][ $view ][1] ) {
+			$values  = $list['views'][ $view ][1];
+			$where[] = $list['views_column'] . ' IN (' . implode( ',', array_fill( 0, count( $values ), '%s' ) ) . ')';
+			$args    = array_merge( $args, $values );
+		}
+		return array( implode( ' AND ', $where ), $args );
+	}
+
 	public function prepare_items() {
 		global $wpdb;
 
@@ -156,6 +251,10 @@ class TRP_Records_Table extends WP_List_Table {
 		$per_page = $this->get_items_per_page( 'trp_' . $this->key . '_per_page', 50 );
 		$offset   = ( $this->get_pagenum() - 1 ) * $per_page;
 
+		list( $where_sql, $args ) = $this->build_where();
+		$where = array( $where_sql ); // Replaced below: search/filters/view are in build_where().
+		// phpcs:disable Squiz.PHP.CommentedOutCode.Found
+		/*
 		$where = array( '1=1' );
 		$args  = array();
 
@@ -179,6 +278,8 @@ class TRP_Records_Table extends WP_List_Table {
 				$args[]  = $value;
 			}
 		}
+		*/
+		// phpcs:enable
 
 		// Sorting: only columns named in the definition are accepted.
 		list( $orderby, $order ) = $list['default'];

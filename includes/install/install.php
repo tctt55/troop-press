@@ -9,6 +9,8 @@
  *                    Terms are identified by their start date (see includes/terms.php).
  *   trp_patrols      Patrols (name, section, logo).
  *   trp_patrol_members  Which patrol each scout is in, per POR term.
+ *   trp_ranks        The ranks, numbered 0 (No Rank) to 7 (Eagle).
+ *   trp_scout_ranks  Ranks each scout has earned (BSA ID + rank, with date).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -16,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Bump this whenever the table definitions below change.
-define( 'TRP_DB_VERSION', '1.7.2' );
+define( 'TRP_DB_VERSION', '1.8.0' );
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -86,7 +88,7 @@ function trp_create_tables() {
   accepts_applications tinyint(1) NOT NULL DEFAULT 1,
   description text DEFAULT NULL,
   image_id bigint(20) unsigned DEFAULT NULL,
-  min_rank varchar(20) DEFAULT NULL,
+  min_rank tinyint(3) unsigned DEFAULT NULL,
   prior_required varchar(255) DEFAULT NULL,
   prior_preferred varchar(255) DEFAULT NULL,
   training_required varchar(255) DEFAULT NULL,
@@ -149,7 +151,7 @@ function trp_create_tables() {
   scout_email varchar(100) NOT NULL,
   parent_email varchar(100) DEFAULT NULL,
   patrol_id bigint(20) unsigned DEFAULT NULL,
-  scout_rank varchar(20) DEFAULT NULL,
+  scout_rank tinyint(3) unsigned DEFAULT NULL,
   rank_date date DEFAULT NULL,
   prior_positions varchar(255) DEFAULT NULL,
   training varchar(100) DEFAULT NULL,
@@ -170,6 +172,143 @@ function trp_create_tables() {
 	dbDelta( $sql_applications );
 
 	trp_create_election_tables( $charset );
+	trp_create_rank_tables( $charset );
+}
+
+/**
+ * Rank tables (1.8.0).
+ *   trp_ranks        The ranks, numbered in order (0 = No Rank). Positions'
+ *                    minimum rank and applications' rank store this number.
+ *   trp_scout_ranks  One row per rank a scout has earned, keyed by BSA ID:
+ *                    a scout's current rank is their highest rank_level.
+ *
+ * rank_level -> trp_ranks.rank_value is a real foreign key where the
+ * database supports it (see trp_add_rank_foreign_key()).
+ *
+ * @param string $charset Charset/collation clause.
+ */
+function trp_create_rank_tables( $charset ) {
+	global $wpdb;
+
+	$ranks       = $wpdb->prefix . 'trp_ranks';
+	$scout_ranks = $wpdb->prefix . 'trp_scout_ranks';
+
+	dbDelta(
+		"CREATE TABLE {$ranks} (
+  rank_value tinyint(3) unsigned NOT NULL,
+  rank_name varchar(45) NOT NULL,
+  rank_name_short varchar(45) DEFAULT NULL,
+  campouts_in_rank tinyint(3) unsigned NOT NULL DEFAULT 0,
+  campouts_for_rank tinyint(3) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY  (rank_value)
+) {$charset};"
+	);
+
+	dbDelta(
+		"CREATE TABLE {$scout_ranks} (
+  bsa_id int(11) NOT NULL,
+  rank_level tinyint(3) unsigned NOT NULL,
+  rank_date date NOT NULL,
+  PRIMARY KEY  (bsa_id,rank_level),
+  KEY rank_level (rank_level)
+) {$charset};"
+	);
+
+	trp_seed_ranks();
+	trp_add_rank_foreign_key();
+}
+
+/**
+ * Fill trp_ranks with the standard ranks if it is empty.
+ */
+function trp_seed_ranks() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'trp_ranks';
+	if ( (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ) > 0 ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return;
+	}
+	foreach ( trp_rank_defaults() as $value => $rank ) {
+		$wpdb->insert(
+			$table,
+			array(
+				'rank_value'        => $value,
+				'rank_name'         => $rank[0],
+				'rank_name_short'   => $rank[1],
+				'campouts_in_rank'  => $rank[2],
+				'campouts_for_rank' => $rank[3],
+			),
+			array( '%d', '%s', '%s', '%d', '%d' )
+		);
+	}
+}
+
+/**
+ * trp_scout_ranks.rank_level must be a rank in trp_ranks. dbDelta cannot
+ * create foreign keys, so add it here, once, when both tables are InnoDB
+ * (MyISAM ignores foreign keys; the index on rank_level is there either way).
+ */
+function trp_add_rank_foreign_key() {
+	global $wpdb;
+	$ranks       = $wpdb->prefix . 'trp_ranks';
+	$scout_ranks = $wpdb->prefix . 'trp_scout_ranks';
+	$name        = $wpdb->prefix . 'trp_scout_ranks_rank';
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+	$exists = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = %s AND CONSTRAINT_NAME = %s', $scout_ranks, $name ) );
+	if ( (int) $exists ) {
+		return;
+	}
+	$engines = $wpdb->get_col( $wpdb->prepare( 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (%s, %s)', $ranks, $scout_ranks ) );
+	if ( 2 !== count( $engines ) || array_diff( array_map( 'strtolower', $engines ), array( 'innodb' ) ) ) {
+		return;
+	}
+	$suppress = $wpdb->suppress_errors( true );
+	$wpdb->query( "ALTER TABLE {$scout_ranks} ADD CONSTRAINT `{$name}` FOREIGN KEY (rank_level) REFERENCES {$ranks} (rank_value) ON UPDATE CASCADE" );
+	$wpdb->suppress_errors( $suppress );
+	// phpcs:enable
+}
+
+/**
+ * The standard ranks.
+ *
+ * @return array rank_value => array( name, short name, campouts required in rank, campouts required for rank )
+ */
+function trp_rank_defaults() {
+	return array(
+		0 => array( 'No Rank', 'None', 0, 0 ),
+		1 => array( 'Scout', 'Scout', 0, 0 ),
+		2 => array( 'Tenderfoot', 'TF', 0, 0 ),
+		3 => array( 'Second Class', '2nd', 0, 0 ),
+		4 => array( 'First Class', '1st', 2, 0 ),
+		5 => array( 'Star', 'Star', 3, 2 ),
+		6 => array( 'Life', 'Life', 3, 3 ),
+		7 => array( 'Eagle', 'Eagle', 0, 3 ),
+	);
+}
+
+/**
+ * 1.8.0: positions.min_rank and applications.scout_rank change from rank
+ * codes ('star') to rank numbers (5). Convert the values while the columns
+ * are still text, so dbDelta can then change the column type cleanly.
+ */
+function trp_upgrade_rank_codes_to_numbers() {
+	global $wpdb;
+	$codes = array( 'scout', 'tenderfoot', 'second_class', 'first_class', 'star', 'life', 'eagle' );
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	foreach ( array( 'trp_positions' => 'min_rank', 'trp_applications' => 'scout_rank' ) as $name => $column ) {
+		$table = $wpdb->prefix . $name;
+		$type  = $wpdb->get_var( $wpdb->prepare( 'SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = %s', $table, $column ) );
+		if ( ! $type || false === strpos( strtolower( $type ), 'char' ) ) {
+			continue;
+		}
+		foreach ( $codes as $i => $code ) {
+			$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET {$column} = %s WHERE {$column} = %s", (string) ( $i + 1 ), $code ) );
+		}
+		// Anything else (blank or unknown) has no rank.
+		$wpdb->query( "UPDATE {$table} SET {$column} = NULL WHERE {$column} NOT IN ('1','2','3','4','5','6','7')" );
+	}
+	// phpcs:enable
 }
 
 /**
@@ -352,6 +491,11 @@ function trp_maybe_upgrade() {
 	// dbDelta, which cannot drop the old column or its indexes.
 	if ( $installed && version_compare( $installed, '1.5.0', '<' ) ) {
 		trp_upgrade_terms_to_dates();
+	}
+
+	// 1.8.0: rank codes become rank numbers. Also before dbDelta, which changes the column types.
+	if ( $installed && version_compare( $installed, '1.8.0', '<' ) ) {
+		trp_upgrade_rank_codes_to_numbers();
 	}
 
 	trp_create_tables();

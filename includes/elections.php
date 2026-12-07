@@ -125,17 +125,41 @@ function trp_el_age_months( $dob, $date ) {
 	return $diff->invert ? 0 : $diff->y * 12 + $diff->m;
 }
 
+/*
+ * Retired in 1.8.0 (rank codes became rank numbers; rank records come first).
+ *
+ * function trp_el_known_rank( $roster_id ) {
+ * 	global $wpdb;
+ * 	$table = $wpdb->prefix . 'trp_applications';
+ * 	return (string) $wpdb->get_var( $wpdb->prepare( "SELECT scout_rank FROM {$table} WHERE roster_id = %d AND scout_rank IS NOT NULL AND scout_rank <> '' ORDER BY created_at DESC, id DESC LIMIT 1", $roster_id ) );
+ * }
+ *
+ * function trp_el_osp_eligible( $months, $rank ) {
+ * 	$ranks  = array_keys( trp_ranks() );
+ * 	$at     = array_search( $rank, $ranks, true );
+ * 	$star   = array_search( 'star', $ranks, true );
+ * 	$result = null !== $months && ( $months >= 186 || ( $months >= 180 && false !== $at && false !== $star && $at >= $star ) );
+ * 	return (bool) apply_filters( 'trp_election_osp_eligible', $result, $months, $rank );
+ * }
+ */
+
 /**
- * Most recent rank a scout gave on a POR application (the roster has no rank).
+ * A scout's rank: the highest in their rank records (trp_scout_ranks, by
+ * BSA ID), or else the rank they gave on their most recent POR application.
  *
  * @param int $roster_id Person.
- * @return string Rank code or ''.
+ * @return int|null Rank number, or null if unknown.
  */
 function trp_el_known_rank( $roster_id ) {
 	global $wpdb;
+	$record = trp_rank_on_record( $roster_id );
+	if ( $record ) {
+		return $record['rank'];
+	}
 	$table = $wpdb->prefix . 'trp_applications';
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	return (string) $wpdb->get_var( $wpdb->prepare( "SELECT scout_rank FROM {$table} WHERE roster_id = %d AND scout_rank IS NOT NULL AND scout_rank <> '' ORDER BY created_at DESC, id DESC LIMIT 1", $roster_id ) );
+	$rank = $wpdb->get_var( $wpdb->prepare( "SELECT scout_rank FROM {$table} WHERE roster_id = %d AND scout_rank IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 1", $roster_id ) );
+	return null === $rank ? null : (int) $rank;
 }
 
 /**
@@ -143,14 +167,12 @@ function trp_el_known_rank( $roster_id ) {
  * term, or 15 and Star or higher. Filterable for other troops' rules.
  *
  * @param int|null $months Age in months at the start of the term.
- * @param string   $rank   Rank code ('' if unknown).
+ * @param int|null $rank   Rank number (null if unknown).
  * @return bool
  */
 function trp_el_osp_eligible( $months, $rank ) {
-	$ranks  = array_keys( trp_ranks() );
-	$at     = array_search( $rank, $ranks, true );
-	$star   = array_search( 'star', $ranks, true );
-	$result = null !== $months && ( $months >= 186 || ( $months >= 180 && false !== $at && false !== $star && $at >= $star ) );
+	$star   = (int) apply_filters( 'trp_election_osp_min_rank', 5 ); // 5 = Star in trp_ranks.
+	$result = null !== $months && ( $months >= 186 || ( $months >= 180 && null !== $rank && (int) $rank >= $star ) );
 	return (bool) apply_filters( 'trp_election_osp_eligible', $result, $months, $rank );
 }
 

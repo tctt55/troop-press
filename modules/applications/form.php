@@ -367,7 +367,7 @@ function trp_app_validate( $input ) {
 		'scout_email'     => $scout_email,
 		'parent_email'    => $parent_email,
 		'patrol_id'       => $patrol_id ? $patrol_id : null,
-		'scout_rank'      => $rank,
+		'scout_rank'      => '' !== $rank ? (int) $rank : null, // Rank number (trp_ranks).
 		'rank_date'       => '' !== $rank_date ? $rank_date : null,
 		'prior_positions' => $prior ? implode( ',', $prior ) : null,
 		'training'        => $training ? implode( ',', $training ) : null,

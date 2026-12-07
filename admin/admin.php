@@ -22,6 +22,7 @@ require_once __DIR__ . '/applications.php';
 require_once __DIR__ . '/assignment-board.php';
 require_once __DIR__ . '/elections.php';
 require_once __DIR__ . '/pick-list.php';
+require_once __DIR__ . '/profile.php';
 
 /* ----- URLs and request helpers ----- */
 
@@ -312,6 +313,8 @@ function trp_admin_render_page() {
 	trp_admin_render_group_tabs( $key );
 	if ( 'new' === $action && trp_admin_can_add( $entity ) ) {
 		trp_admin_render_form( $key, $entity, 0 );
+	} elseif ( 'view' === $action && $id && ! empty( $entity['view_cb'] ) && is_callable( $entity['view_cb'] ) ) {
+		call_user_func( $entity['view_cb'], $key, $entity, $id ); // Read-only summary, e.g. a person's profile.
 	} elseif ( 'edit' === $action && $id && ! empty( $entity['edit_cb'] ) && is_callable( $entity['edit_cb'] ) ) {
 		call_user_func( $entity['edit_cb'], $key, $entity, $id );
 	} elseif ( 'edit' === $action ) {
@@ -419,8 +422,12 @@ function trp_admin_render_list( $key, $entity ) {
 
 	<?php trp_admin_render_notices(); ?>
 
+	<?php $table->views(); // Status tabs, if the entity has them. ?>
 	<form method="get">
 		<input type="hidden" name="page" value="<?php echo esc_attr( 'trp-' . $key ); ?>">
+		<?php if ( '' !== $table->current_view() ) : ?>
+			<input type="hidden" name="view" value="<?php echo esc_attr( $table->current_view() ); ?>">
+		<?php endif; ?>
 		<?php
 		if ( ! empty( $entity['list']['search'] ) ) {
 			$table->search_box( __( 'Search', 'troop_press' ), 'trp-search' );
@@ -521,7 +528,11 @@ function trp_admin_render_form( $key, $entity, $id ) {
 
 		<p class="submit">
 			<?php submit_button( $id ? __( 'Update', 'troop_press' ) : $heading, 'primary', 'submit', false ); ?>
-			<a href="<?php echo esc_url( trp_admin_url( $key ) ); ?>" class="button button-secondary"><?php esc_html_e( 'Cancel', 'troop_press' ); ?></a>
+			<?php
+			// Cancel goes back to the profile when the entity has one.
+			$cancel = $id && ! empty( $entity['view_cb'] ) ? trp_admin_url( $key, array( 'action' => 'view', 'id' => $id ) ) : trp_admin_url( $key );
+			?>
+			<a href="<?php echo esc_url( $cancel ); ?>" class="button button-secondary"><?php esc_html_e( 'Cancel', 'troop_press' ); ?></a>
 			<?php if ( $id ) : ?>
 				<a href="<?php echo esc_url( trp_admin_delete_url( $key, $id ) ); ?>" class="submitdelete" style="margin-left:1em;color:#b32d2e;" onclick="return confirm('<?php echo esc_js( __( 'Delete this record permanently?', 'troop_press' ) ); ?>');"><?php esc_html_e( 'Delete', 'troop_press' ); ?></a>
 			<?php endif; ?>
@@ -1157,6 +1168,11 @@ function trp_admin_handle_save() {
 				trp_admin_flash( (array) call_user_func( $entity['after_save'], $saved_id, $data, $old ) );
 			}
 			$url      =! empty( $entity['redirect_cb'] ) && is_callable( $entity['redirect_cb'] ) ? call_user_func( $entity['redirect_cb'], $saved_id, ! $id ) : '';
+			// Opened from the record's profile (Edit link adds from=view): go back there.
+			$referer = (string) wp_get_referer();
+			if ( ! $url && $id && ! empty( $entity['view_cb'] ) && false !== strpos( $referer, 'from=view' ) ) {
+				$url = trp_admin_url( $key, array( 'action' => 'view', 'id' => $id, 'trp_saved' => 1 ) );
+			}
 			wp_safe_redirect( $url ? $url : trp_admin_url( $key, array( 'trp_saved' => 1 ) ) );
 			exit;
 		}
