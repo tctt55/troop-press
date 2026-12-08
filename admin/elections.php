@@ -338,6 +338,23 @@ function trp_el_voter_defaults( $election, $person, $patrol, $plc ) {
 }
 
 /**
+ * The SPL candidate if there is exactly one: he is elected unopposed and the
+ * SPL section is left off the ballots.
+ *
+ * @param array $cands Candidates (trp_el_candidates).
+ * @return int Candidate ID, or 0 if there are none or several.
+ */
+function trp_el_spl_unopposed( $cands ) {
+	$spl = array();
+	foreach ( $cands as $cid => $c ) {
+		if ( 'spl' === $c['race'] ) {
+			$spl[] = (int) $cid;
+		}
+	}
+	return 1 === count( $spl ) ? $spl[0] : 0;
+}
+
+/**
  * Results for an election.
  *
  * @param array $election Election.
@@ -372,8 +389,21 @@ function trp_el_results( $election ) {
 		}
 	}
 
+	// One SPL candidate: elected unopposed, no votes counted.
+	$unopposed = trp_el_spl_unopposed( $cands );
+	$spl       = $unopposed
+		? array(
+			'rounds'    => array(),
+			'winners'   => array( $unopposed ),
+			'tie'       => null,
+			'ballots'   => 0,
+			'unopposed' => true,
+		)
+		: trp_el_count( $spl_lists, $spl_ids, $spl_rule['count'], 1, $tiebreaks, 'spl' );
+
 	$out = array(
-		'spl'      => trp_el_count( $spl_lists, $spl_ids, $spl_rule['count'], 1, $tiebreaks, 'spl' ),
+		// 'spl'   => trp_el_count( $spl_lists, $spl_ids, $spl_rule['count'], 1, $tiebreaks, 'spl' ),
+		'spl'      => $spl,
 		'pl'       => array(),
 		'pl_scope' => $pl_rule['scope'],
 		'cands'    => $cands,
@@ -647,6 +677,9 @@ function trp_el_view_setup( $election ) {
 						<li><span class="trp-el-muted"><?php esc_html_e( 'No candidates yet.', 'troop_press' ); ?></span></li>
 					<?php endif; ?>
 				</ul>
+				<?php if ( 'spl' === $race && trp_el_spl_unopposed( $cands ) ) : ?>
+					<p class="description"><?php esc_html_e( 'Only one candidate: elected unopposed. The SPL section is left off the ballots, and the Results tab shows them as the winner.', 'troop_press' ); ?></p>
+				<?php endif; ?>
 				<?php if ( $editable ) : ?>
 					<?php trp_el_form_open( $election, 'trp_el_candidates', ' class="trp-el-inline"' ); ?>
 						<input type="hidden" name="op" value="add">
@@ -808,7 +841,25 @@ function trp_el_view_ballots( $election ) {
 	$print  = admin_url( 'admin-post.php?action=trp_el_print&election=' . $id );
 	$cands  = trp_el_candidates( $id );
 	$races  = wp_list_pluck( $cands, 'race' );
+	// SPL unopposed: SPL-only voters get no ballot.
+	$unopposed = trp_el_spl_unopposed( $cands );
+	if ( $unopposed ) {
+		$voters = array_filter(
+			$voters,
+			function ( $v ) {
+				return (bool) (int) $v['votes_pl'];
+			}
+		);
+	}
 	?>
+	<?php if ( $unopposed ) : ?>
+		<div class="notice notice-info inline"><p>
+			<?php
+			/* translators: %s: name */
+			echo esc_html( sprintf( __( '%s is the only Senior Patrol Leader candidate, so they are elected unopposed and the SPL section is left off the ballots. Add another SPL candidate to put it back.', 'troop_press' ), trp_el_name( $cands[ $unopposed ] ) ) );
+			?>
+		</p></div>
+	<?php endif; ?>
 	<?php if ( ! in_array( 'spl', $races, true ) || ! in_array( 'pl', $races, true ) ) : ?>
 		<div class="notice notice-warning inline"><p><?php esc_html_e( 'Some sections have no candidates yet. Add them on the Candidates & voters tab before printing.', 'troop_press' ); ?></p></div>
 	<?php endif; ?>
@@ -883,12 +934,14 @@ add_action( 'admin_post_trp_el_print', 'trp_el_handle_print' );
 function trp_el_ballot_pages( $election, $blank, $patrol = 0 ) {
 	$pl_rule = trp_el_pl_rule( $election['pl_method'] );
 	$pages   = array();
+	// One SPL candidate (elected unopposed): no SPL section on any ballot.
+	$spl_on  = ! trp_el_spl_unopposed( trp_el_candidates( (int) $election['id'] ) );
 	if ( $blank ) {
 		if ( 'pool' === $pl_rule['scope'] ) {
 			$pages[] = array(
 				'name'   => '',
 				'patrol' => '',
-				'spl'    => true,
+				'spl'    => $spl_on,
 				'pl'     => 0,
 				'osp'    => true,
 			);
@@ -899,7 +952,7 @@ function trp_el_ballot_pages( $election, $blank, $patrol = 0 ) {
 				$pages[] = array(
 					'name'   => '',
 					'patrol' => (string) $wpdb->get_var( $wpdb->prepare( "SELECT name FROM {$wpdb->prefix}trp_patrols WHERE id = %d", $pid ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-					'spl'    => true,
+					'spl'    => $spl_on,
 					'pl'     => $pid,
 					'osp'    => false,
 				);
@@ -907,13 +960,14 @@ function trp_el_ballot_pages( $election, $blank, $patrol = 0 ) {
 		}
 	} else {
 		foreach ( trp_el_voters( (int) $election['id'] ) as $v ) {
-			if ( ( ! (int) $v['votes_spl'] && ! (int) $v['votes_pl'] ) || ( $patrol && (int) $v['patrol_id'] !== $patrol ) ) {
+			// Was: skip if ( ! votes_spl && ! votes_pl ). Now also skip SPL-only voters when SPL is unopposed.
+			if ( ( ! ( $spl_on && (int) $v['votes_spl'] ) && ! (int) $v['votes_pl'] ) || ( $patrol && (int) $v['patrol_id'] !== $patrol ) ) {
 				continue;
 			}
 			$pages[] = array(
 				'name'   => (int) $election['anonymous'] ? '' : trp_el_name( $v ),
 				'patrol' => (string) $v['patrol_name'],
-				'spl'    => (bool) (int) $v['votes_spl'],
+				'spl'    => $spl_on && (int) $v['votes_spl'],
 				'pl'     => (int) $v['votes_pl'] ? ( 'pool' === $pl_rule['scope'] ? 0 : (int) $v['patrol_id'] ) : null,
 				'osp'    => (bool) (int) $v['osp_option'],
 			);
@@ -1171,6 +1225,10 @@ function trp_el_view_enter( $election ) {
 			return 'spl' === $c['race'];
 		}
 	);
+	// SPL unopposed: nothing to enter for SPL.
+	if ( trp_el_spl_unopposed( $cands ) ) {
+		$spl_c = array();
+	}
 
 	if ( (int) $election['anonymous'] ) {
 		trp_el_view_enter_anonymous( $election, $cands, $ballots, $spl_c, $spl_rule, $pl_rule, $editable );
@@ -1179,8 +1237,9 @@ function trp_el_view_enter( $election ) {
 
 	$voters = array_filter(
 		trp_el_voters( $id ),
-		function ( $v ) {
-			return (int) $v['votes_spl'] || (int) $v['votes_pl'];
+		function ( $v ) use ( $spl_c ) {
+			// return (int) $v['votes_spl'] || (int) $v['votes_pl'];
+			return ( $spl_c && (int) $v['votes_spl'] ) || (int) $v['votes_pl'];
 		}
 	);
 	if ( ! $voters ) {
@@ -1231,7 +1290,7 @@ function trp_el_view_enter( $election ) {
 					<input type="hidden" name="voter" value="<?php echo (int) $current; ?>">
 				<?php endif; ?>
 				<?php
-				if ( (int) $v['votes_spl'] ) {
+				if ( $spl_c && (int) $v['votes_spl'] ) {
 					trp_el_entry_grid( 'spl', __( 'Senior Patrol Leader', 'troop_press' ), $spl_c, false, $spl_rule['count'], (int) $election['max_ranks'], $ballot ? trp_el_parse_ranks( $ballot['spl'] ) : array() );
 				}
 				if ( (int) $v['votes_pl'] ) {
@@ -1297,7 +1356,9 @@ function trp_el_view_enter_anonymous( $election, $cands, $ballots, $spl_c, $spl_
 			<?php endif; ?>
 			<p class="trp-el-muted"><?php esc_html_e( 'Leave a section empty if it was not on the ballot or was left blank.', 'troop_press' ); ?></p>
 			<?php
-			trp_el_entry_grid( 'spl', __( 'Senior Patrol Leader', 'troop_press' ), $spl_c, false, $spl_rule['count'], (int) $election['max_ranks'], $ballot ? trp_el_parse_ranks( $ballot['spl'] ) : array() );
+			if ( $spl_c ) { // Empty when SPL is unopposed.
+				trp_el_entry_grid( 'spl', __( 'Senior Patrol Leader', 'troop_press' ), $spl_c, false, $spl_rule['count'], (int) $election['max_ranks'], $ballot ? trp_el_parse_ranks( $ballot['spl'] ) : array() );
+			}
 			if ( 'pool' === $pl_rule['scope'] || $patrol ) {
 				trp_el_entry_grid( 'pl', __( 'Patrol Leader', 'troop_press' ), trp_el_pl_choices( $election, $cands, $patrol ), 'pool' === $pl_rule['scope'], 'seats' === $pl_rule['count'] ? 'ranked' : $pl_rule['count'], (int) $election['max_ranks'], $ballot ? trp_el_parse_ranks( $ballot['pl'] ) : array() );
 			}
@@ -1329,6 +1390,12 @@ function trp_el_view_enter_anonymous( $election, $cands, $ballots, $spl_c, $spl_
  */
 function trp_el_render_race( $result, $cands, $election, $title ) {
 	echo '<h3>' . esc_html( $title ) . '</h3>';
+	if ( ! empty( $result['unopposed'] ) ) {
+		$winner = $cands[ $result['winners'][0] ];
+		/* translators: %s: name */
+		echo '<p><strong>' . esc_html( sprintf( __( '%s – elected unopposed.', 'troop_press' ), trp_el_name( $winner ) ) ) . '</strong> <span class="trp-el-muted">' . esc_html__( 'The only candidate, so the section was left off the ballots.', 'troop_press' ) . '</span></p>';
+		return;
+	}
 	if ( ! $result['ballots'] ) {
 		echo '<p class="trp-el-muted">' . esc_html__( 'No ballots for this yet.', 'troop_press' ) . '</p>';
 		return;
@@ -1863,7 +1930,10 @@ function trp_el_handle_ballot_save() {
 	$now = current_time( 'mysql', true );
 
 	// phpcs:disable WordPress.Security.NonceVerification.Missing -- checked in trp_el_request().
-	$spl_raw = isset( $_POST['spl'] ) ? wp_unslash( $_POST['spl'] ) : null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated against candidate IDs.
+	$spl_raw = isset( $_POST['spl'] ) ? wp_unslash( $_POST['spl'] ) : null;
+	if ( trp_el_spl_unopposed( $cands ) ) {
+		$spl_raw = null; // SPL elected unopposed: no SPL votes are kept.
+	} // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated against candidate IDs.
 	$pl_raw  = isset( $_POST['pl'] ) ? wp_unslash( $_POST['pl'] ) : null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated against candidate IDs.
 
 	if ( ! (int) $election['anonymous'] ) {
@@ -1880,7 +1950,8 @@ function trp_el_handle_ballot_save() {
 			'election_id' => $eid,
 			'voter_id'    => $vid,
 			'patrol_id'   => $voter['patrol_id'] ? (int) $voter['patrol_id'] : null,
-			'spl'         => (int) $voter['votes_spl'] ? trp_el_read_ranks( $spl_raw, $spl_ok ) : null,
+			// 'spl'    => (int) $voter['votes_spl'] ? trp_el_read_ranks( $spl_raw, $spl_ok ) : null,
+			'spl'         => (int) $voter['votes_spl'] && ! trp_el_spl_unopposed( $cands ) ? trp_el_read_ranks( $spl_raw, $spl_ok ) : null,
 			'pl'          => (int) $voter['votes_pl'] ? trp_el_read_ranks( $pl_raw, $pl_ok ) : null,
 			'updated_at'  => $now,
 		);
