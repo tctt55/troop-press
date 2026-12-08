@@ -67,7 +67,7 @@ function trp_pick_render_page() {
 	$roster  = $wpdb->prefix . 'trp_roster';
 	$patrols = $wpdb->prefix . 'trp_patrols';
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
-	$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ap.*, r.first_name, r.last_name, r.goes_by, pt.name AS patrol_name FROM {$apps} ap LEFT JOIN {$roster} r ON r.id = ap.roster_id LEFT JOIN {$patrols} pt ON pt.id = ap.patrol_id WHERE ap.term_start = %s AND ap.status = 'pick_list' ORDER BY " . trp_name_order_sql( 'r' ), $term ), ARRAY_A );
+	$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ap.*, r.first_name, r.last_name, r.goes_by, r.dob, pt.name AS patrol_name FROM {$apps} ap LEFT JOIN {$roster} r ON r.id = ap.roster_id LEFT JOIN {$patrols} pt ON pt.id = ap.patrol_id WHERE ap.term_start = %s AND ap.status = 'pick_list' ORDER BY " . trp_name_order_sql( 'r' ), $term ), ARRAY_A );
 
 	// Still being reviewed, for positions the SPL fills.
 	$spl_positions = array_keys(
@@ -142,28 +142,27 @@ function trp_pick_render_page() {
 					<span class="trp-pick-count">(<?php echo (int) count( $list ); ?>)</span>
 				</h2>
 				<table class="widefat striped">
+					<?php /* Was: Scout | Patrol | Rank | Requirements | Also on the pick list for */ ?>
 					<thead><tr>
 						<th style="width:20%"><?php esc_html_e( 'Scout', 'troop_press' ); ?></th>
-						<th style="width:12%"><?php esc_html_e( 'Patrol', 'troop_press' ); ?></th>
-						<th style="width:10%"><?php esc_html_e( 'Rank', 'troop_press' ); ?></th>
-						<th style="width:38%"><?php esc_html_e( 'Requirements', 'troop_press' ); ?></th>
-						<th><?php esc_html_e( 'Also on the pick list for', 'troop_press' ); ?></th>
+						<th style="width:40%"><?php esc_html_e( 'Summary', 'troop_press' ); ?></th>
+						<th><?php esc_html_e( 'Requirements', 'troop_press' ); ?></th>
 					</tr></thead>
 					<tbody>
 					<?php foreach ( $list as $app ) : ?>
 						<?php
 						$name  = null !== $app['last_name'] ? trim( ( $app['goes_by'] ? $app['goes_by'] : $app['first_name'] ) . ' ' . $app['last_name'] ) : $app['name_entered'];
 						$who   = $app['roster_id'] ? 'r' . $app['roster_id'] : 'n' . $app['name_entered'];
-						$also  = array_diff( $per_person[ $who ], array( (int) $position_id ) );
+						// $also = array_diff( $per_person[ $who ], array( (int) $position_id ) ); // "Also on the pick list for", removed.
 						$url   = trp_admin_url( 'applications', array( 'action' => 'edit', 'id' => (int) $app['id'] ) );
 						?>
 						<tr>
 							<td><a href="<?php echo esc_url( $url ); ?>"><?php echo esc_html( $name ); ?></a></td>
-							<td><?php echo esc_html( $app['patrol_name'] ? $app['patrol_name'] : '—' ); ?></td>
-							<td><?php echo esc_html( isset( $ranks[ $app['scout_rank'] ] ) ? $ranks[ $app['scout_rank'] ] : '—' ); ?></td>
+							<?php /* Removed: Patrol and Rank columns (rank is in the summary). */ ?>
+							<td><?php echo trp_pick_summary_html( $app ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
 							<?php /* Was: <td>trp_app_render_check_cell( $app )</td> (one summary badge). */ ?>
 							<td><?php echo trp_pick_checks_html( $app ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
-							<td><?php echo esc_html( $also ? implode( ', ', array_map( 'trp_app_position_title', $also ) ) : '—' ); ?></td>
+							<?php /* Removed: <td>$also – Also on the pick list for</td> */ ?>
 						</tr>
 					<?php endforeach; ?>
 					</tbody>
@@ -186,6 +185,9 @@ function trp_pick_render_page() {
 		.trp-pick .trp-checks .warn:before{content:"–";color:#996800}
 		.trp-pick .trp-checks .flag:before{content:"⚠";color:#996800}
 		.trp-pick .trp-checks .description{font-size:12px}
+		.trp-pick-summary{display:grid;grid-template-columns:max-content 1fr;gap:2px 10px;margin:0}
+		.trp-pick-summary dt{color:#646970}
+		.trp-pick-summary dd{margin:0}
 		@media print{
 			.trp-pick .trp-checks li:before{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 			#adminmenumain,#wpadminbar,#wpfooter,.nav-tab-wrapper,.trp-pick-noprint,.notice{display:none!important}
@@ -196,6 +198,70 @@ function trp_pick_render_page() {
 		}
 	</style>
 	<?php
+}
+
+/**
+ * The applicant at a glance: rank, age, previous positions, training.
+ * Rank and positions use the scout's records first, then what they reported.
+ *
+ * @param array $app Application row (with r.dob).
+ * @return string HTML.
+ */
+function trp_pick_summary_html( $app ) {
+	global $wpdb;
+	$ranks = trp_ranks( true );
+	$rid   = (int) $app['roster_id'];
+	$rep   = __( 'reported', 'troop_press' );
+
+	// Rank.
+	$record = $rid ? trp_rank_on_record( $rid ) : null;
+	if ( $record ) {
+		$rank = $ranks[ $record['rank'] ] ?? '#' . $record['rank'];
+	} elseif ( null !== $app['scout_rank'] && '' !== (string) $app['scout_rank'] ) {
+		$rank = ( $ranks[ (int) $app['scout_rank'] ] ?? '#' . $app['scout_rank'] ) . ' (' . $rep . ')';
+	} else {
+		$rank = '—';
+	}
+
+	// Age today.
+	$months = ! empty( $app['dob'] ) ? trp_el_age_months( $app['dob'], current_time( 'Y-m-d' ) ) : null;
+	$age    = null === $months ? '—' : (string) intdiv( $months, 12 );
+
+	// Previous positions: Assignments before this term, then any the scout
+	// reported that are not on record.
+	$prior = array();
+	$held  = array();
+	if ( $rid ) {
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT a.position_id, a.term_start, p.parent_id FROM {$wpdb->prefix}trp_assignments a LEFT JOIN {$wpdb->prefix}trp_positions p ON p.id = a.position_id WHERE a.roster_id = %d AND a.term_start < %s ORDER BY a.term_start DESC", $rid, $app['term_start'] ), ARRAY_A );
+		foreach ( $rows as $row ) {
+			$prior[] = trp_app_position_title( $row['position_id'] ) . ' (' . trp_term_label( $row['term_start'] ) . ')';
+			$held[]  = (int) $row['position_id'];
+			if ( $row['parent_id'] ) {
+				$held[] = (int) $row['parent_id'];
+			}
+		}
+	}
+	foreach ( array_map( 'intval', trp_csv_list( $app['prior_positions'] ) ) as $pid ) {
+		if ( ! in_array( $pid, $held, true ) ) {
+			$prior[] = trp_app_position_title( $pid ) . ' (' . $rep . ')';
+		}
+	}
+
+	// Training (as reported).
+	$train = array_intersect_key( trp_trainings(), array_flip( trp_csv_list( $app['training'] ) ) );
+
+	$items = array(
+		__( 'Rank', 'troop_press' )               => $rank,
+		__( 'Age', 'troop_press' )                => $age,
+		__( 'Previous positions', 'troop_press' ) => $prior ? implode( ', ', $prior ) : __( 'None', 'troop_press' ),
+		__( 'Training', 'troop_press' )           => $train ? implode( ', ', $train ) : __( 'None', 'troop_press' ),
+	);
+	$html = '<dl class="trp-pick-summary">';
+	foreach ( $items as $label => $value ) {
+		$html .= '<dt>' . esc_html( $label ) . '</dt><dd>' . esc_html( $value ) . '</dd>';
+	}
+	return $html . '</dl>';
 }
 
 /**
