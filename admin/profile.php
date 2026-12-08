@@ -70,7 +70,8 @@ function trp_profile_render( $key, $entity, $id ) {
 	// Current patrol and positions.
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$patrol_now = $wpdb->get_var( $wpdb->prepare( "SELECT p.name FROM {$P}trp_patrol_members m JOIN {$P}trp_patrols p ON p.id = m.patrol_id WHERE m.roster_id = %d AND m.term_start = %s", $id, $current['start'] ) );
-	$assignments = $wpdb->get_results( $wpdb->prepare( "SELECT a.*, p.name AS patrol_name FROM {$P}trp_assignments a LEFT JOIN {$P}trp_patrols p ON p.id = a.patrol_id WHERE a.roster_id = %d ORDER BY a.term_start DESC, a.sort_order, a.id", $id ), ARRAY_A );
+	// $assignments = $wpdb->get_results( $wpdb->prepare( "SELECT a.*, p.name AS patrol_name FROM {$P}trp_assignments a LEFT JOIN {$P}trp_patrols p ON p.id = a.patrol_id WHERE a.roster_id = %d ORDER BY a.term_start DESC, a.sort_order, a.id", $id ), ARRAY_A );
+	$assignments = $wpdb->get_results( $wpdb->prepare( "SELECT a.*, p.name AS patrol_name, pos.category AS position_category FROM {$P}trp_assignments a LEFT JOIN {$P}trp_patrols p ON p.id = a.patrol_id LEFT JOIN {$P}trp_positions pos ON pos.id = a.position_id WHERE a.roster_id = %d ORDER BY a.term_start DESC, a.sort_order, a.id", $id ), ARRAY_A );
 	$patrols     = $wpdb->get_results( $wpdb->prepare( "SELECT m.term_start, p.name, p.section FROM {$P}trp_patrol_members m JOIN {$P}trp_patrols p ON p.id = m.patrol_id WHERE m.roster_id = %d ORDER BY m.term_start DESC", $id ), ARRAY_A );
 	$apps        = $wpdb->get_results( $wpdb->prepare( "SELECT id, term_start, position_id, status, scout_rank, rank_date, created_at FROM {$P}trp_applications WHERE roster_id = %d ORDER BY term_start DESC, created_at DESC", $id ), ARRAY_A );
 	// phpcs:enable
@@ -82,8 +83,21 @@ function trp_profile_render( $key, $entity, $id ) {
 		}
 	}
 
+	// $record = $is_youth ? trp_rank_on_record( $id ) : null;
 	$ranks  = trp_ranks( true );
-	$record = $is_youth ? trp_rank_on_record( $id ) : null;
+	$record = trp_rank_on_record( $id );
+
+	// An adult who was a scout here: show their youth record too.
+	$youth_assignments = array();
+	$adult_assignments = array();
+	foreach ( $assignments as $a ) {
+		if ( 'adult' === $a['position_category'] ) {
+			$adult_assignments[] = $a;
+		} else {
+			$youth_assignments[] = $a;
+		}
+	}
+	$was_youth = ! $is_youth && ( $record || $patrols || $youth_assignments || $apps );
 	$months = trp_el_age_months( $person['dob'], current_time( 'Y-m-d' ) );
 
 	trp_profile_styles();
@@ -127,6 +141,11 @@ function trp_profile_render( $key, $entity, $id ) {
 					<?php endif; ?>
 				</div>
 				<div><span><?php esc_html_e( 'Patrol', 'troop_press' ); ?></span><strong><?php echo esc_html( $patrol_now ? $patrol_now : '—' ); ?></strong><small><?php echo esc_html( trp_term_label( $current['start'] ) ); ?></small></div>
+			<?php elseif ( $record ) : ?>
+				<div><span><?php esc_html_e( 'Rank as a scout', 'troop_press' ); ?></span>
+					<strong><?php echo esc_html( $ranks[ $record['rank'] ] ?? '#' . $record['rank'] ); ?></strong>
+					<small><?php echo esc_html( trp_profile_date( $record['date'] ) ); ?></small>
+				</div>
 			<?php endif; ?>
 			<div><span><?php esc_html_e( 'Position', 'troop_press' ); ?></span><strong><?php echo esc_html( $positions_now ? implode( ', ', $positions_now ) : '—' ); ?></strong><small><?php echo esc_html( trp_term_label( $current['start'] ) ); ?></small></div>
 			<div><span><?php esc_html_e( 'Age', 'troop_press' ); ?></span><strong><?php echo null === $months ? '—' : (int) intdiv( $months, 12 ); ?></strong>
@@ -163,38 +182,26 @@ function trp_profile_render( $key, $entity, $id ) {
 				</dl>
 			</section>
 
-			<?php if ( $is_youth ) : ?>
-				<?php trp_profile_rank_card( $person, $ranks, $apps ); ?>
-			<?php endif; ?>
+			<?php
+			/*
+			Old: the rank card was shown for youth only
+			( if ( $is_youth ) trp_profile_rank_card( $person, $ranks, $apps ); ),
+			and all positions were in one inline "Positions of responsibility"
+			card (now trp_profile_positions_card()).
+			*/
+			if ( $is_youth || $was_youth ) {
+				trp_profile_rank_card( $person, $ranks, $apps, $is_youth );
+			}
 
-			<section class="trp-profile-card">
-				<h2><?php esc_html_e( 'Positions of responsibility', 'troop_press' ); ?></h2>
-				<?php if ( ! $assignments ) : ?>
-					<p class="trp-profile-empty"><?php esc_html_e( 'None on record.', 'troop_press' ); ?></p>
-				<?php else : ?>
-					<table class="widefat striped">
-						<thead><tr><th><?php esc_html_e( 'Term', 'troop_press' ); ?></th><th><?php esc_html_e( 'Position', 'troop_press' ); ?></th><th><?php esc_html_e( 'Dates / note', 'troop_press' ); ?></th></tr></thead>
-						<tbody>
-						<?php foreach ( $assignments as $a ) : ?>
-							<?php
-							$dates = array();
-							if ( $a['start_date'] || $a['end_date'] ) {
-								$dates[] = ( $a['start_date'] ? trp_profile_date( $a['start_date'] ) : '…' ) . ' – ' . ( $a['end_date'] ? trp_profile_date( $a['end_date'] ) : '…' );
-							}
-							if ( $a['note'] ) {
-								$dates[] = $a['note'];
-							}
-							?>
-							<tr>
-								<td><?php echo esc_html( trp_term_label( $a['term_start'] ) ); ?></td>
-								<td><?php echo esc_html( trp_app_position_title( $a['position_id'] ) . ( $a['patrol_name'] ? ' – ' . $a['patrol_name'] : '' ) ); ?></td>
-								<td><?php echo esc_html( $dates ? implode( '; ', $dates ) : '' ); ?></td>
-							</tr>
-						<?php endforeach; ?>
-						</tbody>
-					</table>
-				<?php endif; ?>
-			</section>
+			if ( $was_youth ) {
+				trp_profile_positions_card( __( 'Positions of responsibility (as a scout)', 'troop_press' ), $youth_assignments );
+				if ( $adult_assignments ) {
+					trp_profile_positions_card( __( 'Adult positions', 'troop_press' ), $adult_assignments );
+				}
+			} else {
+				trp_profile_positions_card( __( 'Positions of responsibility', 'troop_press' ), $assignments );
+			}
+			?>
 
 			<?php if ( $is_youth || $patrols ) : ?>
 				<section class="trp-profile-card">
@@ -247,13 +254,53 @@ function trp_profile_render( $key, $entity, $id ) {
 }
 
 /**
+ * A card listing position assignments.
+ *
+ * @param string  $title       Card heading.
+ * @param array[] $assignments Assignment rows (with patrol_name).
+ */
+function trp_profile_positions_card( $title, $assignments ) {
+	?>
+	<section class="trp-profile-card">
+		<h2><?php echo esc_html( $title ); ?></h2>
+		<?php if ( ! $assignments ) : ?>
+			<p class="trp-profile-empty"><?php esc_html_e( 'None on record.', 'troop_press' ); ?></p>
+		<?php else : ?>
+			<table class="widefat striped">
+				<thead><tr><th><?php esc_html_e( 'Term', 'troop_press' ); ?></th><th><?php esc_html_e( 'Position', 'troop_press' ); ?></th><th><?php esc_html_e( 'Dates / note', 'troop_press' ); ?></th></tr></thead>
+				<tbody>
+				<?php foreach ( $assignments as $a ) : ?>
+					<?php
+					$dates = array();
+					if ( $a['start_date'] || $a['end_date'] ) {
+						$dates[] = ( $a['start_date'] ? trp_profile_date( $a['start_date'] ) : '…' ) . ' – ' . ( $a['end_date'] ? trp_profile_date( $a['end_date'] ) : '…' );
+					}
+					if ( $a['note'] ) {
+						$dates[] = $a['note'];
+					}
+					?>
+					<tr>
+						<td><?php echo esc_html( trp_term_label( $a['term_start'] ) ); ?></td>
+						<td><?php echo esc_html( trp_app_position_title( $a['position_id'] ) . ( $a['patrol_name'] ? ' – ' . $a['patrol_name'] : '' ) ); ?></td>
+						<td><?php echo esc_html( $dates ? implode( '; ', $dates ) : '' ); ?></td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		<?php endif; ?>
+	</section>
+	<?php
+}
+
+/**
  * Rank card: current rank, history, add/remove rank records.
  *
- * @param array   $person Roster row.
- * @param array   $ranks  rank number => name (with No Rank).
- * @param array[] $apps   The person's applications (for a rank they reported).
+ * @param array   $person   Roster row.
+ * @param array   $ranks    rank number => name (with No Rank).
+ * @param array[] $apps     The person's applications (for a rank they reported).
+ * @param bool    $is_youth False for an adult who was a scout: no "next rank".
  */
-function trp_profile_rank_card( $person, $ranks, $apps ) {
+function trp_profile_rank_card( $person, $ranks, $apps, $is_youth = true ) {
 	global $wpdb;
 	$P  = $wpdb->prefix;
 	$id = (int) $person['id'];
@@ -280,7 +327,7 @@ function trp_profile_rank_card( $person, $ranks, $apps ) {
 	}
 	?>
 	<section class="trp-profile-card">
-		<h2><?php esc_html_e( 'Rank', 'troop_press' ); ?></h2>
+		<h2><?php $is_youth ? esc_html_e( 'Rank', 'troop_press' ) : esc_html_e( 'Rank (as a scout)', 'troop_press' ); ?></h2>
 
 		<?php if ( ! $person['bsa_id'] ) : ?>
 			<p class="trp-profile-empty">
@@ -328,7 +375,7 @@ function trp_profile_rank_card( $person, $ranks, $apps ) {
 				</p>
 			<?php endif; ?>
 
-			<?php if ( $next ) : ?>
+			<?php if ( $next && $is_youth ) : ?>
 				<p class="trp-profile-next">
 					<?php
 					/* translators: %s: rank */

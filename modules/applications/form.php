@@ -196,15 +196,37 @@ function trp_app_handle_submit() {
 	list( $data, $field_errors ) = trp_app_validate( $input );
 	$errors = array_merge( $errors, $field_errors );
 
+	/*
+	Old: saved every submit, so a double-click made duplicate applications.
 	if ( ! $errors ) {
-		$now                     = current_time( 'mysql', true );
-		$data['term_start']      = trp_app_term()['start'];
-		$data['status']          = 'submitted';
-		$data['created_at']      = $now;
-		$data['updated_at']      = $now;
-		if ( $wpdb->insert( $wpdb->prefix . 'trp_applications', $data ) ) {
+		... $wpdb->insert( ... ) then trp_app_send_emails() and redirect ...
+	}
+	*/
+	if ( ! $errors ) {
+		$now                = current_time( 'mysql', true );
+		$data['term_start'] = trp_app_term()['start'];
+		$data['status']     = 'submitted';
+		$data['created_at'] = $now;
+		$data['updated_at'] = $now;
+		$done               = add_query_arg( 'trp_applied', 1, get_permalink( $post_id ) ) . '#trp-application';
+
+		// One submit at a time per applicant and position, so two clicks
+		// arriving together can't both pass the repeat check below.
+		$lock = $wpdb->prefix . 'trp_app_' . md5( strtolower( $data['scout_email'] ) . '|' . $data['position_id'] . '|' . $data['term_start'] );
+		$wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 10)', $lock ) );
+
+		if ( trp_app_recent_duplicate( $data ) ) {
+			// Same application in the last minute (a repeated click): treat it as done.
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+			wp_safe_redirect( $done );
+			exit;
+		}
+
+		$saved = $wpdb->insert( $wpdb->prefix . 'trp_applications', $data );
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+		if ( $saved ) {
 			trp_app_send_emails( (int) $wpdb->insert_id );
-			wp_safe_redirect( add_query_arg( 'trp_applied', 1, get_permalink( $post_id ) ) . '#trp-application' );
+			wp_safe_redirect( $done );
 			exit;
 		}
 		$errors[] = __( 'Your application could not be saved. Please try again, or contact a leader.', 'troop_press' );
@@ -216,6 +238,21 @@ function trp_app_handle_submit() {
 	);
 }
 add_action( 'template_redirect', 'trp_app_handle_submit' );
+
+/**
+ * Was the same application (same person, position and term) saved within
+ * the last minute? Catches repeated clicks on Submit.
+ *
+ * @param array $data Columns about to be inserted.
+ * @return bool
+ */
+function trp_app_recent_duplicate( $data ) {
+	global $wpdb;
+	$seconds = (int) apply_filters( 'trp_app_duplicate_window', 60 );
+	$since   = gmdate( 'Y-m-d H:i:s', strtotime( $data['created_at'] . ' UTC' ) - $seconds );
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$wpdb->prefix}trp_applications WHERE term_start = %s AND position_id = %d AND scout_email = %s AND name_entered = %s AND created_at >= %s LIMIT 1", $data['term_start'], $data['position_id'], $data['scout_email'], $data['name_entered'], $since ) );
+}
 
 /**
  * Check and clean the submitted values.
@@ -491,6 +528,8 @@ function trp_app_shortcode() {
 					'matched'   => __( 'Found you on the roster:', 'troop_press' ),
 					'change'    => __( 'Not you?', 'troop_press' ),
 					'choose'    => __( 'Please choose your name from the list (or "I am not on this list").', 'troop_press' ),
+					'sending'   => __( 'Submitting…', 'troop_press' ),
+					'submit'    => __( 'Submit Application', 'troop_press' ),
 				),
 			)
 		) . ';',
@@ -903,6 +942,27 @@ function trp_app_register_assets() {
 			alert( t.choose );
 			var first = box.querySelector( "input" );
 			if ( first ) { first.focus(); }
+			return;
+		}
+		// One submit only: lock the button while the page is sending.
+		if ( form.dataset.sending ) {
+			e.preventDefault();
+			return;
+		}
+		form.dataset.sending = "1";
+		var btn = form.querySelector( "button[type=submit]" );
+		if ( btn ) {
+			btn.disabled = true;
+			btn.textContent = t.sending;
+		}
+	} );
+	// Coming back with the browser Back button: unlock the form again.
+	window.addEventListener( "pageshow", function () {
+		delete form.dataset.sending;
+		var btn = form.querySelector( "button[type=submit]" );
+		if ( btn && btn.disabled ) {
+			btn.disabled = false;
+			btn.textContent = t.submit;
 		}
 	} );
 } )();'

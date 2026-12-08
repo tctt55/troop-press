@@ -796,17 +796,22 @@ function trp_el_view_ballots( $election ) {
 		?>
 	</p>
 	<p>
-		<a class="button button-primary" target="_blank" href="<?php echo esc_url( $print ); ?>"><?php esc_html_e( 'Print all ballots', 'troop_press' ); ?></a>
+		<?php $pdf = admin_url( 'admin-post.php?action=trp_el_pdf&election=' . $id ); // Same ballots as one PDF file (admin/ballots-pdf.php). ?>
+		<a class="button button-primary" href="<?php echo esc_url( $pdf ); ?>"><?php esc_html_e( 'Download all ballots (PDF)', 'troop_press' ); ?></a>
+		<a class="button" target="_blank" href="<?php echo esc_url( $print ); ?>"><?php esc_html_e( 'Print all ballots', 'troop_press' ); ?></a>
 		<a class="button" target="_blank" href="<?php echo esc_url( $print . '&blank=1' ); ?>"><?php esc_html_e( 'Print a spare blank ballot', 'troop_press' ); ?></a>
+		<a class="button" href="<?php echo esc_url( $pdf . '&blank=1' ); ?>"><?php esc_html_e( 'Blank ballot (PDF)', 'troop_press' ); ?></a>
 	</p>
-	<p class="description"><?php esc_html_e( 'Opens in a new tab, one ballot per page. Use your browser\'s Print (Ctrl+P); turn off headers and footers for a cleaner page.', 'troop_press' ); ?></p>
+	<?php // <p class="description">Opens in a new tab, one ballot per page. Use your browser's Print (Ctrl+P); turn off headers and footers for a cleaner page.</p> ?>
+	<p class="description"><?php esc_html_e( 'Download gives one PDF file with every ballot, one per page (US Letter), to print or send to a print shop. Print opens all the ballots together in one new tab and opens the print dialog; turn off headers and footers (under More settings) for a cleaner page.', 'troop_press' ); ?></p>
 	<?php
 	$patrols = array_unique( array_filter( wp_list_pluck( $voters, 'patrol_name', 'patrol_id' ) ) );
 	if ( $patrols ) {
 		echo '<p>' . esc_html__( 'Or print one patrol:', 'troop_press' ) . ' ';
 		$links = array();
 		foreach ( $patrols as $pid => $name ) {
-			$links[] = '<a target="_blank" href="' . esc_url( $print . '&patrol=' . (int) $pid ) . '">' . esc_html( $name ) . '</a>';
+			// $links[] = '<a target="_blank" href="' . esc_url( $print . '&patrol=' . (int) $pid ) . '">' . esc_html( $name ) . '</a>';
+			$links[] = '<a target="_blank" href="' . esc_url( $print . '&patrol=' . (int) $pid ) . '">' . esc_html( $name ) . '</a> (<a href="' . esc_url( $pdf . '&patrol=' . (int) $pid ) . '">PDF</a>)';
 		}
 		echo implode( ' · ', $links ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
 	}
@@ -828,7 +833,26 @@ function trp_el_handle_print() {
 	$patrol = isset( $_GET['patrol'] ) ? absint( $_GET['patrol'] ) : 0;
 	// phpcs:enable
 
-	$cands   = trp_el_candidates( (int) $election['id'] );
+	// Which ballots and positions: shared with the PDF (trp_el_handle_pdf), so moved into functions.
+	$cands     = trp_el_candidates( (int) $election['id'] );
+	$pages     = trp_el_ballot_pages( $election, $blank, $patrol );
+	$positions = trp_el_ballot_positions();
+
+	header( 'Content-Type: text/html; charset=utf-8' );
+	trp_el_print_html( $election, $blank, $pages, $cands, $positions );
+	exit;
+}
+add_action( 'admin_post_trp_el_print', 'trp_el_handle_print' );
+
+/**
+ * The ballots to print: one per voter (optionally one patrol), or blank spares.
+ *
+ * @param array $election Election.
+ * @param bool  $blank    Blank spare(s) instead of one per voter.
+ * @param int   $patrol   Only voters in this patrol (0 = all).
+ * @return array[] Each: name, patrol, spl (bool), pl (null = no PL section, 0 = pool, patrol ID), osp (bool).
+ */
+function trp_el_ballot_pages( $election, $blank, $patrol = 0 ) {
 	$pl_rule = trp_el_pl_rule( $election['pl_method'] );
 	$pages   = array();
 	if ( $blank ) {
@@ -867,21 +891,41 @@ function trp_el_handle_print() {
 			);
 		}
 	}
+	return $pages;
+}
 
+/**
+ * The SPL and PL positions (title, description) for the ballot headings.
+ *
+ * @return array race => position row or null.
+ */
+function trp_el_ballot_positions() {
+	global $wpdb;
 	$positions = array();
 	foreach ( array( 'spl', 'pl' ) as $race ) {
-		global $wpdb;
 		$pid                = trp_el_race_position_id( $race );
 		$positions[ $race ] = $pid ? $wpdb->get_row( $wpdb->prepare( "SELECT title, description FROM {$wpdb->prefix}trp_positions WHERE id = %d", $pid ), ARRAY_A ) : null; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	}
+	return $positions;
+}
 
-	header( 'Content-Type: text/html; charset=utf-8' );
+/**
+ * The printable ballots page (HTML).
+ *
+ * @param array   $election  Election.
+ * @param bool    $blank     Spare blank ballot(s).
+ * @param array[] $pages     From trp_el_ballot_pages().
+ * @param array   $cands     Candidates.
+ * @param array   $positions From trp_el_ballot_positions().
+ */
+function trp_el_print_html( $election, $blank, $pages, $cands, $positions ) {
 	?>
 <!DOCTYPE html>
 <html <?php language_attributes(); ?>>
 <head>
 <meta charset="utf-8">
-<title><?php echo esc_html( $election['title'] ); ?></title>
+<?php // The title is also the suggested file name for "Save as PDF". ?>
+<title><?php echo esc_html( $election['title'] . ' – ' . ( $blank ? __( 'Blank ballot', 'troop_press' ) : __( 'Ballots', 'troop_press' ) ) ); ?></title>
 <style>
 	body{font:12px/1.35 Arial,Helvetica,sans-serif;color:#000;margin:0;padding:16px}
 	.toolbar{margin:0 0 16px;font-size:14px}
@@ -919,12 +963,13 @@ function trp_el_handle_print() {
 		trp_el_print_ballot( $election, $page, $cands, $positions );
 	}
 	?>
+	<?php if ( $pages ) : ?>
+		<script>window.addEventListener( 'load', function () { window.print(); } );</script>
+	<?php endif; ?>
 </body>
 </html>
 	<?php
-	exit;
 }
-add_action( 'admin_post_trp_el_print', 'trp_el_handle_print' );
 
 /**
  * One printed ballot.

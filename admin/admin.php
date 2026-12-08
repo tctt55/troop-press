@@ -21,6 +21,7 @@ require_once __DIR__ . '/patrol-members.php';
 require_once __DIR__ . '/applications.php';
 require_once __DIR__ . '/assignment-board.php';
 require_once __DIR__ . '/elections.php';
+require_once __DIR__ . '/ballots-pdf.php';
 require_once __DIR__ . '/pick-list.php';
 require_once __DIR__ . '/profile.php';
 
