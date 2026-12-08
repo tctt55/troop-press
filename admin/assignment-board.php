@@ -765,7 +765,9 @@ function trp_ab_render_page() {
 		),
 		ARRAY_A
 	);
-	$people = $wpdb->get_results( "SELECT r.id, r.first_name, r.last_name, r.goes_by, r.status FROM {$roster_t} r WHERE r.member_type = 'youth' ORDER BY {$name_order}", ARRAY_A );
+	// $people = $wpdb->get_results( "SELECT r.id, r.first_name, r.last_name, r.goes_by, r.status FROM {$roster_t} r WHERE r.member_type = 'youth' ORDER BY {$name_order}", ARRAY_A );
+	// Youth in this term: includes former scouts now on the roster as adults, for past terms.
+	$people = $wpdb->get_results( "SELECT r.id, r.first_name, r.last_name, r.goes_by, r.status FROM {$roster_t} r WHERE " . trp_youth_in_term_sql( 'r', $term_id ) . " ORDER BY {$name_order}", ARRAY_A );
 	// phpcs:enable
 
 	$by_position = array();

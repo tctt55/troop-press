@@ -244,6 +244,51 @@ class TRP_Records_Table extends WP_List_Table {
 		return array( implode( ' AND ', $where ), $args );
 	}
 
+	/**
+	 * ORDER BY parts for the requested sort. Only columns named in the
+	 * definition are accepted.
+	 *
+	 * @return string[]
+	 */
+	private function order_by() {
+		$list = $this->entity['list'];
+		list( $orderby, $order ) = $list['default'];
+		if ( isset( $_REQUEST['orderby'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$requested = sanitize_key( wp_unslash( $_REQUEST['orderby'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			if ( isset( $list['sortable'][ $requested ] ) ) {
+				$orderby = $requested;
+			}
+		}
+		if ( isset( $_REQUEST['order'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$order = 'desc' === strtolower( sanitize_key( wp_unslash( $_REQUEST['order'] ) ) ) ? 'desc' : 'asc'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		}
+		$dir      = 'desc' === $order ? 'DESC' : 'ASC';
+		$order_by = array();
+		foreach ( $list['sortable'][ $orderby ] as $expr ) {
+			$order_by[] = "{$expr} {$dir}";
+		}
+		if ( ! empty( $list['tiebreak'] ) ) {
+			$order_by[] = $list['tiebreak'];
+		}
+		return $order_by;
+	}
+
+	/**
+	 * IDs of every record in the list as currently searched, filtered, tabbed
+	 * and sorted (all pages), e.g. for Previous / Next on a record screen.
+	 * The id column is taken from the first table in 'from' (its alias, if any).
+	 *
+	 * @return int[]
+	 */
+	public function all_ids() {
+		global $wpdb;
+		$list = $this->entity['list'];
+		list( $where_sql, $args ) = $this->build_where();
+		$alias = preg_match( '/^\s*\S+\s+(?!LEFT\b|JOIN\b|INNER\b)(\w+)/i', $list['from'], $m ) ? $m[1] . '.' : '';
+		$sql   = "SELECT {$alias}id FROM {$list['from']} WHERE {$where_sql} ORDER BY " . implode( ', ', $this->order_by() );
+		return array_map( 'intval', $wpdb->get_col( $args ? $wpdb->prepare( $sql, $args ) : $sql ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+	}
+
 	public function prepare_items() {
 		global $wpdb;
 
@@ -281,16 +326,18 @@ class TRP_Records_Table extends WP_List_Table {
 		*/
 		// phpcs:enable
 
-		// Sorting: only columns named in the definition are accepted.
+		// Sorting moved to order_by() so all_ids() uses the same order.
+		// phpcs:disable Squiz.PHP.CommentedOutCode.Found
+		/*
 		list( $orderby, $order ) = $list['default'];
-		if ( isset( $_REQUEST['orderby'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$requested = sanitize_key( wp_unslash( $_REQUEST['orderby'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( isset( $_REQUEST['orderby'] ) ) {
+			$requested = sanitize_key( wp_unslash( $_REQUEST['orderby'] ) );
 			if ( isset( $list['sortable'][ $requested ] ) ) {
 				$orderby = $requested;
 			}
 		}
-		if ( isset( $_REQUEST['order'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$order = 'desc' === strtolower( sanitize_key( wp_unslash( $_REQUEST['order'] ) ) ) ? 'desc' : 'asc'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( isset( $_REQUEST['order'] ) ) {
+			$order = 'desc' === strtolower( sanitize_key( wp_unslash( $_REQUEST['order'] ) ) ) ? 'desc' : 'asc';
 		}
 		$dir      = 'desc' === $order ? 'DESC' : 'ASC';
 		$order_by = array();
@@ -300,6 +347,9 @@ class TRP_Records_Table extends WP_List_Table {
 		if ( ! empty( $list['tiebreak'] ) ) {
 			$order_by[] = $list['tiebreak'];
 		}
+		*/
+		// phpcs:enable
+		$order_by = $this->order_by();
 
 		$where_sql = implode( ' AND ', $where );
 

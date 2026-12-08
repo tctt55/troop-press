@@ -510,7 +510,20 @@ function trp_app_check( $app ) {
 			case 'rank':
 				// $have = array_search( (string) $app['scout_rank'], $ranks, true );
 				// $met  = false !== $have && $have >= array_search( $req['values'][0], $ranks, true );
-				$met = null !== $app['scout_rank'] && '' !== (string) $app['scout_rank'] && (int) $app['scout_rank'] >= (int) $req['values'][0];
+				// $met = null !== $app['scout_rank'] && '' !== (string) $app['scout_rank'] && (int) $app['scout_rank'] >= (int) $req['values'][0];
+				// The rank on record (trp_scout_ranks) counts first; else what the scout reported.
+				$record = ! empty( $app['roster_id'] ) ? trp_rank_on_record( (int) $app['roster_id'] ) : null;
+				if ( $record ) {
+					$met  = $record['rank'] >= (int) $req['values'][0];
+					$note = sprintf(
+						/* translators: %s: rank */
+						__( 'on record: %s', 'troop_press' ),
+						trp_ranks( true )[ $record['rank'] ] ?? '#' . $record['rank']
+					);
+				} else {
+					$met  = null !== $app['scout_rank'] && '' !== (string) $app['scout_rank'] && (int) $app['scout_rank'] >= (int) $req['values'][0];
+					$note = __( 'self-reported', 'troop_press' );
+				}
 				break;
 			case 'prior':
 				if ( array_intersect( $req['values'], $on_record ) ) {

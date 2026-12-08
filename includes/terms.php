@@ -103,6 +103,24 @@ function trp_term_current() {
 }
 
 /**
+ * SQL condition: the person was a youth member in a term. That is anyone
+ * listed as youth now, plus anyone listed otherwise (e.g. a former scout
+ * now registered as an adult) who was under 18 when the term started,
+ * going by their date of birth.
+ *
+ * @param string $alias      Roster table alias.
+ * @param string $term_start Term start (Y-m-d).
+ * @return string Prepared SQL, in parentheses.
+ */
+function trp_youth_in_term_sql( $alias, $term_start ) {
+	global $wpdb;
+	return $wpdb->prepare(
+		"( {$alias}.member_type = 'youth' OR ( {$alias}.dob IS NOT NULL AND {$alias}.dob > DATE_SUB( %s, INTERVAL 18 YEAR ) ) )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- alias is code.
+		$term_start
+	);
+}
+
+/**
  * The term $steps terms after (positive) or before (negative) a term.
  *
  * @param array $term  Term.

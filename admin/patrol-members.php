@@ -396,10 +396,12 @@ function trp_pm_render_page() {
 			"SELECT r.id, r.first_name, r.last_name, r.goes_by, r.dob, m.patrol_id
 			FROM {$roster_t} r
 			LEFT JOIN {$members_t} m ON m.roster_id = r.id AND m.term_start = %s
-			WHERE ( r.member_type = 'youth' AND r.status = 'active' ) OR m.id IS NOT NULL
+			WHERE ( " . trp_youth_in_term_sql( 'r', $term_id ) . " AND r.status = 'active' ) OR m.id IS NOT NULL
 			ORDER BY r.last_name, r.first_name",
 			$term_id
 		),
+		// Was: WHERE ( r.member_type = 'youth' AND r.status = 'active' ) OR m.id IS NOT NULL
+		// Now youth in this term, which includes former scouts now on the roster as adults.
 		ARRAY_A
 	);
 	// phpcs:enable
