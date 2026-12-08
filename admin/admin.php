@@ -25,6 +25,7 @@ require_once __DIR__ . '/ballots-pdf.php';
 require_once __DIR__ . '/pick-list.php';
 require_once __DIR__ . '/profile.php';
 require_once __DIR__ . '/grad-year.php';
+require_once __DIR__ . '/events.php';
 
 /* ----- URLs and request helpers ----- */
 
@@ -296,6 +297,67 @@ function trp_admin_removable_query_args( $args ) {
 	return array_merge( $args, array( 'trp_saved', 'trp_deleted', 'trp_blocked', 'trp_locked' ) );
 }
 add_filter( 'removable_query_args', 'trp_admin_removable_query_args' );
+
+/* ----- Other plugins' notices: above our page, not under the title ----- */
+
+/**
+ * Is this one of TroopPress's admin pages (page=trp-…)?
+ *
+ * @return bool
+ */
+function trp_admin_is_own_page() {
+	$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	return 0 === strpos( $page, 'trp-' );
+}
+
+/**
+ * Mark where the admin_notices output starts.
+ */
+function trp_admin_notices_start() {
+	if ( trp_admin_is_own_page() ) {
+		echo '<div id="trp-notices-start" hidden></div>';
+	}
+}
+add_action( 'admin_notices', 'trp_admin_notices_start', -9999 );
+
+/**
+ * After all notices: WordPress's common.js moves every notice to just under
+ * the page title (.wp-header-end). On our pages, notices printed by other
+ * plugins and core in admin_notices are marked "inline" (which common.js
+ * skips) and put at the top of the page, above the tabs and title. Our own
+ * notices are printed inside the page and are not touched.
+ */
+function trp_admin_notices_end() {
+	if ( ! trp_admin_is_own_page() ) {
+		return;
+	}
+	?>
+	<div id="trp-notices-end" hidden></div>
+	<script>
+	( function () {
+		var start = document.getElementById( "trp-notices-start" ),
+			end = document.getElementById( "trp-notices-end" ),
+			found = [];
+		if ( ! start || ! end ) { return; }
+		for ( var n = start.nextElementSibling; n && n !== end; n = n.nextElementSibling ) {
+			if ( n.matches( "div.updated, div.error, div.notice" ) ) {
+				n.classList.add( "inline", "trp-other-notice" );
+				found.push( n );
+			}
+		}
+		if ( ! found.length ) { return; }
+		document.addEventListener( "DOMContentLoaded", function () {
+			var wrap = document.querySelector( "#wpbody-content .wrap" );
+			if ( ! wrap ) { return; }
+			for ( var i = found.length - 1; i >= 0; i-- ) {
+				wrap.insertBefore( found[ i ], wrap.firstChild );
+			}
+		} );
+	} )();
+	</script>
+	<?php
+}
+add_action( 'all_admin_notices', 'trp_admin_notices_end', PHP_INT_MAX );
 
 /* ----- Pages ----- */
 

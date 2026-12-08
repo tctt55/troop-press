@@ -11,6 +11,7 @@
  *   trp_patrol_members  Which patrol each scout is in, per POR term.
  *   trp_ranks        The ranks, numbered 0 (No Rank) to 7 (Eagle).
  *   trp_scout_ranks  Ranks each scout has earned (BSA ID + rank, with date).
+ *   trp_events       Meetings and outings; trp_attendance: who came (includes/events.php).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -18,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Bump this whenever the table definitions below change.
-define( 'TRP_DB_VERSION', '1.8.0' );
+define( 'TRP_DB_VERSION', '1.9.0' ); // 1.9.0: events and attendance.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -173,6 +174,7 @@ function trp_create_tables() {
 
 	trp_create_election_tables( $charset );
 	trp_create_rank_tables( $charset );
+	trp_create_event_tables( $charset ); // includes/events.php (1.9.0).
 }
 
 /**
