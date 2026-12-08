@@ -120,6 +120,7 @@ function trp_pick_render_page() {
 
 		<p class="trp-pick-noprint description">
 			<?php esc_html_e( 'Applications set to "SPL Pick List", for the SPL to choose from. When the SPL picks someone, open their application and set it to Accepted: that creates the assignment.', 'troop_press' ); ?>
+			<br><?php esc_html_e( 'Requirements: ✔ met, ✖ required but not met, – preferred but not met, ⚠ note. Rank and prior positions come from the scout\'s records first; training is as reported.', 'troop_press' ); ?>
 			<?php if ( $waiting ) : ?>
 				<br><strong>
 				<?php
@@ -142,10 +143,10 @@ function trp_pick_render_page() {
 				</h2>
 				<table class="widefat striped">
 					<thead><tr>
-						<th style="width:26%"><?php esc_html_e( 'Scout', 'troop_press' ); ?></th>
-						<th style="width:14%"><?php esc_html_e( 'Patrol', 'troop_press' ); ?></th>
-						<th style="width:12%"><?php esc_html_e( 'Rank', 'troop_press' ); ?></th>
-						<th style="width:18%"><?php esc_html_e( 'Requirements', 'troop_press' ); ?></th>
+						<th style="width:20%"><?php esc_html_e( 'Scout', 'troop_press' ); ?></th>
+						<th style="width:12%"><?php esc_html_e( 'Patrol', 'troop_press' ); ?></th>
+						<th style="width:10%"><?php esc_html_e( 'Rank', 'troop_press' ); ?></th>
+						<th style="width:38%"><?php esc_html_e( 'Requirements', 'troop_press' ); ?></th>
 						<th><?php esc_html_e( 'Also on the pick list for', 'troop_press' ); ?></th>
 					</tr></thead>
 					<tbody>
@@ -160,7 +161,8 @@ function trp_pick_render_page() {
 							<td><a href="<?php echo esc_url( $url ); ?>"><?php echo esc_html( $name ); ?></a></td>
 							<td><?php echo esc_html( $app['patrol_name'] ? $app['patrol_name'] : '—' ); ?></td>
 							<td><?php echo esc_html( isset( $ranks[ $app['scout_rank'] ] ) ? $ranks[ $app['scout_rank'] ] : '—' ); ?></td>
-							<td><?php echo trp_app_render_check_cell( $app ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
+							<?php /* Was: <td>trp_app_render_check_cell( $app )</td> (one summary badge). */ ?>
+							<td><?php echo trp_pick_checks_html( $app ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
 							<td><?php echo esc_html( $also ? implode( ', ', array_map( 'trp_app_position_title', $also ) ) : '—' ); ?></td>
 						</tr>
 					<?php endforeach; ?>
@@ -175,7 +177,17 @@ function trp_pick_render_page() {
 		.trp-pick-count{color:#646970;font-weight:400}
 		.trp-badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;line-height:18px;white-space:nowrap}
 		.trp-badge-ok{background:#d1f0d9;color:#0a5c22}.trp-badge-bad{background:#fbe0e0;color:#8a1f1f}.trp-badge-warn{background:#fcf0cf;color:#6b4e00}
+		/* Same marks as the review page (admin/applications.php). */
+		.trp-pick .trp-checks{margin:0}
+		.trp-pick .trp-checks li{margin:0 0 3px;padding-left:18px;position:relative}
+		.trp-pick .trp-checks li:before{position:absolute;left:0;font-weight:700}
+		.trp-pick .trp-checks .ok:before{content:"✔";color:#0a7a2f}
+		.trp-pick .trp-checks .bad:before{content:"✖";color:#b32d2e}
+		.trp-pick .trp-checks .warn:before{content:"–";color:#996800}
+		.trp-pick .trp-checks .flag:before{content:"⚠";color:#996800}
+		.trp-pick .trp-checks .description{font-size:12px}
 		@media print{
+			.trp-pick .trp-checks li:before{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 			#adminmenumain,#wpadminbar,#wpfooter,.nav-tab-wrapper,.trp-pick-noprint,.notice{display:none!important}
 			#wpcontent,#wpbody-content{margin:0!important;padding:0!important}
 			html.wp-toolbar{padding-top:0!important}
@@ -184,4 +196,31 @@ function trp_pick_render_page() {
 		}
 	</style>
 	<?php
+}
+
+/**
+ * Requirements list with ✔ / ✖ marks, like the review page's check panel
+ * (trp_app_review_check_html) without its footnote.
+ *
+ * @param array $app Application row.
+ * @return string HTML.
+ */
+function trp_pick_checks_html( $app ) {
+	$check = trp_app_check( $app );
+	if ( ! $check['items'] && ! $check['flags'] ) {
+		return '<span class="description">' . esc_html__( 'No requirements set.', 'troop_press' ) . '</span>';
+	}
+	$html = '<ul class="trp-checks">';
+	foreach ( $check['flags'] as $flag ) {
+		$html .= '<li class="flag">' . esc_html( $flag ) . '</li>';
+	}
+	foreach ( $check['items'] as $item ) {
+		$class = $item['met'] ? 'ok' : ( 'required' === $item['level'] ? 'bad' : 'warn' );
+		$html .= '<li class="' . esc_attr( $class ) . '">' . esc_html( $item['text'] );
+		if ( $item['note'] ) {
+			$html .= ' <span class="description">(' . esc_html( $item['note'] ) . ')</span>';
+		}
+		$html .= '</li>';
+	}
+	return $html . '</ul>';
 }

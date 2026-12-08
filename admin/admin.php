@@ -24,6 +24,7 @@ require_once __DIR__ . '/elections.php';
 require_once __DIR__ . '/ballots-pdf.php';
 require_once __DIR__ . '/pick-list.php';
 require_once __DIR__ . '/profile.php';
+require_once __DIR__ . '/grad-year.php';
 
 /* ----- URLs and request helpers ----- */
 
@@ -576,6 +577,12 @@ function trp_admin_render_input( $name, $field, $value ) {
 	}
 
 	$value = null === $value || is_array( $value ) ? '' : (string) $value;
+
+	// Graduation year: year dropdown + grade calculator (admin/grad-year.php). Saved as 'int'.
+	if ( isset( $field['widget'] ) && 'grad_year' === $field['widget'] ) {
+		trp_admin_render_grad_year( $id, $input, $value, '' !== $required );
+		return;
+	}
 
 	switch ( $field['type'] ) {
 		case 'textarea':

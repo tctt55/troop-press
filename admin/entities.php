@@ -129,10 +129,11 @@ function trp_admin_entities() {
 					'max'   => 150,
 				),
 				'grad_year'   => array(
-					'label' => __( 'Graduation year', 'troop_press' ),
-					'type'  => 'int',
-					'min'   => 1900,
-					'max'   => 2100,
+					'label'  => __( 'Graduation year', 'troop_press' ),
+					'type'   => 'int',
+					'widget' => 'grad_year', // Year dropdown + grade calculator (admin/grad-year.php).
+					'min'    => 1900,
+					'max'    => 2100,
 				),
 				'date_joined' => array(
 					'label' => __( 'Date joined', 'troop_press' ),
@@ -177,14 +178,24 @@ function trp_admin_entities() {
 				'default'  => array( 'last_name', 'asc' ),
 				'tiebreak' => 'r.id ASC',
 				'search'   => array( 'r.first_name', 'r.last_name', 'r.goes_by', 'r.bsa_id', 'cp.name' ),
-				'filters'  => array(
-					'member_type' => 'r.member_type',
-					'status'      => 'r.status',
-				),
+				// Replaced by the Youth | Adult | Alumni | Inactive tabs below.
+				// 'filters'  => array(
+				// 	'member_type' => 'r.member_type',
+				// 	'status'      => 'r.status',
+				// ),
 				// What the list shows when first opened (Settings > Roster).
-				'filter_defaults' => array(
-					'member_type' => trp_get_setting( 'roster_default_type' ),
-					'status'      => trp_get_setting( 'roster_default_status' ),
+				// 'filter_defaults' => array(
+				// 	'member_type' => trp_get_setting( 'roster_default_type' ),
+				// 	'status'      => trp_get_setting( 'roster_default_status' ),
+				// ),
+				// Tabs: active youth, active adults (leaders and parents), alumni, inactive.
+				'views_column' => "CASE WHEN r.status = 'inactive' THEN 'inactive' WHEN r.status = 'alumni' THEN 'alumni' WHEN r.member_type = 'youth' THEN 'youth' ELSE 'adult' END",
+				'views'        => array(
+					'youth'    => array( __( 'Youth', 'troop_press' ), array( 'youth' ) ),
+					'adult'    => array( __( 'Adult', 'troop_press' ), array( 'adult' ) ),
+					'alumni'   => array( __( 'Alumni', 'troop_press' ), array( 'alumni' ) ),
+					'inactive' => array( __( 'Inactive', 'troop_press' ), array( 'inactive' ) ),
+					'all'      => array( __( 'All', 'troop_press' ), array() ),
 				),
 				'row_class' => 'trp_admin_roster_row_class',
 				'render'   => array(

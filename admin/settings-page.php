@@ -67,11 +67,12 @@ function trp_settings_sanitize( $input ) {
 	$clean['term2_name']  = $text( 'term2_name', 30 );
 	$clean['name_sort']   = isset( $input['name_sort'] ) && 'first' === $input['name_sort'] ? 'first' : 'last';
 
-	$roster = trp_admin_entities()['roster']['fields'];
-	foreach ( array( 'type' => 'member_type', 'status' => 'status' ) as $key => $field ) {
-		$value = isset( $input[ 'roster_default_' . $key ] ) ? (string) $input[ 'roster_default_' . $key ] : '';
-		$clean[ 'roster_default_' . $key ] = '' === $value || isset( $roster[ $field ]['options'][ $value ] ) ? $value : '';
-	}
+	// Retired with the Roster tabs; the saved values are kept as they are.
+	// $roster = trp_admin_entities()['roster']['fields'];
+	// foreach ( array( 'type' => 'member_type', 'status' => 'status' ) as $key => $field ) {
+	// 	$value = isset( $input[ 'roster_default_' . $key ] ) ? (string) $input[ 'roster_default_' . $key ] : '';
+	// 	$clean[ 'roster_default_' . $key ] = '' === $value || isset( $roster[ $field ]['options'][ $value ] ) ? $value : '';
+	// }
 
 	foreach ( array( 'term1', 'term2' ) as $term ) {
 		$month = isset( $input[ $term . '_month' ] ) ? (int) $input[ $term . '_month' ] : 0;
@@ -239,6 +240,14 @@ function trp_settings_render_page() {
 				</tr>
 			</table>
 
+			<?php
+			/*
+			Retired: the Roster now opens on the Youth tab (Youth | Adult | Alumni |
+			Inactive tabs replaced the Type and Status filters), so "Roster opens
+			showing" no longer does anything.
+			*/
+			if ( false ) :
+			?>
 			<h2 id="roster"><?php esc_html_e( 'Roster', 'troop_press' ); ?></h2>
 			<?php $roster_fields = trp_admin_entities()['roster']['fields']; ?>
 			<table class="form-table" role="presentation">
@@ -264,6 +273,7 @@ function trp_settings_render_page() {
 					</td>
 				</tr>
 			</table>
+			<?php endif; // Retired Roster settings. ?>
 
 			<h2><?php esc_html_e( 'Positions of Responsibility', 'troop_press' ); ?></h2>
 			<table class="form-table" role="presentation">
