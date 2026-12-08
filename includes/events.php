@@ -6,11 +6,16 @@
  *                   start_date up to the day before end_date (a campout
  *                   Fri–Sun has two nights; a meeting has none).
  *                   attendance_status: none (not taken), open, locked.
+ *                   non_camping_nights: nights that do not count as camping
+ *                   for anyone (e.g. a hotel night), comma-separated dates.
  *   trp_attendance  One row per person per event (scouts and adults).
  *                   status: registered, present, day_only, no_show.
  *                   first_night / last_night: NULL = from the first / to
- *                   the last night of the event (for arriving late or
- *                   leaving early). updated_by / updated_by_name record who
+ *                   the last camping night of the event (for arriving late
+ *                   or leaving early). missed_nights: camping nights in
+ *                   between that the person does not get (e.g. a night in
+ *                   the infirmary), comma-separated dates.
+ *                   updated_by / updated_by_name record who
  *                   last changed the row (a user, or a name given on a
  *                   check-in link).
  */
@@ -46,6 +51,7 @@ function trp_event_types() {
 			'court_of_honor'   => __( 'Court of Honor', 'troop_press' ),
 			'service_project'  => __( 'Service Project', 'troop_press' ),
 			'fct_activity'     => __( 'FCT Activity', 'troop_press' ),
+			'oa_election'      => __( 'OA Election', 'troop_press' ),
 			'other'            => __( 'Other', 'troop_press' ),
 		)
 	);
@@ -136,7 +142,68 @@ function trp_event_nights( $event ) {
 }
 
 /**
- * Nights one person spent at an event.
+ * A stored list of dates ("2023-06-22,2023-06-23") as an array.
+ *
+ * @param string|null $value Stored value.
+ * @return string[] Sorted Y-m-d dates.
+ */
+function trp_ev_dates_parse( $value ) {
+	$dates = array();
+	foreach ( explode( ',', (string) $value ) as $date ) {
+		$date = trim( $date );
+		if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) {
+			$dates[ $date ] = true;
+		}
+	}
+	ksort( $dates );
+	return array_keys( $dates );
+}
+
+/**
+ * Dates for storing (null when none).
+ *
+ * @param string[] $dates Y-m-d dates.
+ * @return string|null
+ */
+function trp_ev_dates_join( $dates ) {
+	$dates = trp_ev_dates_parse( implode( ',', (array) $dates ) );
+	return $dates ? implode( ',', $dates ) : null;
+}
+
+/**
+ * The event's nights that count as camping (all nights except non-camping ones).
+ *
+ * @param array $event Event row.
+ * @return string[] Y-m-d dates.
+ */
+function trp_event_camping_nights( $event ) {
+	$skip = isset( $event['non_camping_nights'] ) ? trp_ev_dates_parse( $event['non_camping_nights'] ) : array();
+	return array_values( array_diff( trp_event_nights( $event ), $skip ) );
+}
+
+/**
+ * The camping nights one person gets credit for: first to last night,
+ * minus missed nights.
+ *
+ * @param array $event Event row.
+ * @param array $row   Attendance row (first_night, last_night, missed_nights).
+ * @return string[] Y-m-d dates.
+ */
+function trp_attendance_night_list( $event, $row ) {
+	$missed = trp_ev_dates_parse( isset( $row['missed_nights'] ) ? $row['missed_nights'] : '' );
+	$list   = array();
+	foreach ( trp_event_camping_nights( $event ) as $night ) {
+		if ( ( empty( $row['first_night'] ) || $night >= $row['first_night'] )
+			&& ( empty( $row['last_night'] ) || $night <= $row['last_night'] )
+			&& ! in_array( $night, $missed, true ) ) {
+			$list[] = $night;
+		}
+	}
+	return $list;
+}
+
+/**
+ * Camping nights one person gets credit for at an event.
  *
  * @param array $event Event row.
  * @param array $row   Attendance row.
@@ -146,13 +213,34 @@ function trp_attendance_nights( $event, $row ) {
 	if ( 'present' !== $row['status'] ) {
 		return 0;
 	}
-	$count = 0;
-	foreach ( trp_event_nights( $event ) as $night ) {
-		if ( ( empty( $row['first_night'] ) || $night >= $row['first_night'] ) && ( empty( $row['last_night'] ) || $night <= $row['last_night'] ) ) {
-			++$count;
+	return count( trp_attendance_night_list( $event, $row ) );
+}
+
+/**
+ * Store the nights a person was there as first / last / missed nights.
+ *
+ * @param string[] $camping Event's camping nights.
+ * @param string[] $there   Camping nights the person gets credit for.
+ * @return array first_night, last_night, missed_nights (null = default), or null if none.
+ */
+function trp_attendance_nights_to_fields( $camping, $there ) {
+	$there = array_values( array_intersect( $camping, $there ) );
+	if ( ! $there ) {
+		return null;
+	}
+	$lo     = $there[0];
+	$hi     = $there[ count( $there ) - 1 ];
+	$missed = array();
+	foreach ( $camping as $night ) {
+		if ( $night > $lo && $night < $hi && ! in_array( $night, $there, true ) ) {
+			$missed[] = $night;
 		}
 	}
-	return $count;
+	return array(
+		'first_night'   => $lo === $camping[0] ? null : $lo,
+		'last_night'    => $hi === $camping[ count( $camping ) - 1 ] ? null : $hi,
+		'missed_nights' => trp_ev_dates_join( $missed ),
+	);
 }
 
 /**
@@ -220,6 +308,7 @@ function trp_create_event_tables( $charset ) {
   ha_base varchar(45) DEFAULT NULL,
   expedition_code varchar(45) DEFAULT NULL,
   crew_photo varchar(100) DEFAULT NULL,
+  non_camping_nights varchar(255) DEFAULT NULL,
   attendance_status varchar(10) NOT NULL DEFAULT 'none',
   checkin_token varchar(64) DEFAULT NULL,
   created_at datetime DEFAULT NULL,
@@ -239,6 +328,7 @@ function trp_create_event_tables( $charset ) {
   status varchar(20) NOT NULL DEFAULT 'registered',
   first_night date DEFAULT NULL,
   last_night date DEFAULT NULL,
+  missed_nights varchar(255) DEFAULT NULL,
   checked_in_at datetime DEFAULT NULL,
   checked_out_at datetime DEFAULT NULL,
   note varchar(255) DEFAULT NULL,

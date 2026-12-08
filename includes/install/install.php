@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Bump this whenever the table definitions below change.
-define( 'TRP_DB_VERSION', '1.9.0' ); // 1.9.0: events and attendance.
+define( 'TRP_DB_VERSION', '1.10.0' ); // 1.10.0: non-camping nights (events), missed nights (attendance).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).

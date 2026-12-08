@@ -221,7 +221,7 @@ function trp_ev_sheet_people( $event ) {
 	return $wpdb->get_results(
 		$wpdb->prepare(
 			"SELECT r.id, r.first_name, r.last_name, r.goes_by, r.member_type, {$youth} AS is_youth, p.name AS patrol,
-				a.id AS a_id, a.status AS a_status, a.first_night AS a_first, a.last_night AS a_last, a.note AS a_note,
+				a.id AS a_id, a.status AS a_status, a.first_night AS a_first, a.last_night AS a_last, a.missed_nights AS a_missed, a.note AS a_note,
 				a.updated_by AS a_by, a.updated_by_name AS a_by_name, a.updated_at AS a_updated
 			FROM {$roster} r
 			LEFT JOIN {$att} a ON a.roster_id = r.id AND a.event_id = %d
@@ -271,6 +271,7 @@ function trp_ev_render_view( $key, $entity, $id ) {
 	$types   = trp_event_types();
 	$states  = trp_event_attendance_states();
 	$nights  = trp_event_nights( $event );
+	$camping = trp_event_camping_nights( $event );
 	$locked  = 'locked' === $event['attendance_status'];
 	$people  = trp_ev_sheet_people( $event );
 	$counts  = trp_ev_counts( $people );
@@ -294,7 +295,12 @@ function trp_ev_render_view( $key, $entity, $id ) {
 		);
 		if ( $nights ) {
 			/* translators: %d: number of nights */
-			$bits[] = sprintf( _n( '%d night', '%d nights', count( $nights ), 'troop_press' ), count( $nights ) );
+			$night_text = sprintf( _n( '%d night', '%d nights', count( $nights ), 'troop_press' ), count( $nights ) );
+			if ( count( $camping ) !== count( $nights ) ) {
+				/* translators: %d: number of camping nights */
+				$night_text .= ' ' . sprintf( __( '(%d camping)', 'troop_press' ), count( $camping ) );
+			}
+			$bits[] = $night_text;
 		}
 		$bits[] = trim( implode( ', ', array_filter( array( $event['location'], $event['city_state'] ) ) ) );
 		if ( $event['leader'] ) {
@@ -315,6 +321,24 @@ function trp_ev_render_view( $key, $entity, $id ) {
 			<span class="trp-ev-flag"><?php echo esc_html( trim( __( 'Grand Slam', 'troop_press' ) . ' ' . $event['ha_base'] ) ); ?></span>
 		<?php endif; ?>
 	</p>
+
+	<?php if ( count( $nights ) > 1 ) : ?>
+		<details class="trp-ev-camping">
+			<summary><?php esc_html_e( 'Which nights count as camping?', 'troop_press' ); ?></summary>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="trp_event_nights">
+				<input type="hidden" name="event" value="<?php echo (int) $id; ?>">
+				<?php wp_nonce_field( 'trp_event_' . $id ); ?>
+				<p class="trp-ev-muted"><?php esc_html_e( 'Untick nights that are not camping for anyone, such as a hotel night on the way home. They are left out of everyone\'s night count.', 'troop_press' ); ?></p>
+				<p class="trp-ev-checks">
+					<?php foreach ( $nights as $night ) : ?>
+						<label><input type="checkbox" name="camping[]" value="<?php echo esc_attr( $night ); ?>" <?php checked( in_array( $night, $camping, true ) ); ?>> <?php echo esc_html( date_i18n( 'D M j', strtotime( $night ) ) ); ?></label>
+					<?php endforeach; ?>
+				</p>
+				<?php submit_button( __( 'Save camping nights', 'troop_press' ), 'secondary', '', false ); ?>
+			</form>
+		</details>
+	<?php endif; ?>
 
 	<div class="trp-ev-head">
 		<h2><?php esc_html_e( 'Attendance', 'troop_press' ); ?>
@@ -388,12 +412,12 @@ function trp_ev_render_view( $key, $entity, $id ) {
 		<?php wp_nonce_field( 'trp_event_' . $id ); ?>
 
 		<h3><?php esc_html_e( 'Scouts', 'troop_press' ); ?> <span class="trp-ev-muted">(<?php echo count( $youth ); ?>)</span></h3>
-		<?php trp_ev_sheet_table( $youth, $nights, $locked, true ); ?>
+		<?php trp_ev_sheet_table( $youth, $event, $locked, true ); ?>
 
 		<?php if ( $adults || $everyone ) : ?>
 			<details class="trp-ev-adults"<?php echo array_filter( wp_list_pluck( $adults, 'a_id' ) ) || ! $everyone ? ' open' : ''; ?>>
 				<summary><h3><?php esc_html_e( 'Adults', 'troop_press' ); ?> <span class="trp-ev-muted">(<?php echo count( $adults ); ?>)</span></h3></summary>
-				<?php trp_ev_sheet_table( $adults, $nights, $locked, false ); ?>
+				<?php trp_ev_sheet_table( $adults, $event, $locked, false ); ?>
 			</details>
 		<?php endif; ?>
 
@@ -408,18 +432,19 @@ function trp_ev_render_view( $key, $entity, $id ) {
 /**
  * One table of the attendance sheet.
  *
- * @param array[] $people     Rows from trp_ev_sheet_people().
- * @param string[] $nights    The event's nights.
- * @param bool    $locked     Read-only.
+ * @param array[] $people      Rows from trp_ev_sheet_people().
+ * @param array   $event       Event row.
+ * @param bool    $locked      Read-only.
  * @param bool    $show_patrol Patrol column (scouts).
  */
-function trp_ev_sheet_table( $people, $nights, $locked, $show_patrol ) {
+function trp_ev_sheet_table( $people, $event, $locked, $show_patrol ) {
 	if ( ! $people ) {
 		echo '<p class="trp-ev-muted">' . esc_html__( 'Nobody here yet.', 'troop_press' ) . '</p>';
 		return;
 	}
 	$statuses = trp_attendance_statuses();
-	$multi    = count( $nights ) > 1;
+	$camping  = trp_event_camping_nights( $event );
+	$multi    = count( $camping ) > 1;
 	?>
 	<table class="widefat striped trp-ev-table">
 		<thead><tr>
@@ -463,18 +488,31 @@ function trp_ev_sheet_table( $people, $nights, $locked, $show_patrol ) {
 					</select>
 				</td>
 				<?php if ( $multi ) : ?>
+					<?php
+					$there = $p['a_id'] ? trp_attendance_night_list(
+						$event,
+						array(
+							'first_night'   => $p['a_first'],
+							'last_night'    => $p['a_last'],
+							'missed_nights' => $p['a_missed'],
+						)
+					) : $camping;
+					?>
 					<td class="trp-ev-nights">
-						<select name="att[<?php echo (int) $rid; ?>][first]" aria-label="<?php echo esc_attr( $name . ': ' . __( 'first night', 'troop_press' ) ); ?>"<?php disabled( $locked ); ?>>
-							<?php foreach ( $nights as $night ) : ?>
-								<option value="<?php echo esc_attr( $night ); ?>" <?php selected( $night, $p['a_first'] ? $p['a_first'] : $nights[0] ); ?>><?php echo esc_html( date_i18n( 'D j', strtotime( $night ) ) ); ?></option>
-							<?php endforeach; ?>
-						</select>
-						<span aria-hidden="true">–</span>
-						<select name="att[<?php echo (int) $rid; ?>][last]" aria-label="<?php echo esc_attr( $name . ': ' . __( 'last night', 'troop_press' ) ); ?>"<?php disabled( $locked ); ?>>
-							<?php foreach ( $nights as $night ) : ?>
-								<option value="<?php echo esc_attr( $night ); ?>" <?php selected( $night, $p['a_last'] ? $p['a_last'] : end( $nights ) ); ?>><?php echo esc_html( date_i18n( 'D j', strtotime( $night ) ) ); ?></option>
-							<?php endforeach; ?>
-						</select>
+						<input type="hidden" name="att[<?php echo (int) $rid; ?>][nights_on_form]" value="1">
+						<details>
+							<summary aria-label="<?php echo esc_attr( $name . ': ' . __( 'nights', 'troop_press' ) ); ?>">
+								<?php
+								/* translators: 1: nights there, 2: camping nights */
+								printf( esc_html__( '%1$s of %2$s', 'troop_press' ), '<span class="trp-ev-ncount">' . count( $there ) . '</span>', count( $camping ) );
+								?>
+							</summary>
+							<div class="trp-ev-checks">
+								<?php foreach ( $camping as $night ) : ?>
+									<label><input type="checkbox" name="att[<?php echo (int) $rid; ?>][nights][]" value="<?php echo esc_attr( $night ); ?>" <?php checked( in_array( $night, $there, true ) ); ?><?php disabled( $locked ); ?>> <?php echo esc_html( date_i18n( 'D M j', strtotime( $night ) ) ); ?></label>
+								<?php endforeach; ?>
+							</div>
+						</details>
 					</td>
 				<?php endif; ?>
 				<td><input type="text" name="att[<?php echo (int) $rid; ?>][note]" value="<?php echo esc_attr( (string) $p['a_note'] ); ?>" maxlength="255" class="trp-ev-note" aria-label="<?php echo esc_attr( $name . ': ' . __( 'note', 'troop_press' ) ); ?>"<?php disabled( $locked ); ?>></td>
@@ -563,6 +601,7 @@ function trp_ev_save_rows( $event, $ids, $input, $user_id, $name, $source ) {
 	$table    = trp_ev_table( 'attendance' );
 	$statuses = trp_attendance_statuses();
 	$nights   = trp_event_nights( $event );
+	$camping  = trp_event_camping_nights( $event );
 	$now      = current_time( 'mysql', true );
 	$changed  = 0;
 
@@ -589,33 +628,56 @@ function trp_ev_save_rows( $event, $ids, $input, $user_id, $name, $source ) {
 		}
 
 		// Nights: stored only when they differ from the whole event.
-		$first = isset( $in['first'] ) && in_array( $in['first'], $nights, true ) ? $in['first'] : null;
-		$last  = isset( $in['last'] ) && in_array( $in['last'], $nights, true ) ? $in['last'] : null;
-		if ( $first && $last && $first > $last ) {
-			list( $first, $last ) = array( $last, $first );
-		}
-		if ( $nights && $first === $nights[0] ) {
-			$first = null;
-		}
-		if ( $nights && $last === end( $nights ) ) {
-			$last = null;
-		}
-		if ( ! array_key_exists( 'first', $in ) && $old ) {
-			$first = $old->first_night; // Not on this form (e.g. one-night event): keep.
-		}
-		if ( ! array_key_exists( 'last', $in ) && $old ) {
-			$last = $old->last_night;
+		$missed = $old ? $old->missed_nights : null;
+		if ( ! empty( $in['nights_on_form'] ) ) {
+			// Night checkboxes: the camping nights the person gets credit for.
+			$ticked = isset( $in['nights'] ) && is_array( $in['nights'] ) ? array_values( array_intersect( $camping, array_map( 'strval', $in['nights'] ) ) ) : array();
+			$fields = trp_attendance_nights_to_fields( $camping, $ticked );
+			if ( ! $fields ) {
+				// Present with no nights is a day visit.
+				if ( 'present' === $status ) {
+					$status = 'day_only';
+				}
+				$fields = array(
+					'first_night'   => null,
+					'last_night'    => null,
+					'missed_nights' => null,
+				);
+			}
+			$first  = $fields['first_night'];
+			$last   = $fields['last_night'];
+			$missed = $fields['missed_nights'];
+		} else {
+			// First / last night (e.g. the check-in page); missed nights are kept.
+			$first = isset( $in['first'] ) && in_array( $in['first'], $nights, true ) ? $in['first'] : null;
+			$last  = isset( $in['last'] ) && in_array( $in['last'], $nights, true ) ? $in['last'] : null;
+			if ( $first && $last && $first > $last ) {
+				list( $first, $last ) = array( $last, $first );
+			}
+			if ( $camping && $first === $camping[0] ) {
+				$first = null;
+			}
+			if ( $camping && $last === end( $camping ) ) {
+				$last = null;
+			}
+			if ( ! array_key_exists( 'first', $in ) && $old ) {
+				$first = $old->first_night; // Not on this form (e.g. one-night event): keep.
+			}
+			if ( ! array_key_exists( 'last', $in ) && $old ) {
+				$last = $old->last_night;
+			}
 		}
 		$note = array_key_exists( 'note', $in ) && is_scalar( $in['note'] ) ? mb_substr( sanitize_text_field( (string) $in['note'] ), 0, 255 ) : ( $old ? (string) $old->note : '' );
 		$note = '' === $note ? null : $note;
 
 		$data = array(
-			'status'      => $status,
-			'first_night' => $first,
-			'last_night'  => $last,
-			'note'        => $note,
+			'status'        => $status,
+			'first_night'   => $first,
+			'last_night'    => $last,
+			'missed_nights' => $missed,
+			'note'          => $note,
 		);
-		if ( $old && $old->status === $status && $old->first_night === $first && $old->last_night === $last && $old->note === $note ) {
+		if ( $old && $old->status === $status && $old->first_night === $first && $old->last_night === $last && $old->missed_nights === $missed && $old->note === $note ) {
 			continue; // Unchanged.
 		}
 		$data += array(
@@ -649,6 +711,37 @@ function trp_ev_save_rows( $event, $ids, $input, $user_id, $name, $source ) {
 	}
 	return $changed;
 }
+
+/**
+ * Save which nights count as camping (admin-post: trp_event_nights).
+ */
+function trp_ev_handle_nights() {
+	global $wpdb;
+	$id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
+	if ( ! current_user_can( trp_admin_capability() ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	check_admin_referer( 'trp_event_' . $id );
+	$event = trp_event_get( $id );
+	if ( ! $event ) {
+		wp_die( esc_html__( 'Event not found.', 'troop_press' ) );
+	}
+	$nights  = trp_event_nights( $event );
+	$camping = isset( $_POST['camping'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['camping'] ) ) : array();
+	$skip    = trp_ev_dates_join( array_diff( $nights, $camping ) );
+	$wpdb->update( trp_ev_table( 'events' ), array( 'non_camping_nights' => $skip ), array( 'id' => $id ) );
+	trp_admin_flash(
+		array(
+			array(
+				'type' => 'success',
+				'html' => esc_html__( 'Camping nights saved.', 'troop_press' ),
+			),
+		)
+	);
+	wp_safe_redirect( trp_admin_url( 'events', array( 'action' => 'view', 'id' => $id ) ) );
+	exit;
+}
+add_action( 'admin_post_trp_event_nights', 'trp_ev_handle_nights' );
 
 /**
  * Lock or unlock an event's attendance (admin-post: trp_event_lock).
@@ -707,7 +800,12 @@ function trp_ev_styles() {
 	.trp-ev-table{max-width:1100px}
 	.trp-ev-table td{vertical-align:middle}
 	.trp-ev-note{width:100%;max-width:260px}
-	.trp-ev-nights select{max-width:80px}
+	.trp-ev-nights{white-space:nowrap}
+	.trp-ev-nights summary{cursor:pointer;color:#2271b1}
+	.trp-ev-checks label{display:inline-block;margin:2px 10px 2px 0;white-space:nowrap}
+	.trp-ev-nights .trp-ev-checks label{display:block;margin:2px 0}
+	.trp-ev-camping{margin:0 0 12px}
+	.trp-ev-camping summary{cursor:pointer;color:#2271b1}
 	.trp-ev-by{font-size:12px;white-space:nowrap}
 	.trp-ev-adults summary{cursor:pointer;list-style:revert}
 	.trp-ev-adults summary h3{display:inline}
@@ -729,6 +827,12 @@ function trp_ev_script() {
 			if ( flag ) { flag.hidden = false; }
 		}
 		form.addEventListener( "change", markDirty );
+		form.addEventListener( "change", function ( e ) {
+			var cell = e.target.closest( ".trp-ev-nights" );
+			if ( ! cell ) { return; }
+			var count = cell.querySelector( ".trp-ev-ncount" );
+			if ( count ) { count.textContent = cell.querySelectorAll( "input[type=checkbox]:checked" ).length; }
+		} );
 		form.addEventListener( "input", markDirty );
 		form.addEventListener( "submit", function () { dirty = false; } );
 		window.addEventListener( "beforeunload", function ( e ) {

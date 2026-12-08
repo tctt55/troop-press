@@ -26,6 +26,7 @@ require_once __DIR__ . '/pick-list.php';
 require_once __DIR__ . '/profile.php';
 require_once __DIR__ . '/grad-year.php';
 require_once __DIR__ . '/events.php';
+require_once __DIR__ . '/history-import.php';
 
 /* ----- URLs and request helpers ----- */
 
@@ -473,6 +474,9 @@ function trp_admin_render_list( $key, $entity ) {
 	<?php endif; ?>
 	<?php if ( 'roster' === $key ) : ?>
 		<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-import' ) ); ?>" class="page-title-action"><?php esc_html_e( 'Import CSV', 'troop_press' ); ?></a>
+	<?php endif; ?>
+	<?php if ( 'events' === $key ) : ?>
+		<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-history-import' ) ); ?>" class="page-title-action"><?php esc_html_e( 'Import History', 'troop_press' ); ?></a>
 	<?php endif; ?>
 	<?php if ( '' !== $search ) : ?>
 		<span class="subtitle">
