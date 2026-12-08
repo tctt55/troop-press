@@ -128,6 +128,37 @@ function trp_pm_ajax_move() {
 }
 add_action( 'wp_ajax_trp_patrol_move', 'trp_pm_ajax_move' );
 
+/* ----- AJAX: clear a whole patrol ----- */
+
+function trp_pm_ajax_clear() {
+	global $wpdb;
+
+	check_ajax_referer( 'trp_patrol_move', 'nonce' );
+	if ( ! current_user_can( trp_admin_capability() ) ) {
+		wp_send_json_error( null, 403 );
+	}
+
+	$term      = isset( $_POST['term'] ) ? sanitize_text_field( wp_unslash( $_POST['term'] ) ) : '';
+	$patrol_id = isset( $_POST['patrol'] ) ? absint( $_POST['patrol'] ) : 0;
+	if ( ! trp_term_is_start( $term ) || ! $patrol_id ) {
+		wp_send_json_error();
+	}
+	if ( trp_term_is_locked( $term ) ) {
+		wp_send_json_error( array( 'message' => trp_term_locked_message( $term ) ) );
+	}
+
+	$removed = $wpdb->delete(
+		$wpdb->prefix . 'trp_patrol_members',
+		array(
+			'term_start' => $term,
+			'patrol_id'  => $patrol_id,
+		),
+		array( '%s', '%d' )
+	);
+	false === $removed ? wp_send_json_error() : wp_send_json_success( array( 'removed' => (int) $removed ) );
+}
+add_action( 'wp_ajax_trp_patrol_clear', 'trp_pm_ajax_clear' );
+
 /* ----- Copy from another term ----- */
 
 function trp_pm_handle_copy() {
@@ -215,6 +246,9 @@ function trp_pm_assets() {
 .trp-pm-card .trp-pm-age{color:#646970}
 .trp-pm-card.is-saving{opacity:.5}
 .trp-pm-board.is-locked .trp-pm-card{cursor:default}
+.trp-pm-board.is-locked .trp-pm-clear{display:none}
+.trp-pm-clear{color:#b32d2e;font-size:12px}
+.trp-pm-clear[hidden]{display:none}
 .trp-term-lock{margin:0}
 .trp-pm-card.is-hidden{display:none}
 .trp-pm-placeholder{height:28px;margin:0 0 4px;border:1px dashed #2271b1;border-radius:3px;background:#f0f6fc}
@@ -232,6 +266,9 @@ function trp_pm_assets() {
 				'saving' => __( 'Saving…', 'troop_press' ),
 				'saved'  => __( 'Saved.', 'troop_press' ),
 				'error'  => __( 'That move could not be saved, so it was undone. Please try again.', 'troop_press' ),
+				/* translators: 1: patrol, 2: number of scouts */
+				'clearQ' => __( 'Move everyone in %1$s (%2$s) to Unassigned?', 'troop_press' ),
+				'clearE' => __( 'The patrol could not be cleared. Please try again.', 'troop_press' ),
 			)
 		) . ';
 jQuery( function ( $ ) {
@@ -244,9 +281,41 @@ jQuery( function ( $ ) {
 	}
 	function updateCounts() {
 		$( ".trp-pm-col" ).each( function () {
-			$( this ).find( ".trp-pm-count" ).text( $( this ).find( ".trp-pm-card" ).length );
+			var n = $( this ).find( ".trp-pm-card" ).length;
+			$( this ).find( ".trp-pm-count" ).text( n );
+			$( this ).find( ".trp-pm-clear" ).prop( "hidden", ! n );
 		} );
 	}
+
+	// Clear: move everyone in a patrol back to Unassigned.
+	$( ".trp-pm-board:not(.is-locked)" ).on( "click", ".trp-pm-clear", function () {
+		var $btn = $( this ), $list = $btn.closest( ".trp-pm-col" ).find( ".trp-pm-list" ),
+			$cards = $list.children( ".trp-pm-card" ), $un = $( ".trp-pm-unassigned .trp-pm-list" );
+		if ( ! $cards.length || ! window.confirm( trpPm.clearQ.replace( "%1$s", $btn.data( "name" ) ).replace( "%2$s", $cards.length ) ) ) {
+			return;
+		}
+		$btn.prop( "disabled", true );
+		$cards.addClass( "is-saving" );
+		setStatus( trpPm.saving );
+		$.post( ajaxurl, {
+			action: "trp_patrol_clear",
+			nonce: trpPm.nonce,
+			term: term,
+			patrol: $btn.data( "patrol" )
+		} ).then( function ( res ) {
+			return res && res.success ? res : $.Deferred().reject( res ).promise();
+		} ).then( function () {
+			$cards.appendTo( $un );
+			sortList( $un );
+			updateCounts();
+			setStatus( trpPm.saved );
+		}, function ( res ) {
+			setStatus( res && res.data && res.data.message ? res.data.message : trpPm.clearE, true );
+		} ).always( function () {
+			$cards.removeClass( "is-saving" );
+			$btn.prop( "disabled", false );
+		} );
+	} );
 	function setStatus( text, isError ) {
 		$status.text( text ).toggleClass( "is-error", !! isError );
 	}
@@ -344,6 +413,9 @@ function trp_pm_column( $patrol_id, $title, $people, $patrol = null ) {
 				<?php endif; ?>
 			</h2>
 			<span class="trp-pm-count"><?php echo count( $people ); ?></span>
+			<?php if ( $patrol ) : ?>
+				<button type="button" class="button-link trp-pm-clear" data-patrol="<?php echo (int) $patrol_id; ?>" data-name="<?php echo esc_attr( $title ); ?>"<?php echo $people ? '' : ' hidden'; ?> aria-label="<?php echo esc_attr( sprintf( /* translators: %s: patrol */ __( 'Clear %s', 'troop_press' ), $title ) ); ?>"><?php esc_html_e( 'Clear', 'troop_press' ); ?></button>
+			<?php endif; ?>
 		</div>
 		<ul class="trp-pm-list" data-patrol="<?php echo (int) $patrol_id; ?>">
 			<?php
