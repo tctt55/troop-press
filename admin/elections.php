@@ -529,9 +529,10 @@ function trp_el_messages() {
 		'voter_gone' => __( 'Voter removed.', 'troop_press' ),
 		'voters_clr' => __( 'Voter list cleared.', 'troop_press' ),
 		'voter_used' => __( 'That voter has a ballot entered, so they were not removed. Delete their ballot on the Enter ballots tab first.', 'troop_press' ),
-		'voters_used' => __( 'Some voters have ballots entered, so the list was not cleared. Delete those ballots on the Enter ballots tab first.', 'troop_press' ),
+		'voters_used' => __( 'Some voters have ballots entered, so the list was not cleared. Delete those ballots on the Enter ballots tab first (Delete all ballots removes them all).', 'troop_press' ),
 		'ballot'     => __( 'Ballot saved.', 'troop_press' ),
 		'ballot_del' => __( 'Ballot deleted.', 'troop_press' ),
+		'ballots_clr' => __( 'All ballots deleted. Tie decisions were cleared too.', 'troop_press' ),
 		'tie'        => __( 'Tie decision saved.', 'troop_press' ),
 		'ties_clear' => __( 'Tie decisions cleared.', 'troop_press' ),
 		'applied'    => __( 'Results applied.', 'troop_press' ),
@@ -823,10 +824,128 @@ function trp_el_voters_table( $election, $editable ) {
 	</table>
 	<?php
 	if ( $editable ) {
-		submit_button( __( 'Save voters', 'troop_press' ) );
+		echo '<p class="submit">';
+		submit_button( __( 'Save voters', 'troop_press' ), 'primary', 'submit', false );
+		echo ' <span class="trp-el-tick-status trp-el-muted" aria-live="polite">' . esc_html__( 'Ticks are saved as you click them.', 'troop_press' ) . '</span></p>';
 		echo '</form>';
+		trp_el_voters_script( $id );
 	}
 }
+
+/**
+ * Save each voter tick as soon as it is clicked (the Save voters button stays as a fallback).
+ *
+ * @param int $election_id Election.
+ */
+function trp_el_voters_script( $election_id ) {
+	$msgs = array(
+		'saving' => __( 'Saving…', 'troop_press' ),
+		'saved'  => __( 'Saved.', 'troop_press' ),
+		'failed' => __( 'Could not save that tick. Click Save voters.', 'troop_press' ),
+	);
+	?>
+	<script>
+	( function () {
+		var table = document.querySelector( ".trp-el-voters" );
+		if ( ! table ) { return; }
+		var form   = table.closest( "form" );
+		var status = document.querySelector( ".trp-el-tick-status" );
+		var msgs   = <?php echo wp_json_encode( $msgs ); ?>;
+		var url    = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
+		var nonce  = form.querySelector( "input[name=_wpnonce]" ).value;
+		var dirty  = 0;
+		function say( text, bad ) {
+			status.textContent = text;
+			status.style.color = bad ? "#b32d2e" : "";
+		}
+		table.addEventListener( "change", function ( e ) {
+			var box = e.target;
+			var m = box.name ? box.name.match( /^(spl|pl|osp)\[(\d+)\]$/ ) : null;
+			if ( ! m ) { return; }
+			var body = new FormData();
+			body.append( "action", "trp_el_voter_tick" );
+			body.append( "election", <?php echo (int) $election_id; ?> );
+			body.append( "voter", m[2] );
+			body.append( "field", m[1] );
+			body.append( "value", box.checked ? 1 : 0 );
+			body.append( "_wpnonce", nonce );
+			dirty++;
+			say( msgs.saving );
+			fetch( url, { method: "POST", body: body, credentials: "same-origin" } )
+				.then( function ( r ) { return r.json(); } )
+				.then( function ( res ) {
+					if ( ! res || ! res.success ) { throw new Error( "fail" ); }
+					var row = box.closest( "tr" );
+					[ "spl", "pl", "osp" ].forEach( function ( f ) {
+						var other = row.querySelector( "input[name=\"" + f + "[" + m[2] + "]\"]" );
+						if ( other ) { other.checked = !! res.data[ f ]; }
+					} );
+					row.classList.toggle( "is-off", ! res.data.spl && ! res.data.pl );
+					dirty--;
+					if ( ! dirty ) { say( msgs.saved ); }
+				} )
+				.catch( function () { say( msgs.failed, true ); } );
+		} );
+		window.addEventListener( "beforeunload", function ( e ) {
+			if ( dirty > 0 ) { e.preventDefault(); e.returnValue = ""; }
+		} );
+	} )();
+	</script>
+	<?php
+}
+
+/**
+ * Save one voter tick (AJAX: trp_el_voter_tick).
+ */
+function trp_el_ajax_voter_tick() {
+	global $wpdb;
+	$eid = isset( $_POST['election'] ) ? absint( $_POST['election'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
+	if ( ! current_user_can( trp_admin_capability() ) || ! check_ajax_referer( 'trp_el_' . $eid, '_wpnonce', false ) ) {
+		wp_send_json_error( null, 403 );
+	}
+	$election = trp_el_get( $eid );
+	$columns  = array(
+		'spl' => 'votes_spl',
+		'pl'  => 'votes_pl',
+		'osp' => 'osp_option',
+	);
+	$field = isset( $_POST['field'] ) ? sanitize_key( wp_unslash( $_POST['field'] ) ) : '';
+	$vid   = isset( $_POST['voter'] ) ? absint( $_POST['voter'] ) : 0;
+	$value = ! empty( $_POST['value'] ) ? 1 : 0;
+	if ( ! $election || 'final' === $election['status'] || ! isset( $columns[ $field ] ) ) {
+		wp_send_json_error( null, 400 );
+	}
+	$table = trp_el_table( 'voters' );
+	$data  = array( $columns[ $field ] => $value );
+	if ( 'pl' === $field && ! $value ) {
+		$data['osp_option'] = 0; // Move to OSP is part of the Patrol Leader section.
+	}
+	if ( 'osp' === $field && $value ) {
+		$data['votes_pl'] = 1;
+	}
+	$wpdb->update(
+		$table,
+		$data,
+		array(
+			'id'          => $vid,
+			'election_id' => $eid,
+		),
+		array_fill( 0, count( $data ), '%d' ),
+		array( '%d', '%d' )
+	);
+	$row = $wpdb->get_row( $wpdb->prepare( "SELECT votes_spl, votes_pl, osp_option FROM {$table} WHERE id = %d AND election_id = %d", $vid, $eid ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	if ( ! $row ) {
+		wp_send_json_error( null, 404 );
+	}
+	wp_send_json_success(
+		array(
+			'spl' => (int) $row['votes_spl'],
+			'pl'  => (int) $row['votes_pl'],
+			'osp' => (int) $row['osp_option'],
+		)
+	);
+}
+add_action( 'wp_ajax_trp_el_voter_tick', 'trp_el_ajax_voter_tick' );
 
 /* ----- View: print ballots ----- */
 
@@ -1264,6 +1383,7 @@ function trp_el_view_enter( $election ) {
 	}
 	/* translators: 1: ballots entered, 2: voters */
 	echo '<p><strong>' . esc_html( sprintf( __( '%1$d of %2$d ballots entered.', 'troop_press' ), count( array_intersect_key( $by_voter, $voters ) ), count( $voters ) ) ) . '</strong> <span class="trp-el-muted">' . esc_html__( 'Scouts who did not vote can simply be skipped.', 'troop_press' ) . '</span></p>';
+	trp_el_clear_ballots_form( $election, count( $ballots ), $editable );
 	?>
 	<div class="trp-el-enter">
 		<div class="trp-el-enter-list">
@@ -1313,6 +1433,25 @@ function trp_el_view_enter( $election ) {
 	<?php
 }
 
+/**
+ * "Delete all ballots" button for the Enter ballots tab.
+ *
+ * @param array $election Election.
+ * @param int   $count    Ballots entered.
+ * @param bool  $editable Not final.
+ */
+function trp_el_clear_ballots_form( $election, $count, $editable ) {
+	if ( ! $editable || ! $count ) {
+		return;
+	}
+	/* translators: %d: number of ballots */
+	$confirm = sprintf( _n( 'Delete the %d ballot entered for this election? Tie decisions are cleared too. This cannot be undone.', 'Delete all %d ballots entered for this election? Tie decisions are cleared too. This cannot be undone.', $count, 'troop_press' ), $count );
+	echo '<p>';
+	trp_el_form_open( $election, 'trp_el_ballots_clear', ' class="trp-el-inline" onsubmit="return confirm(' . esc_attr( wp_json_encode( $confirm ) ) . ');"' );
+	submit_button( __( 'Delete all ballots', 'troop_press' ), 'delete', '', false );
+	echo '</form></p>';
+}
+
 function trp_el_view_enter_anonymous( $election, $cands, $ballots, $spl_c, $spl_rule, $pl_rule, $editable ) {
 	$id      = (int) $election['id'];
 	$edit_id = isset( $_GET['ballot'] ) ? absint( $_GET['ballot'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -1321,6 +1460,7 @@ function trp_el_view_enter_anonymous( $election, $cands, $ballots, $spl_c, $spl_
 
 	/* translators: %d: number of ballots */
 	echo '<p><strong>' . esc_html( sprintf( _n( '%d ballot entered.', '%d ballots entered.', count( $ballots ), 'troop_press' ), count( $ballots ) ) ) . '</strong></p>';
+	trp_el_clear_ballots_form( $election, count( $ballots ), $editable );
 	?>
 	<div class="trp-el-enter">
 		<div class="trp-el-enter-list">
@@ -2012,6 +2152,18 @@ function trp_el_handle_ballot_delete() {
 	trp_el_done( $election, 'enter', 'ballot_del' );
 }
 add_action( 'admin_post_trp_el_ballot_delete', 'trp_el_handle_ballot_delete' );
+
+/**
+ * Delete every ballot in the election, and the tie decisions that were based on them.
+ */
+function trp_el_handle_ballots_clear() {
+	global $wpdb;
+	$election = trp_el_request();
+	$wpdb->delete( trp_el_table( 'ballots' ), array( 'election_id' => (int) $election['id'] ), array( '%d' ) );
+	$wpdb->update( trp_el_table( 'elections' ), array( 'tiebreaks' => null ), array( 'id' => (int) $election['id'] ) );
+	trp_el_done( $election, 'enter', 'ballots_clr' );
+}
+add_action( 'admin_post_trp_el_ballots_clear', 'trp_el_handle_ballots_clear' );
 
 function trp_el_handle_tiebreak() {
 	global $wpdb;
