@@ -249,6 +249,28 @@ function trp_admin_entities() {
 					'default'     => 1,
 					'description' => __( 'Untick for a patrol that no longer meets. Its history is kept.', 'troop_press' ),
 				),
+				'email'        => array(
+					'section'     => __( 'Group email addresses', 'troop_press' ),
+					'label'       => __( 'Whole patrol', 'troop_press' ),
+					'type'        => 'text',
+					'max'         => 150,
+					'description' => __( 'Optional. Shown as email buttons on the patrol roster ([trp_patrol_roster]). Leave blank to use the pattern in Settings, if there is one.', 'troop_press' ),
+				),
+				'email_pl'     => array(
+					'label' => __( 'Patrol Leader', 'troop_press' ),
+					'type'  => 'text',
+					'max'   => 150,
+				),
+				'email_scouts' => array(
+					'label' => __( 'Scouts', 'troop_press' ),
+					'type'  => 'text',
+					'max'   => 150,
+				),
+				'email_pasms'  => array(
+					'label' => __( 'PASMs', 'troop_press' ),
+					'type'  => 'text',
+					'max'   => 150,
+				),
 			),
 			'list'     => array(
 				'select'   => 'pt.*',

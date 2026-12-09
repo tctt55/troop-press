@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Bump this whenever the table definitions below change.
-define( 'TRP_DB_VERSION', '1.11.0' ); // 1.11.0: elections.applied (results applied in parts).
+define( 'TRP_DB_VERSION', '1.12.0' ); // 1.12.0: patrol email addresses; PASM position.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -28,6 +28,7 @@ function trp_install() {
 	trp_create_tables();
 	if ( trp_seed_positions() ) {
 		trp_position_application_defaults();
+		trp_add_pasm_position();
 	}
 	update_option( 'trp_db_version', TRP_DB_VERSION );
 }
@@ -121,6 +122,10 @@ function trp_create_tables() {
   name varchar(100) NOT NULL,
   section varchar(50) DEFAULT NULL,
   logo_id bigint(20) unsigned DEFAULT NULL,
+  email varchar(150) DEFAULT NULL,
+  email_pl varchar(150) DEFAULT NULL,
+  email_scouts varchar(150) DEFAULT NULL,
+  email_pasms varchar(150) DEFAULT NULL,
   is_active tinyint(1) NOT NULL DEFAULT 1,
   PRIMARY KEY  (id),
   KEY is_active (is_active)
@@ -551,9 +556,41 @@ function trp_maybe_upgrade() {
 		$wpdb->query( "UPDATE {$apps} ap JOIN {$positions} pos ON pos.id = ap.position_id SET ap.status = 'ballot' WHERE ap.status = 'accepted' AND pos.selection_method = 'elected'" );
 	}
 
+	// 1.12.0: Patrol Assistant Scoutmaster (adult, assigned to a patrol).
+	if ( $installed && version_compare( $installed, '1.12.0', '<' ) ) {
+		trp_add_pasm_position();
+	}
+
 	update_option( 'trp_db_version', TRP_DB_VERSION );
 }
 add_action( 'plugins_loaded', 'trp_maybe_upgrade' );
+
+/**
+ * Add the Patrol Assistant Scoutmaster position (adult, assigned with the
+ * patrol they help) unless a PASM position already exists.
+ */
+function trp_add_pasm_position() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'trp_positions';
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	if ( $wpdb->get_var( "SELECT id FROM {$table} WHERE abbreviation = 'PASM' OR title = 'Patrol Assistant Scoutmaster'" ) ) {
+		return;
+	}
+	$wpdb->insert(
+		$table,
+		array(
+			'title'                => 'Patrol Assistant Scoutmaster',
+			'abbreviation'         => 'PASM',
+			'category'             => 'adult',
+			'sort_order'           => 100,
+			'allows_multiple'      => 1,
+			'is_active'            => 1,
+			'selection_method'     => 'coordinator',
+			'accepts_applications' => 0,
+		),
+		array( '%s', '%s', '%s', '%d', '%d', '%d', '%s', '%d' )
+	);
+}
 
 /**
  * Replace por_term_id (a term post ID) with term_start (the term's start date)

@@ -11,6 +11,8 @@
  *                                          or a term start date (2026-07-01)
  *   [trp_por_roster show_empty="yes"]      Also list active positions nobody holds
  *   [trp_por_roster names="initial"]       "Daniel S." instead of full last names
+ *   [trp_por_roster adults="yes"]          Also list adult positions (e.g. PASM);
+ *                                          hidden by default
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -122,10 +124,12 @@ function trp_por_roster_shortcode( $atts ) {
 			'limit'      => -1,
 			'show_empty' => 'no',
 			'names'      => 'full',
+			'adults'     => 'no',
 		),
 		$atts,
 		'trp_por_roster'
 	);
+	$adults = 'yes' === strtolower( (string) $atts['adults'] );
 
 	$terms = trp_por_shortcode_terms( $atts['term'], (int) $atts['limit'] );
 	if ( ! $terms ) {
@@ -140,8 +144,10 @@ function trp_por_roster_shortcode( $atts ) {
 	$patrols     = $wpdb->prefix . 'trp_patrols';
 
 	// Main (top-level) positions in display order; sub-positions are listed under them.
+	// Adult positions (e.g. PASM) only with adults="yes"; their sub-positions follow them.
+	$only_youth = $adults ? '' : "AND category <> 'adult'";
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	$main = $wpdb->get_results( "SELECT id, title, abbreviation, is_active FROM {$positions} WHERE parent_id IS NULL ORDER BY category DESC, sort_order, title", ARRAY_A );
+	$main = $wpdb->get_results( "SELECT id, title, abbreviation, is_active FROM {$positions} WHERE parent_id IS NULL {$only_youth} ORDER BY category DESC, sort_order, title", ARRAY_A );
 
 	// Top row on its own (at most two across): the SPL and ASPL.
 	$top_codes = (array) apply_filters( 'trp_por_roster_top_positions', array( 'SPL', 'ASPL', 'Senior Patrol Leader', 'Assistant Senior Patrol Leader' ) );

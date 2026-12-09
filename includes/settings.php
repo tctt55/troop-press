@@ -49,6 +49,16 @@ function trp_settings_defaults() {
 		'elections_anonymous' => 0, // 1 = ballots do not show or record who voted.
 		'elections_spl'       => 'troop_ranked',
 		'elections_pl'        => 'patrol',
+
+		// Patrol roster ([trp_patrols], [trp_patrol_roster]). Address patterns
+		// fill in a patrol's blank email fields: {patrol} = name in lower case,
+		// letters and digits only. Scout email: {first}, {last}.
+		'patrol_email'        => '',
+		'patrol_email_pl'     => '',
+		'patrol_email_scouts' => '',
+		'patrol_email_pasms'  => '',
+		'scout_email'         => '',
+		'patrols_note'        => '', // Shown under the email buttons, e.g. "Parents are copied…".
 	);
 }
 

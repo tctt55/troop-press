@@ -146,6 +146,21 @@ function trp_settings_sanitize( $input ) {
 	if ( isset( $input['elections_pl'] ) && isset( trp_election_pl_methods()[ $input['elections_pl'] ] ) ) {
 		$clean['elections_pl'] = $input['elections_pl'];
 	}
+	// Patrol roster: address patterns.
+	foreach ( array( 'patrol_email', 'patrol_email_pl', 'patrol_email_scouts', 'patrol_email_pasms', 'scout_email' ) as $key ) {
+		$value = $text( $key, 150 );
+		$value = preg_replace( '/\s+/', '', $value );
+		$token = 'scout_email' === $key ? ( false !== strpos( $value, '{first}' ) || false !== strpos( $value, '{last}' ) ) : false !== strpos( $value, '{patrol}' );
+		$test  = str_replace( array( '{patrol}', '{first}', '{last}' ), 'name', $value );
+		if ( '' === $value || ( $token && is_email( $test ) ) ) {
+			$clean[ $key ] = $value;
+		} else {
+			/* translators: %s: the pattern entered */
+			add_settings_error( 'trp_settings', 'trp_' . $key, sprintf( __( '"%s" is not a usable address pattern (it needs {patrol}, or {first}/{last} for scouts, and an @), so it was not saved.', 'troop_press' ), $value ) );
+		}
+	}
+	$clean['patrols_note'] = $text( 'patrols_note', 250 );
+
 	if ( $clean['elections_anonymous'] && 'troop_pool' === $clean['elections_pl'] ) {
 		add_settings_error( 'trp_settings', 'trp_elections_anon', __( 'Anonymous ballots are on, but patrol leaders are chosen from one list with scouts joining their top choice\'s patrol. That needs each scout\'s name on their ballot, so scouts will have to be placed in patrols by hand.', 'troop_press' ), 'warning' );
 	}
@@ -453,6 +468,56 @@ function trp_settings_render_page() {
 								<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $s['elections_pl'] ); ?>><?php echo esc_html( $label ); ?></option>
 							<?php endforeach; ?>
 						</select>
+					</td>
+				</tr>
+			</table>
+
+			<h2 id="patrols"><?php esc_html_e( 'Patrol roster', 'troop_press' ); ?></h2>
+			<p>
+				<?php
+				printf(
+					/* translators: 1: public shortcode, 2: roster shortcode */
+					esc_html__( 'Put %1$s on a public page for a list of patrols (names and logos only), and %2$s on a page for logged-in visitors: each patrol with its PASMs, scouts, ranks and positions, and email buttons. The roster only shows to visitors who are logged in.', 'troop_press' ),
+					'<code>[trp_patrols roster="/patrols/roster/"]</code>',
+					'<code>[trp_patrol_roster]</code>'
+				);
+				?>
+			</p>
+			<table class="form-table" role="presentation">
+				<?php
+				$patterns = array(
+					'patrol_email'        => array( __( 'Whole patrol', 'troop_press' ), 'e.g. {patrol}@troop55htx.com' ),
+					'patrol_email_pl'     => array( __( 'Patrol Leader', 'troop_press' ), 'e.g. {patrol}.pl@troop55htx.com' ),
+					'patrol_email_scouts' => array( __( 'Scouts', 'troop_press' ), 'e.g. {patrol}.scouts@troop55htx.com' ),
+					'patrol_email_pasms'  => array( __( 'PASMs', 'troop_press' ), 'e.g. {patrol}.pasms@troop55htx.com' ),
+				);
+				$first = true;
+				foreach ( $patterns as $key => $def ) :
+					?>
+					<tr>
+						<th scope="row"><label for="trp-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $first ? __( 'Patrol email patterns', 'troop_press' ) . ': ' . $def[0] : $def[0] ); ?></label></th>
+						<td>
+							<input type="text" id="trp-<?php echo esc_attr( $key ); ?>" name="trp_settings[<?php echo esc_attr( $key ); ?>]" value="<?php echo esc_attr( $s[ $key ] ); ?>" class="regular-text" placeholder="<?php echo esc_attr( $def[1] ); ?>">
+							<?php if ( $first ) : ?>
+								<p class="description"><?php esc_html_e( 'Optional. Used for any patrol whose address is blank on its Patrols page. {patrol} is the patrol name in lower case with only letters and digits ("Flaming Arrows" becomes flamingarrows). Leave blank if your unit has no group addresses.', 'troop_press' ); ?></p>
+							<?php endif; ?>
+						</td>
+					</tr>
+					<?php
+					$first = false;
+				endforeach;
+				?>
+				<tr>
+					<th scope="row"><label for="trp-scout-email"><?php esc_html_e( 'Scout email pattern', 'troop_press' ); ?></label></th>
+					<td>
+						<input type="text" id="trp-scout-email" name="trp_settings[scout_email]" value="<?php echo esc_attr( $s['scout_email'] ); ?>" class="regular-text" placeholder="e.g. {first}.{last}@troop55htx.com">
+						<p class="description"><?php esc_html_e( 'Optional. Each scout\'s unit email address, shown on the roster. {first} and {last} are their first and last name in lower case, letters, digits and hyphens only.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-patrols-note"><?php esc_html_e( 'Note under the email buttons', 'troop_press' ); ?></label></th>
+					<td>
+						<input type="text" id="trp-patrols-note" name="trp_settings[patrols_note]" value="<?php echo esc_attr( $s['patrols_note'] ); ?>" class="large-text" maxlength="250" placeholder="<?php esc_attr_e( 'e.g. Parents are copied whenever a scout is emailed.', 'troop_press' ); ?>">
 					</td>
 				</tr>
 			</table>
