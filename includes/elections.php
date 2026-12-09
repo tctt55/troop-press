@@ -257,7 +257,9 @@ function trp_el_parse_ranks( $value ) {
  * first choices only, top $seats win.
  *
  * Ties for last place are broken by the earlier rounds (who had fewer
- * votes then); if that does not settle it, the count stops and asks for a
+ * votes then), then head-to-head among the tied (trp_el_head_to_head),
+ * then by dropping all of them when enough candidates are left to fill
+ * every place. If none of that settles it, the count stops and asks for a
  * decision, which is stored in $tiebreaks and used next time.
  *
  * @param array[] $ballots   Each a list of candidate IDs in rank order ('osp' is ignored).
@@ -351,13 +353,33 @@ function trp_el_count( $ballots, $cands, $count, $seats, $tiebreaks, $key ) {
 			continue;
 		}
 
-		// Drop the candidate with the fewest votes.
-		$low = trp_el_lowest( $round['counts'], $history );
-		// Candidates nobody has voted for can all go at once, as long as
-		// enough are left; no need to ask which of them goes first.
-		if ( count( $low ) > 1 && 0 === $round['counts'][ $low[0] ] && count( $remaining ) - count( $low ) >= ( 'seats' === $count ? $seats : 1 ) ) {
+		// Drop the candidate with the fewest votes. Ties for fewest are broken by:
+		// 1) earlier rounds, 2) head-to-head among the tied candidates,
+		// 3) dropping them all if enough candidates are left to fill every
+		// place; otherwise the count stops and asks.
+		$need = 'seats' === $count ? $seats : 1;
+		$min  = min( $round['counts'] );
+		$tied = count( array_keys( $round['counts'], $min, true ) );
+		$low  = trp_el_lowest( $round['counts'], $history );
+		if ( count( $low ) > 1 && 0 === $round['counts'][ $low[0] ] && count( $remaining ) - count( $low ) >= $need ) {
+			// Candidates nobody has voted for can all go at once.
 			$round['note'] = 'no_votes';
-		} elseif ( count( $low ) > 1 ) {
+		} else {
+			if ( $tied > 1 && count( $low ) < $tied ) {
+				$round['note'] = 'earlier';
+			}
+			if ( count( $low ) > 1 ) {
+				$h2h = trp_el_head_to_head( $ballots, $low );
+				if ( count( $h2h ) < count( $low ) ) {
+					$low           = $h2h;
+					$round['note'] = 'h2h';
+				}
+			}
+			if ( count( $low ) > 1 && count( $remaining ) - count( $low ) >= $need ) {
+				$round['note'] = 'tied_out';
+			}
+		}
+		if ( count( $low ) > 1 && 'no_votes' !== $round['note'] && 'tied_out' !== $round['note'] ) {
 			sort( $low );
 			$tkey = $key . '|r' . $n . '|' . implode( '-', $low );
 			if ( isset( $tiebreaks[ $tkey ] ) && in_array( (int) $tiebreaks[ $tkey ], $low, true ) ) {
@@ -379,6 +401,37 @@ function trp_el_count( $ballots, $cands, $count, $seats, $tiebreaks, $key ) {
 		$result['rounds'][]  = $round;
 	}
 	return $result;
+}
+
+/**
+ * Head-to-head among tied candidates: each ballot counts for whichever of
+ * them it ranks highest; the fewest are the losers (repeated among those
+ * still tied). Ballots ranking none of them do not count.
+ *
+ * @param array[] $ballots Ranked lists.
+ * @param int[]   $tied    Tied candidate IDs.
+ * @return int[] Those still tied for fewest (all of $tied if it does not separate them).
+ */
+function trp_el_head_to_head( $ballots, $tied ) {
+	$set = array_map( 'intval', $tied );
+	while ( count( $set ) > 1 ) {
+		$counts = array_fill_keys( $set, 0 );
+		foreach ( $ballots as $ballot ) {
+			foreach ( $ballot as $c ) {
+				if ( 'osp' !== $c && isset( $counts[ (int) $c ] ) ) {
+					++$counts[ (int) $c ];
+					break;
+				}
+			}
+		}
+		$min  = min( $counts );
+		$next = array_map( 'intval', array_keys( $counts, $min, true ) );
+		if ( count( $next ) === count( $set ) ) {
+			break;
+		}
+		$set = $next;
+	}
+	return $set;
 }
 
 /**

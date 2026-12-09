@@ -499,7 +499,13 @@ function trp_el_assets() {
 .trp-el-grid th,.trp-el-grid td{border:1px solid #dcdcde;padding:4px 10px;text-align:center}
 .trp-el-grid td:first-child,.trp-el-grid th:first-child{text-align:left}
 .trp-el-enter{display:flex;gap:16px;align-items:flex-start}
-.trp-el-enter-list{flex:0 0 260px;background:#fff;border:1px solid #c3c4c7;border-radius:4px;max-height:calc(100vh - 220px);overflow:auto}
+.trp-el-enter-side{flex:0 0 260px;position:sticky;top:40px}
+.trp-el-sort{margin:0 0 6px}
+.trp-el-enter-list{background:#fff;border:1px solid #c3c4c7;border-radius:4px;max-height:calc(100vh - 120px);overflow:auto}
+.trp-el-enter>.trp-el-enter-list{flex:0 0 260px}
+.trp-el-enter-list a.is-failed{background:#fcf0f1}
+.trp-el-failed{color:#b32d2e;font-weight:700}
+#trp-el-entry{scroll-margin-top:40px}
 .trp-el-enter-list a{display:flex;justify-content:space-between;padding:4px 10px;text-decoration:none;border-bottom:1px solid #f0f0f1}
 .trp-el-enter-list a.is-current{background:#f0f6fc;font-weight:600}
 .trp-el-enter-list .trp-el-done{color:#00a32a}
@@ -1371,6 +1377,25 @@ function trp_el_view_enter( $election ) {
 			$by_voter[ (int) $b['voter_id'] ] = $b;
 		}
 	}
+
+	// List order: last name (default) or patrol.
+	$sort = isset( $_GET['sort'] ) && 'patrol' === $_GET['sort'] ? 'patrol' : 'name'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( 'name' === $sort ) {
+		uasort(
+			$voters,
+			function ( $a, $b ) {
+				$ka = strtolower( remove_accents( $a['last_name'] . ' ' . ( $a['goes_by'] ? $a['goes_by'] : $a['first_name'] ) ) );
+				$kb = strtolower( remove_accents( $b['last_name'] . ' ' . ( $b['goes_by'] ? $b['goes_by'] : $b['first_name'] ) ) );
+				return strcmp( $ka, $kb );
+			}
+		);
+	}
+	$list_name = function ( $v ) use ( $sort ) {
+		$first = $v['goes_by'] ? $v['goes_by'] : $v['first_name'];
+		return 'name' === $sort ? $v['last_name'] . ', ' . $first : $first . ' ' . $v['last_name'];
+	};
+	$sort_args = 'patrol' === $sort ? array( 'sort' => 'patrol' ) : array();
+
 	$current = isset( $_GET['voter'] ) ? absint( $_GET['voter'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	if ( ! isset( $voters[ $current ] ) ) {
 		$current = 0;
@@ -1381,55 +1406,258 @@ function trp_el_view_enter( $election ) {
 			}
 		}
 	}
+
+	// Which grids each voter's ballot has (a "template" per combination).
+	$pool      = 'pool' === $pl_rule['scope'];
+	$pl_count  = 'seats' === $pl_rule['count'] ? 'ranked' : $pl_rule['count'];
+	$max       = (int) $election['max_ranks'];
+	$templates = array();
+	$tkey      = function ( $v ) use ( $spl_c, $pool ) {
+		$key = $spl_c && (int) $v['votes_spl'] ? 's' : '';
+		if ( (int) $v['votes_pl'] ) {
+			$key .= '|' . ( $pool ? 'pool' : 'p' . (int) $v['patrol_id'] ) . ( (int) $v['osp_option'] ? 'o' : '' );
+		}
+		return $key;
+	};
+	$grids = function ( $v, $ballot ) use ( $election, $cands, $spl_c, $spl_rule, $pl_count, $max ) {
+		ob_start();
+		if ( $spl_c && (int) $v['votes_spl'] ) {
+			trp_el_entry_grid( 'spl', __( 'Senior Patrol Leader', 'troop_press' ), $spl_c, false, $spl_rule['count'], $max, $ballot ? trp_el_parse_ranks( $ballot['spl'] ) : array() );
+		}
+		if ( (int) $v['votes_pl'] ) {
+			trp_el_entry_grid( 'pl', __( 'Patrol Leader', 'troop_press' ), trp_el_pl_choices( $election, $cands, (int) $v['patrol_id'] ), (bool) (int) $v['osp_option'], $pl_count, $max, $ballot ? trp_el_parse_ranks( $ballot['pl'] ) : array() );
+		}
+		return ob_get_clean();
+	};
+	if ( $editable ) {
+		foreach ( $voters as $v ) {
+			$key = $tkey( $v );
+			if ( ! isset( $templates[ $key ] ) ) {
+				$templates[ $key ] = $grids( $v, null );
+			}
+		}
+	}
+
+	$entered = count( array_intersect_key( $by_voter, $voters ) );
+	echo '<p><strong>';
 	/* translators: 1: ballots entered, 2: voters */
-	echo '<p><strong>' . esc_html( sprintf( __( '%1$d of %2$d ballots entered.', 'troop_press' ), count( array_intersect_key( $by_voter, $voters ) ), count( $voters ) ) ) . '</strong> <span class="trp-el-muted">' . esc_html__( 'Scouts who did not vote can simply be skipped.', 'troop_press' ) . '</span></p>';
+	printf( esc_html__( '%1$s of %2$s ballots entered.', 'troop_press' ), '<span class="trp-el-entered">' . (int) $entered . '</span>', (int) count( $voters ) );
+	echo '</strong> <span class="trp-el-muted">' . esc_html__( 'Scouts who did not vote can simply be skipped.', 'troop_press' ) . '</span></p>';
 	trp_el_clear_ballots_form( $election, count( $ballots ), $editable );
 	?>
+	<div class="trp-el-enter-alert notice notice-error inline" hidden><p></p></div>
 	<div class="trp-el-enter">
-		<div class="trp-el-enter-list">
-			<?php foreach ( $voters as $vid => $v ) : ?>
-				<a href="<?php echo esc_url( trp_el_url( $id, 'enter', array( 'voter' => $vid ) ) ); ?>" class="<?php echo $vid === $current ? 'is-current' : ''; ?>">
-					<span><?php echo esc_html( trp_el_name( $v ) ); ?> <span class="trp-el-muted"><?php echo esc_html( (string) $v['patrol_name'] ); ?></span></span>
-					<?php if ( isset( $by_voter[ $vid ] ) ) : ?>
-						<span class="trp-el-done" title="<?php esc_attr_e( 'Entered', 'troop_press' ); ?>">✓</span>
-					<?php endif; ?>
-				</a>
-			<?php endforeach; ?>
+		<div class="trp-el-enter-side">
+			<p class="trp-el-sort">
+				<?php esc_html_e( 'Sort:', 'troop_press' ); ?>
+				<?php if ( 'name' === $sort ) : ?>
+					<strong><?php esc_html_e( 'Last name', 'troop_press' ); ?></strong> · <a href="<?php echo esc_url( trp_el_url( $id, 'enter', array( 'sort' => 'patrol' ) ) ); ?>"><?php esc_html_e( 'Patrol', 'troop_press' ); ?></a>
+				<?php else : ?>
+					<a href="<?php echo esc_url( trp_el_url( $id, 'enter' ) ); ?>"><?php esc_html_e( 'Last name', 'troop_press' ); ?></a> · <strong><?php esc_html_e( 'Patrol', 'troop_press' ); ?></strong>
+				<?php endif; ?>
+			</p>
+			<div class="trp-el-enter-list">
+				<?php foreach ( $voters as $vid => $v ) : ?>
+					<?php $b = isset( $by_voter[ $vid ] ) ? $by_voter[ $vid ] : null; ?>
+					<a href="<?php echo esc_url( trp_el_url( $id, 'enter', array( 'voter' => $vid ) + $sort_args ) ); ?>" class="<?php echo $vid === $current ? 'is-current' : ''; ?>"
+						data-voter="<?php echo (int) $vid; ?>"
+						data-key="<?php echo esc_attr( $tkey( $v ) ); ?>"
+						data-name="<?php echo esc_attr( trp_el_name( $v ) ); ?>"
+						data-patrol="<?php echo esc_attr( (string) $v['patrol_name'] ); ?>"
+						data-ballot="<?php echo $b ? (int) $b['id'] : ''; ?>"
+						data-spl="<?php echo esc_attr( $b ? (string) $b['spl'] : '' ); ?>"
+						data-pl="<?php echo esc_attr( $b ? (string) $b['pl'] : '' ); ?>">
+						<span><?php echo esc_html( $list_name( $v ) ); ?> <span class="trp-el-muted"><?php echo esc_html( (string) $v['patrol_name'] ); ?></span></span>
+						<span class="trp-el-mark"><?php echo $b ? '<span class="trp-el-done" title="' . esc_attr__( 'Entered', 'troop_press' ) . '">✓</span>' : ''; ?></span>
+					</a>
+				<?php endforeach; ?>
+			</div>
 		</div>
-		<div class="trp-el-box">
-			<?php if ( ! $current ) : ?>
-				<p><?php esc_html_e( 'Every ballot has been entered. Pick a name on the left to check or change one.', 'troop_press' ); ?></p>
-			<?php else : ?>
-				<?php
-				$v      = $voters[ $current ];
-				$ballot = isset( $by_voter[ $current ] ) ? $by_voter[ $current ] : null;
-				?>
-				<h2><?php echo esc_html( trp_el_name( $v ) ); ?> <span class="trp-el-muted" style="font-weight:400"><?php echo esc_html( (string) $v['patrol_name'] ); ?></span></h2>
+		<div class="trp-el-box" id="trp-el-entry">
+			<p class="trp-el-alldone"<?php echo $current ? ' hidden' : ''; ?>><?php esc_html_e( 'Every ballot has been entered. Pick a name on the left to check or change one.', 'troop_press' ); ?></p>
+			<?php
+			$v      = $current ? $voters[ $current ] : null;
+			$ballot = $current && isset( $by_voter[ $current ] ) ? $by_voter[ $current ] : null;
+			?>
+			<div class="trp-el-entry-form"<?php echo $current ? '' : ' hidden'; ?>>
+				<h2><span class="trp-el-entry-name"><?php echo esc_html( $v ? trp_el_name( $v ) : '' ); ?></span> <span class="trp-el-muted trp-el-entry-patrol" style="font-weight:400"><?php echo esc_html( $v ? (string) $v['patrol_name'] : '' ); ?></span></h2>
 				<?php if ( $editable ) : ?>
-					<?php trp_el_form_open( $election, 'trp_el_ballot_save' ); ?>
+					<?php trp_el_form_open( $election, 'trp_el_ballot_save', ' id="trp-el-ballot-form"' ); ?>
 					<input type="hidden" name="voter" value="<?php echo (int) $current; ?>">
 				<?php endif; ?>
-				<?php
-				if ( $spl_c && (int) $v['votes_spl'] ) {
-					trp_el_entry_grid( 'spl', __( 'Senior Patrol Leader', 'troop_press' ), $spl_c, false, $spl_rule['count'], (int) $election['max_ranks'], $ballot ? trp_el_parse_ranks( $ballot['spl'] ) : array() );
-				}
-				if ( (int) $v['votes_pl'] ) {
-					trp_el_entry_grid( 'pl', __( 'Patrol Leader', 'troop_press' ), trp_el_pl_choices( $election, $cands, (int) $v['patrol_id'] ), (bool) (int) $v['osp_option'], 'seats' === $pl_rule['count'] ? 'ranked' : $pl_rule['count'], (int) $election['max_ranks'], $ballot ? trp_el_parse_ranks( $ballot['pl'] ) : array() );
-				}
-				?>
+				<div class="trp-el-grids"><?php echo $v ? $grids( $v, $ballot ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?></div>
 				<?php if ( $editable ) : ?>
 					<?php submit_button( $ballot ? __( 'Update ballot', 'troop_press' ) : __( 'Save and next', 'troop_press' ), 'primary', 'submit', false ); ?>
 					</form>
-					<?php if ( $ballot ) : ?>
-						<?php trp_el_form_open( $election, 'trp_el_ballot_delete', ' style="margin-top:10px" onsubmit="return confirm(' . esc_attr( wp_json_encode( __( 'Delete this ballot?', 'troop_press' ) ) ) . ');"' ); ?>
-							<input type="hidden" name="ballot" value="<?php echo (int) $ballot['id']; ?>">
-							<button type="submit" class="trp-el-link-button"><?php esc_html_e( 'Delete this ballot', 'troop_press' ); ?></button>
-						</form>
-					<?php endif; ?>
+					<?php trp_el_form_open( $election, 'trp_el_ballot_delete', ' id="trp-el-delete-form" style="margin-top:10px" onsubmit="return confirm(' . esc_attr( wp_json_encode( __( 'Delete this ballot?', 'troop_press' ) ) ) . ');"' . ( $ballot ? '' : ' hidden' ) ); ?>
+						<input type="hidden" name="ballot" value="<?php echo $ballot ? (int) $ballot['id'] : ''; ?>">
+						<button type="submit" class="trp-el-link-button"><?php esc_html_e( 'Delete this ballot', 'troop_press' ); ?></button>
+					</form>
 				<?php endif; ?>
-			<?php endif; ?>
+			</div>
 		</div>
 	</div>
+	<?php
+	if ( $editable ) {
+		foreach ( $templates as $key => $html ) {
+			echo '<template class="trp-el-tpl" data-key="' . esc_attr( $key ) . '">' . $html . '</template>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+		}
+		trp_el_enter_script();
+	}
+}
+
+/**
+ * Ballot entry without page reloads: Save sends the ballot in the background
+ * and the next scout's grid appears at once. Without JavaScript the page
+ * works as before (each save reloads).
+ */
+function trp_el_enter_script() {
+	$msgs = array(
+		'save'    => __( 'Save and next', 'troop_press' ),
+		'update'  => __( 'Update ballot', 'troop_press' ),
+		'entered' => __( 'Entered', 'troop_press' ),
+		'saving'  => __( 'Saving…', 'troop_press' ),
+		'failed'  => __( 'Not saved', 'troop_press' ),
+		/* translators: 1: scout name, 2: error */
+		'error'   => __( 'The ballot for %1$s was NOT saved (%2$s). Click their name and save it again.', 'troop_press' ),
+		'network' => __( 'no connection', 'troop_press' ),
+	);
+	?>
+	<script>
+	( function () {
+		var form = document.getElementById( "trp-el-ballot-form" );
+		var list = document.querySelector( ".trp-el-enter-list" );
+		if ( ! form || ! list || ! window.fetch ) { return; }
+		var msgs    = <?php echo wp_json_encode( $msgs ); ?>;
+		var url     = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
+		var box     = document.getElementById( "trp-el-entry" );
+		var grids   = box.querySelector( ".trp-el-grids" );
+		var del     = document.getElementById( "trp-el-delete-form" );
+		var alertEl = document.querySelector( ".trp-el-enter-alert" );
+		var button  = form.querySelector( "[type=submit]" );
+		var entered = document.querySelector( ".trp-el-entered" );
+		var pending = 0;
+
+		function item( vid ) { return list.querySelector( "a[data-voter=\"" + vid + "\"]" ); }
+		function mark( a, html ) { a.querySelector( ".trp-el-mark" ).innerHTML = html; }
+		function countEntered() {
+			entered.textContent = list.querySelectorAll( "a[data-ballot]:not([data-ballot=\"\"])" ).length;
+		}
+		function ranks( section ) {
+			var out = [];
+			for ( var i = 1; i <= 20; i++ ) {
+				var r = form.querySelector( "input[name=\"" + section + "[" + i + "]\"]:checked" );
+				if ( r && out.indexOf( r.value ) === -1 ) { out.push( r.value ); }
+			}
+			return out.join( "," );
+		}
+		function fill( section, value ) {
+			( value ? value.split( "," ) : [] ).forEach( function ( token, i ) {
+				var r = form.querySelector( "input[name=\"" + section + "[" + ( i + 1 ) + "]\"][value=\"" + token + "\"]" );
+				if ( r ) { r.checked = true; }
+			} );
+		}
+		function show( a ) {
+			list.querySelectorAll( "a.is-current" ).forEach( function ( x ) { x.classList.remove( "is-current" ); } );
+			if ( ! a ) {
+				box.querySelector( ".trp-el-entry-form" ).hidden = true;
+				box.querySelector( ".trp-el-alldone" ).hidden = false;
+				return;
+			}
+			a.classList.add( "is-current" );
+			box.querySelector( ".trp-el-entry-form" ).hidden = false;
+			box.querySelector( ".trp-el-alldone" ).hidden = true;
+			box.querySelector( ".trp-el-entry-name" ).textContent = a.dataset.name;
+			box.querySelector( ".trp-el-entry-patrol" ).textContent = a.dataset.patrol;
+			var tpl = document.querySelector( "template.trp-el-tpl[data-key=\"" + a.dataset.key + "\"]" );
+			grids.innerHTML = tpl ? tpl.innerHTML : "";
+			fill( "spl", a.dataset.spl );
+			fill( "pl", a.dataset.pl );
+			form.querySelector( "input[name=voter]" ).value = a.dataset.voter;
+			button.value = a.dataset.ballot ? msgs.update : msgs.save;
+			del.hidden = ! a.dataset.ballot;
+			del.querySelector( "input[name=ballot]" ).value = a.dataset.ballot;
+			var lr = list.getBoundingClientRect(), ar = a.getBoundingClientRect();
+			if ( ar.top < lr.top || ar.bottom > lr.bottom ) { a.scrollIntoView( { block: "nearest" } ); }
+			keepInView();
+			var first = grids.querySelector( "input" );
+			if ( first ) { first.focus( { preventScroll: true } ); }
+		}
+		// Keep the ballot grid on screen (notices above it push it down).
+		function keepInView() {
+			var r = box.getBoundingClientRect();
+			if ( r.top < 32 || r.top > window.innerHeight * 0.4 ) { box.scrollIntoView( { block: "start" } ); }
+		}
+		keepInView();
+		function nextAfter( a ) {
+			var all = Array.prototype.slice.call( list.querySelectorAll( "a[data-voter]" ) );
+			var start = all.indexOf( a );
+			for ( var i = 1; i <= all.length; i++ ) {
+				var b = all[ ( start + i ) % all.length ];
+				if ( ! b.dataset.ballot && ! b.classList.contains( "is-pending" ) ) { return b; }
+			}
+			return null;
+		}
+
+		list.addEventListener( "click", function ( e ) {
+			var a = e.target.closest( "a[data-voter]" );
+			if ( ! a || e.ctrlKey || e.metaKey || e.shiftKey ) { return; }
+			e.preventDefault();
+			show( a );
+		} );
+
+		form.addEventListener( "submit", function ( e ) {
+			e.preventDefault();
+			var a = item( form.querySelector( "input[name=voter]" ).value );
+			if ( ! a ) { return; }
+			var body = new FormData( form );
+			body.set( "action", "trp_el_ballot_quick" );
+			var hadBallot = a.dataset.ballot;
+			// Keep what was entered, so reopening this scout shows it even before the save finishes.
+			a.dataset.spl = ranks( "spl" );
+			a.dataset.pl = ranks( "pl" );
+			a.classList.add( "is-pending" );
+			a.classList.remove( "is-failed" );
+			mark( a, "<span class=\"trp-el-muted\" title=\"" + msgs.saving + "\">…</span>" );
+			pending++;
+			fetch( url, { method: "POST", body: body, credentials: "same-origin" } )
+				.then( function ( r ) { return r.json().catch( function () { return null; } ); } )
+				.then( function ( res ) {
+					if ( ! res || ! res.success ) {
+						throw new Error( res && res.data && res.data.message ? res.data.message : msgs.network );
+					}
+					a.dataset.ballot = res.data.id;
+					a.dataset.spl = res.data.spl;
+					a.dataset.pl = res.data.pl;
+					mark( a, "<span class=\"trp-el-done\" title=\"" + msgs.entered + "\">✓</span>" );
+					if ( a.classList.contains( "is-current" ) ) {
+						button.value = msgs.update;
+						del.hidden = false;
+						del.querySelector( "input[name=ballot]" ).value = res.data.id;
+					}
+				} )
+				.catch( function ( err ) {
+					a.classList.add( "is-failed" );
+					mark( a, "<span class=\"trp-el-failed\" title=\"" + msgs.failed + "\">!</span>" );
+					alertEl.querySelector( "p" ).textContent = msgs.error.replace( "%1$s", a.dataset.name ).replace( "%2$s", err.message );
+					alertEl.hidden = false;
+				} )
+				.then( function () {
+					a.classList.remove( "is-pending" );
+					pending--;
+					countEntered();
+				} );
+			// New ballot: straight on to the next scout. Changing one: stay on it.
+			if ( ! hadBallot ) {
+				show( nextAfter( a ) );
+			}
+		} );
+
+		window.addEventListener( "beforeunload", function ( e ) {
+			if ( pending > 0 ) { e.preventDefault(); e.returnValue = ""; }
+		} );
+	} )();
+	</script>
 	<?php
 }
 
@@ -1606,7 +1834,19 @@ function trp_el_render_race( $result, $cands, $election, $title ) {
 		} elseif ( 'no_votes' === $round['note'] ) {
 			/* translators: %d: round number */
 			echo '<p class="trp-el-muted">' . esc_html( sprintf( __( 'Round %d: candidates with no votes were eliminated together.', 'troop_press' ), $round['n'] ) ) . '</p>';
+		} elseif ( 'earlier' === $round['note'] ) {
+			/* translators: %d: round number */
+			echo '<p class="trp-el-muted">' . esc_html( sprintf( __( 'Round %d: a tie for fewest votes was broken by the earlier rounds (fewer votes then).', 'troop_press' ), $round['n'] ) ) . '</p>';
+		} elseif ( 'h2h' === $round['note'] ) {
+			/* translators: %d: round number */
+			echo '<p class="trp-el-muted">' . esc_html( sprintf( __( 'Round %d: a tie for fewest votes was broken head-to-head (ranked higher on fewer ballots than the other tied candidates).', 'troop_press' ), $round['n'] ) ) . '</p>';
+		} elseif ( 'tied_out' === $round['note'] ) {
+			/* translators: %d: round number */
+			echo '<p class="trp-el-muted">' . esc_html( sprintf( __( 'Round %d: candidates tied for fewest votes were eliminated together; enough candidates were left to fill every place.', 'troop_press' ), $round['n'] ) ) . '</p>';
 		}
+	}
+	if ( $result['tie'] && 'drop' === $result['tie']['kind'] ) {
+		echo '<p class="trp-el-muted">' . esc_html__( 'Ties for fewest votes are broken by the earlier rounds, then head-to-head; if neither separates them and dropping them all would leave too few candidates, you decide.', 'troop_press' ) . '</p>';
 	}
 
 	if ( $result['tie'] ) {
@@ -2078,30 +2318,13 @@ function trp_el_handle_ballot_save() {
 
 	if ( ! (int) $election['anonymous'] ) {
 		$vid   = isset( $_POST['voter'] ) ? absint( $_POST['voter'] ) : 0;
-		$voter = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . trp_el_table( 'voters' ) . ' WHERE id = %d AND election_id = %d', $vid, $eid ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		if ( ! $voter ) {
+		$saved = trp_el_save_named_ballot( $election, $vid, $spl_raw, $pl_raw );
+		if ( ! $saved ) {
 			trp_el_done( $election, 'enter', '' );
 		}
-		$pl_ok = array_map( 'strval', array_keys( trp_el_pl_choices( $election, $cands, (int) $voter['patrol_id'] ) ) );
-		if ( (int) $voter['osp_option'] ) {
-			$pl_ok[] = 'osp';
-		}
-		$data = array(
-			'election_id' => $eid,
-			'voter_id'    => $vid,
-			'patrol_id'   => $voter['patrol_id'] ? (int) $voter['patrol_id'] : null,
-			// 'spl'    => (int) $voter['votes_spl'] ? trp_el_read_ranks( $spl_raw, $spl_ok ) : null,
-			'spl'         => (int) $voter['votes_spl'] && ! trp_el_spl_unopposed( $cands ) ? trp_el_read_ranks( $spl_raw, $spl_ok ) : null,
-			'pl'          => (int) $voter['votes_pl'] ? trp_el_read_ranks( $pl_raw, $pl_ok ) : null,
-			'updated_at'  => $now,
-		);
-		$existing = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE election_id = %d AND voter_id = %d", $eid, $vid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		if ( $existing ) {
-			$wpdb->update( $table, $data, array( 'id' => $existing ) );
+		if ( $saved['updated'] ) {
 			trp_el_done( $election, 'enter', 'ballot', array( 'voter' => $vid ) );
 		}
-		$data['created_at'] = $now;
-		$wpdb->insert( $table, $data );
 		trp_el_done( $election, 'enter', 'ballot' ); // Next scout without a ballot.
 	}
 
@@ -2136,6 +2359,87 @@ function trp_el_handle_ballot_save() {
 	trp_el_done( $election, 'enter', 'ballot', $patrol ? array( 'patrol' => $patrol ) : array() );
 }
 add_action( 'admin_post_trp_el_ballot_save', 'trp_el_handle_ballot_save' );
+
+/**
+ * Save (add or replace) a named ballot for one voter.
+ *
+ * @param array $election Election (named).
+ * @param int   $vid      Voter ID.
+ * @param mixed $spl_raw  $_POST['spl'] (rank => candidate).
+ * @param mixed $pl_raw   $_POST['pl'].
+ * @return array|false id, spl, pl, updated (bool); false if the voter is not in this election.
+ */
+function trp_el_save_named_ballot( $election, $vid, $spl_raw, $pl_raw ) {
+	global $wpdb;
+	$eid   = (int) $election['id'];
+	$table = trp_el_table( 'ballots' );
+	$voter = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . trp_el_table( 'voters' ) . ' WHERE id = %d AND election_id = %d', $vid, $eid ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+	if ( ! $voter ) {
+		return false;
+	}
+	$cands  = trp_el_candidates( $eid );
+	$spl_ok = array();
+	foreach ( $cands as $cid => $c ) {
+		if ( 'spl' === $c['race'] ) {
+			$spl_ok[] = (string) $cid;
+		}
+	}
+	$pl_ok = array_map( 'strval', array_keys( trp_el_pl_choices( $election, $cands, (int) $voter['patrol_id'] ) ) );
+	if ( (int) $voter['osp_option'] ) {
+		$pl_ok[] = 'osp';
+	}
+	$now  = current_time( 'mysql', true );
+	$data = array(
+		'election_id' => $eid,
+		'voter_id'    => $vid,
+		'patrol_id'   => $voter['patrol_id'] ? (int) $voter['patrol_id'] : null,
+		// SPL elected unopposed: no SPL votes are kept.
+		'spl'         => (int) $voter['votes_spl'] && ! trp_el_spl_unopposed( $cands ) ? trp_el_read_ranks( $spl_raw, $spl_ok ) : null,
+		'pl'          => (int) $voter['votes_pl'] ? trp_el_read_ranks( $pl_raw, $pl_ok ) : null,
+		'updated_at'  => $now,
+	);
+	$existing = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE election_id = %d AND voter_id = %d", $eid, $vid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	if ( $existing ) {
+		$wpdb->update( $table, $data, array( 'id' => $existing ) );
+	} else {
+		$data['created_at'] = $now;
+		$wpdb->insert( $table, $data );
+	}
+	return array(
+		'id'      => $existing ? $existing : (int) $wpdb->insert_id,
+		'spl'     => (string) $data['spl'],
+		'pl'      => (string) $data['pl'],
+		'updated' => (bool) $existing,
+	);
+}
+
+/**
+ * Save a named ballot without reloading the page (AJAX: trp_el_ballot_quick).
+ */
+function trp_el_ajax_ballot_quick() {
+	$eid = isset( $_POST['election'] ) ? absint( $_POST['election'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
+	if ( ! current_user_can( trp_admin_capability() ) || ! check_ajax_referer( 'trp_el_' . $eid, '_wpnonce', false ) ) {
+		wp_send_json_error( array( 'message' => __( 'Your session may have expired. Reload the page.', 'troop_press' ) ), 403 );
+	}
+	$election = trp_el_get( $eid );
+	if ( ! $election || 'final' === $election['status'] || (int) $election['anonymous'] ) {
+		wp_send_json_error( array( 'message' => __( 'This election cannot take ballots now.', 'troop_press' ) ), 400 );
+	}
+	// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated against candidate IDs.
+	$vid   = isset( $_POST['voter'] ) ? absint( $_POST['voter'] ) : 0;
+	$saved = trp_el_save_named_ballot(
+		$election,
+		$vid,
+		isset( $_POST['spl'] ) ? wp_unslash( $_POST['spl'] ) : null,
+		isset( $_POST['pl'] ) ? wp_unslash( $_POST['pl'] ) : null
+	);
+	// phpcs:enable
+	if ( ! $saved ) {
+		wp_send_json_error( array( 'message' => __( 'That scout is not on the voter list.', 'troop_press' ) ), 404 );
+	}
+	wp_send_json_success( array( 'voter' => $vid ) + $saved );
+}
+add_action( 'wp_ajax_trp_el_ballot_quick', 'trp_el_ajax_ballot_quick' );
 
 function trp_el_handle_ballot_delete() {
 	global $wpdb;
