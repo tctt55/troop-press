@@ -205,10 +205,14 @@ function trp_ev_on_delete( $id ) {
  * event date) and active adults, plus anyone already recorded, with their
  * attendance row (if any) and their patrol in the event's term.
  *
- * @param array $event Event row.
+ * Scouts who were in a patrol in the event's term are included whatever
+ * their status now (alumni, inactive), so past events list who was there.
+ *
+ * @param array $event   Event row.
+ * @param int   $only_id Just this person (any status), for adding one row.
  * @return array[] Roster rows with: is_youth, patrol, a_* attendance columns (a_id null if none).
  */
-function trp_ev_sheet_people( $event ) {
+function trp_ev_sheet_people( $event, $only_id = 0 ) {
 	global $wpdb;
 	$roster  = $wpdb->prefix . 'trp_roster';
 	$members = $wpdb->prefix . 'trp_patrol_members';
@@ -227,8 +231,8 @@ function trp_ev_sheet_people( $event ) {
 			LEFT JOIN {$att} a ON a.roster_id = r.id AND a.event_id = %d
 			LEFT JOIN {$members} m ON m.roster_id = r.id AND m.term_start = %s
 			LEFT JOIN {$patrols} p ON p.id = m.patrol_id
-			WHERE a.id IS NOT NULL OR r.status = 'active'
-			ORDER BY " . trp_name_order_sql( 'r' ),
+			WHERE " . ( $only_id ? 'r.id = ' . (int) $only_id : "a.id IS NOT NULL OR r.status = 'active' OR m.id IS NOT NULL" ) . '
+			ORDER BY ' . trp_name_order_sql( 'r' ),
 			$event['id'],
 			$term
 		),
@@ -404,6 +408,11 @@ function trp_ev_render_view( $key, $entity, $id ) {
 		<?php endif; ?>
 		<span class="trp-ev-dirty" hidden><?php esc_html_e( 'Unsaved changes', 'troop_press' ); ?></span>
 	</div>
+	<?php
+	if ( ! $locked ) {
+		trp_ev_add_person_box( $event, array_merge( $youth, $adults ) );
+	}
+	?>
 
 	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" id="trp-ev-sheet">
 		<input type="hidden" name="action" value="trp_event_attendance">
@@ -414,12 +423,10 @@ function trp_ev_render_view( $key, $entity, $id ) {
 		<h3><?php esc_html_e( 'Scouts', 'troop_press' ); ?> <span class="trp-ev-muted">(<?php echo count( $youth ); ?>)</span></h3>
 		<?php trp_ev_sheet_table( $youth, $event, $locked, true ); ?>
 
-		<?php if ( $adults || $everyone ) : ?>
-			<details class="trp-ev-adults"<?php echo array_filter( wp_list_pluck( $adults, 'a_id' ) ) || ! $everyone ? ' open' : ''; ?>>
-				<summary><h3><?php esc_html_e( 'Adults', 'troop_press' ); ?> <span class="trp-ev-muted">(<?php echo count( $adults ); ?>)</span></h3></summary>
-				<?php trp_ev_sheet_table( $adults, $event, $locked, false ); ?>
-			</details>
-		<?php endif; ?>
+		<details class="trp-ev-adults"<?php echo array_filter( wp_list_pluck( $adults, 'a_id' ) ) || ! $everyone ? ' open' : ''; ?>>
+			<summary><h3><?php esc_html_e( 'Adults', 'troop_press' ); ?> <span class="trp-ev-muted">(<?php echo count( $adults ); ?>)</span></h3></summary>
+			<?php trp_ev_sheet_table( $adults, $event, $locked, false ); ?>
+		</details>
 
 		<?php if ( ! $locked ) : ?>
 			<?php submit_button( __( 'Save attendance', 'troop_press' ) ); ?>
@@ -438,15 +445,11 @@ function trp_ev_render_view( $key, $entity, $id ) {
  * @param bool    $show_patrol Patrol column (scouts).
  */
 function trp_ev_sheet_table( $people, $event, $locked, $show_patrol ) {
-	if ( ! $people ) {
-		echo '<p class="trp-ev-muted">' . esc_html__( 'Nobody here yet.', 'troop_press' ) . '</p>';
-		return;
-	}
-	$statuses = trp_attendance_statuses();
-	$camping  = trp_event_camping_nights( $event );
-	$multi    = count( $camping ) > 1;
+	$camping = trp_event_camping_nights( $event );
+	$multi   = count( $camping ) > 1;
+	$cols    = 4 + ( $show_patrol ? 1 : 0 ) + ( $multi ? 1 : 0 );
 	?>
-	<table class="widefat striped trp-ev-table">
+	<table class="widefat striped trp-ev-table" id="trp-ev-table-<?php echo $show_patrol ? 'youth' : 'adult'; ?>">
 		<thead><tr>
 			<th><?php esc_html_e( 'Name', 'troop_press' ); ?></th>
 			<?php if ( $show_patrol ) : ?>
@@ -460,8 +463,33 @@ function trp_ev_sheet_table( $people, $event, $locked, $show_patrol ) {
 			<th class="trp-ev-muted"><?php esc_html_e( 'Last change', 'troop_press' ); ?></th>
 		</tr></thead>
 		<tbody>
-		<?php foreach ( $people as $p ) : ?>
-			<?php
+		<?php if ( ! $people ) : ?>
+			<tr class="trp-ev-empty"><td colspan="<?php echo (int) $cols; ?>" class="trp-ev-muted"><?php esc_html_e( 'Nobody here yet.', 'troop_press' ); ?></td></tr>
+		<?php endif; ?>
+		<?php
+		foreach ( $people as $p ) {
+			trp_ev_sheet_row( $p, $event, $locked, $show_patrol );
+		}
+		?>
+		</tbody>
+	</table>
+	<?php
+}
+
+/**
+ * One person's row on the attendance sheet.
+ *
+ * @param array  $p           From trp_ev_sheet_people().
+ * @param array  $event       Event row.
+ * @param bool   $locked      Read-only.
+ * @param bool   $show_patrol Patrol column (scouts).
+ * @param string $preset      Status to pre-select when the person has no record yet.
+ */
+function trp_ev_sheet_row( $p, $event, $locked, $show_patrol, $preset = '' ) {
+	$statuses = trp_attendance_statuses();
+	$camping  = trp_event_camping_nights( $event );
+	$multi    = count( $camping ) > 1;
+	$current  = $p['a_id'] ? $p['a_status'] : $preset;
 			$rid  = (int) $p['id'];
 			$name = trim( ( $p['goes_by'] ? $p['goes_by'] : $p['first_name'] ) . ' ' . $p['last_name'] );
 			$by   = '';
@@ -483,7 +511,7 @@ function trp_ev_sheet_table( $people, $event, $locked, $show_patrol ) {
 					<select name="att[<?php echo (int) $rid; ?>][status]" class="trp-ev-status" aria-label="<?php echo esc_attr( $name ); ?>"<?php disabled( $locked ); ?>>
 						<option value=""><?php esc_html_e( '— not attending —', 'troop_press' ); ?></option>
 						<?php foreach ( $statuses as $value => $label ) : ?>
-							<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $p['a_status'] ); ?>><?php echo esc_html( $label ); ?></option>
+							<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $value, $current ); ?>><?php echo esc_html( $label ); ?></option>
 						<?php endforeach; ?>
 					</select>
 				</td>
@@ -518,11 +546,188 @@ function trp_ev_sheet_table( $people, $event, $locked, $show_patrol ) {
 				<td><input type="text" name="att[<?php echo (int) $rid; ?>][note]" value="<?php echo esc_attr( (string) $p['a_note'] ); ?>" maxlength="255" class="trp-ev-note" aria-label="<?php echo esc_attr( $name . ': ' . __( 'note', 'troop_press' ) ); ?>"<?php disabled( $locked ); ?>></td>
 				<td class="trp-ev-muted trp-ev-by"><?php echo esc_html( $by ); ?></td>
 			</tr>
-		<?php endforeach; ?>
-		</tbody>
-	</table>
 	<?php
 }
+
+/**
+ * "Add to this sheet": anyone on the roster (any status) who is not shown,
+ * and a short form to put someone new on the roster.
+ *
+ * @param array   $event Event row.
+ * @param array[] $shown People already on the sheet.
+ */
+function trp_ev_add_person_box( $event, $shown ) {
+	global $wpdb;
+	$skip   = array_flip( array_map( 'intval', wp_list_pluck( $shown, 'id' ) ) );
+	$people = $wpdb->get_results( "SELECT id, first_name, last_name, goes_by, member_type, status FROM {$wpdb->prefix}trp_roster ORDER BY last_name, first_name", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$types  = trp_admin_entities()['roster']['fields']['member_type']['options'];
+	$stats  = trp_admin_entities()['roster']['fields']['status']['options'];
+	?>
+	<div class="trp-ev-add">
+		<label for="trp-ev-add-search"><strong><?php esc_html_e( 'Add to this sheet:', 'troop_press' ); ?></strong></label>
+		<input type="text" id="trp-ev-add-search" list="trp-ev-add-people" autocomplete="off" placeholder="<?php esc_attr_e( 'Type a name (anyone on the roster, including alumni and inactive)', 'troop_press' ); ?>">
+		<button type="button" class="button" id="trp-ev-add-button"><?php esc_html_e( 'Add', 'troop_press' ); ?></button>
+		<datalist id="trp-ev-add-people">
+			<?php foreach ( $people as $r ) : ?>
+				<?php
+				if ( isset( $skip[ (int) $r['id'] ] ) ) {
+					continue;
+				}
+				$first = $r['goes_by'] ? $r['goes_by'] : $r['first_name'];
+				$bits  = array( isset( $types[ $r['member_type'] ] ) ? $types[ $r['member_type'] ] : $r['member_type'] );
+				if ( 'active' !== $r['status'] ) {
+					$bits[] = isset( $stats[ $r['status'] ] ) ? $stats[ $r['status'] ] : $r['status'];
+				}
+				?>
+				<option value="<?php echo esc_attr( $r['last_name'] . ', ' . $first . ' (' . implode( ', ', $bits ) . ')' ); ?>" data-id="<?php echo (int) $r['id']; ?>"></option>
+			<?php endforeach; ?>
+		</datalist>
+		<details class="trp-ev-new">
+			<summary><?php esc_html_e( 'Not on the roster? Add someone new', 'troop_press' ); ?></summary>
+			<div class="trp-ev-new-fields">
+				<label><?php esc_html_e( 'First name', 'troop_press' ); ?> <input type="text" id="trp-ev-new-first" maxlength="100"></label>
+				<label><?php esc_html_e( 'Last name', 'troop_press' ); ?> <input type="text" id="trp-ev-new-last" maxlength="100"></label>
+				<label><?php esc_html_e( 'Type', 'troop_press' ); ?>
+					<select id="trp-ev-new-type">
+						<?php foreach ( $types as $value => $label ) : ?>
+							<option value="<?php echo esc_attr( $value ); ?>" <?php selected( 'adult', $value ); ?>><?php echo esc_html( $label ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+				<label><?php esc_html_e( 'Status', 'troop_press' ); ?>
+					<select id="trp-ev-new-status">
+						<?php foreach ( $stats as $value => $label ) : ?>
+							<option value="<?php echo esc_attr( $value ); ?>" <?php selected( 'active', $value ); ?>><?php echo esc_html( $label ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+				<label><?php esc_html_e( 'BSA ID (optional)', 'troop_press' ); ?> <input type="text" id="trp-ev-new-bsa" inputmode="numeric" maxlength="10" size="10"></label>
+				<button type="button" class="button button-primary" id="trp-ev-new-button"><?php esc_html_e( 'Add to roster and this sheet', 'troop_press' ); ?></button>
+			</div>
+			<p class="description"><?php esc_html_e( 'Adds them to the Roster with just these details; fill in the rest on their Roster page later.', 'troop_press' ); ?></p>
+		</details>
+		<p class="trp-ev-add-msg" role="status" hidden></p>
+	</div>
+	<?php
+}
+
+/**
+ * Status pre-selected for someone added to the sheet: Present for a past
+ * event, Registered for one still to come.
+ *
+ * @param array $event Event row.
+ * @return string
+ */
+function trp_ev_add_preset( $event ) {
+	return ( $event['end_date'] ? $event['end_date'] : $event['start_date'] ) < current_time( 'Y-m-d' ) ? 'present' : 'registered';
+}
+
+/**
+ * Checks shared by the two "add" requests; returns the event.
+ *
+ * @return array Event row.
+ */
+function trp_ev_add_request() {
+	$id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
+	if ( ! current_user_can( trp_admin_capability() ) || ! check_ajax_referer( 'trp_event_' . $id, '_wpnonce', false ) ) {
+		wp_send_json_error( array( 'message' => __( 'Your session may have expired. Reload the page.', 'troop_press' ) ), 403 );
+	}
+	$event = trp_event_get( $id );
+	if ( ! $event ) {
+		wp_send_json_error( array( 'message' => __( 'Event not found.', 'troop_press' ) ), 404 );
+	}
+	if ( 'locked' === $event['attendance_status'] ) {
+		wp_send_json_error( array( 'message' => __( 'Attendance is locked. Unlock it to make changes.', 'troop_press' ) ), 400 );
+	}
+	return $event;
+}
+
+/**
+ * The sheet row for one person, as JSON for the page to insert.
+ *
+ * @param array $event Event row.
+ * @param int   $rid   Roster ID.
+ */
+function trp_ev_send_row( $event, $rid ) {
+	$rows = trp_ev_sheet_people( $event, $rid );
+	if ( ! $rows ) {
+		wp_send_json_error( array( 'message' => __( 'That person is not on the roster.', 'troop_press' ) ), 404 );
+	}
+	$p     = $rows[0];
+	$youth = (bool) (int) $p['is_youth'];
+	ob_start();
+	trp_ev_sheet_row( $p, $event, false, $youth, trp_ev_add_preset( $event ) );
+	wp_send_json_success(
+		array(
+			'id'    => (int) $p['id'],
+			'youth' => $youth,
+			'html'  => ob_get_clean(),
+		)
+	);
+}
+
+/** Add someone already on the roster (AJAX: trp_ev_add_row). */
+function trp_ev_ajax_add_row() {
+	$event = trp_ev_add_request();
+	trp_ev_send_row( $event, isset( $_POST['person'] ) ? absint( $_POST['person'] ) : 0 ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked in trp_ev_add_request().
+}
+add_action( 'wp_ajax_trp_ev_add_row', 'trp_ev_ajax_add_row' );
+
+/** Put someone new on the roster and the sheet (AJAX: trp_ev_new_person). */
+function trp_ev_ajax_new_person() {
+	global $wpdb;
+	$event  = trp_ev_add_request();
+	$table  = $wpdb->prefix . 'trp_roster';
+	$fields = trp_admin_entities()['roster']['fields'];
+	// phpcs:disable WordPress.Security.NonceVerification.Missing -- checked in trp_ev_add_request().
+	$first  = isset( $_POST['first'] ) ? mb_substr( trp_import_clean_name( sanitize_text_field( wp_unslash( $_POST['first'] ) ) ), 0, 100 ) : '';
+	$last   = isset( $_POST['last'] ) ? mb_substr( trp_import_clean_name( sanitize_text_field( wp_unslash( $_POST['last'] ) ) ), 0, 100 ) : '';
+	$type   = isset( $_POST['type'] ) ? sanitize_key( wp_unslash( $_POST['type'] ) ) : '';
+	$status = isset( $_POST['status'] ) ? sanitize_key( wp_unslash( $_POST['status'] ) ) : 'active';
+	$bsa    = isset( $_POST['bsa'] ) ? preg_replace( '/\D/', '', wp_unslash( $_POST['bsa'] ) ) : '';
+	// phpcs:enable
+	if ( '' === $first || '' === $last ) {
+		wp_send_json_error( array( 'message' => __( 'Enter a first and last name.', 'troop_press' ) ), 400 );
+	}
+	if ( ! isset( $fields['member_type']['options'][ $type ] ) || ! isset( $fields['status']['options'][ $status ] ) ) {
+		wp_send_json_error( array( 'message' => __( 'Choose a type and status.', 'troop_press' ) ), 400 );
+	}
+	if ( '' !== $bsa ) {
+		$taken = $wpdb->get_var( $wpdb->prepare( "SELECT CONCAT(first_name, ' ', last_name) FROM {$table} WHERE bsa_id = %d", (int) $bsa ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( $taken ) {
+			/* translators: 1: BSA ID, 2: name */
+			wp_send_json_error( array( 'message' => sprintf( __( 'BSA ID %1$s is already on the roster (%2$s). Pick them in "Add to this sheet" instead.', 'troop_press' ), $bsa, $taken ) ), 400 );
+		}
+	}
+	$same = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE first_name = %s AND last_name = %s", $first, $last ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	if ( $same && empty( $_POST['confirm'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		wp_send_json_error(
+			array(
+				/* translators: %s: name */
+				'message' => sprintf( __( '%s is already on the roster. Pick them in "Add to this sheet", or click Add again to create a second person with the same name.', 'troop_press' ), $first . ' ' . $last ),
+				'confirm' => true,
+			),
+			409
+		);
+	}
+	$now  = current_time( 'mysql', true );
+	$data = array(
+		'member_type' => $type,
+		'status'      => $status,
+		'first_name'  => $first,
+		'last_name'   => $last,
+		'created_at'  => $now,
+		'updated_at'  => $now,
+	);
+	if ( '' !== $bsa ) {
+		$data['bsa_id'] = (int) $bsa;
+	}
+	if ( ! $wpdb->insert( $table, $data ) ) {
+		wp_send_json_error( array( 'message' => __( 'Could not add them to the roster.', 'troop_press' ) ), 500 );
+	}
+	trp_ev_send_row( $event, (int) $wpdb->insert_id );
+}
+add_action( 'wp_ajax_trp_ev_new_person', 'trp_ev_ajax_new_person' );
 
 /* ----- Saving ----- */
 
@@ -810,16 +1015,34 @@ function trp_ev_styles() {
 	.trp-ev-adults summary{cursor:pointer;list-style:revert}
 	.trp-ev-adults summary h3{display:inline}
 	.trp-ev-row.is-hidden{display:none}
+	.trp-ev-add{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:10px 12px;margin:8px 0 12px;max-width:1100px}
+	.trp-ev-add #trp-ev-add-search{width:min(480px,100%)}
+	.trp-ev-new{margin-top:8px}
+	.trp-ev-new summary{cursor:pointer;color:#2271b1}
+	.trp-ev-new-fields{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:8px}
+	.trp-ev-new-fields label{display:flex;flex-direction:column;font-size:12px;gap:2px}
+	.trp-ev-add-msg{margin:8px 0 0}
+	.trp-ev-row.trp-ev-added td{background:#f0f6fc}
 	</style>
 	<?php
 }
 
 function trp_ev_script() {
+	$msgs = array(
+		'pick'    => __( 'Pick a name from the list.', 'troop_press' ),
+		'adding'  => __( 'Adding…', 'troop_press' ),
+		/* translators: %s: name */
+		'added'   => __( '%s added. Set their status and nights, then Save attendance.', 'troop_press' ),
+		'failed'  => __( 'Could not add them. Reload the page and try again.', 'troop_press' ),
+		'already' => __( 'They are already on the sheet.', 'troop_press' ),
+	);
 	?>
 	<script>
 	( function () {
 		var form = document.getElementById( "trp-ev-sheet" ), dirty = false;
 		if ( ! form ) { return; }
+		var addMsgs = <?php echo wp_json_encode( $msgs ); ?>;
+		var ajaxUrl = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
 		var flag = document.querySelector( ".trp-ev-dirty" );
 		function markDirty() {
 			if ( dirty ) { return; }
@@ -858,6 +1081,90 @@ function trp_ev_script() {
 					}
 				} );
 				markDirty();
+			} );
+		}
+
+		// Add to this sheet: someone on the roster, or someone new.
+		var search = document.getElementById( "trp-ev-add-search" );
+		var msg = document.querySelector( ".trp-ev-add-msg" );
+		function say( text, bad ) {
+			if ( ! msg ) { return; }
+			msg.hidden = false;
+			msg.textContent = text;
+			msg.style.color = bad ? "#b32d2e" : "";
+		}
+		function post( data ) {
+			var body = new FormData();
+			body.append( "event", form.querySelector( "input[name=event]" ).value );
+			body.append( "_wpnonce", form.querySelector( "input[name=_wpnonce]" ).value );
+			Object.keys( data ).forEach( function ( k ) { body.append( k, data[ k ] ); } );
+			return fetch( ajaxUrl, { method: "POST", body: body, credentials: "same-origin" } )
+				.then( function ( r ) { return r.json().catch( function () { return null; } ); } );
+		}
+		function insertRow( res ) {
+			if ( form.querySelector( "input[name=\"shown[]\"][value=\"" + res.id + "\"]" ) ) {
+				say( addMsgs.already );
+				return;
+			}
+			var table = document.getElementById( res.youth ? "trp-ev-table-youth" : "trp-ev-table-adult" );
+			var body = table.querySelector( "tbody" );
+			var empty = body.querySelector( ".trp-ev-empty" );
+			if ( empty ) { empty.remove(); }
+			body.insertAdjacentHTML( "afterbegin", res.html );
+			var row = body.firstElementChild;
+			row.classList.add( "trp-ev-added" );
+			var details = table.closest( "details" );
+			if ( details ) { details.open = true; }
+			var opt = document.querySelector( "#trp-ev-add-people option[data-id=\"" + res.id + "\"]" );
+			if ( opt ) { opt.remove(); }
+			markDirty();
+			row.scrollIntoView( { block: "center" } );
+			say( addMsgs.added.replace( "%s", row.querySelector( "td a" ).textContent ) );
+		}
+		var addButton = document.getElementById( "trp-ev-add-button" );
+		function addPicked() {
+			var opt = document.querySelector( "#trp-ev-add-people option[value=\"" + search.value.replace( /"/g, "\\\"" ) + "\"]" );
+			if ( ! opt ) { say( addMsgs.pick, true ); return; }
+			say( addMsgs.adding );
+			post( { action: "trp_ev_add_row", person: opt.dataset.id } ).then( function ( res ) {
+				if ( ! res || ! res.success ) { say( res && res.data && res.data.message ? res.data.message : addMsgs.failed, true ); return; }
+				search.value = "";
+				insertRow( res.data );
+			} ).catch( function () { say( addMsgs.failed, true ); } );
+		}
+		if ( addButton ) {
+			addButton.addEventListener( "click", addPicked );
+			search.addEventListener( "keydown", function ( e ) {
+				if ( e.key === "Enter" ) { e.preventDefault(); addPicked(); }
+			} );
+		}
+		var newButton = document.getElementById( "trp-ev-new-button" );
+		var confirmSame = false;
+		if ( newButton ) {
+			[ "trp-ev-new-first", "trp-ev-new-last" ].forEach( function ( id ) {
+				document.getElementById( id ).addEventListener( "input", function () { confirmSame = false; } );
+			} );
+			newButton.addEventListener( "click", function () {
+				var v = function ( id ) { return document.getElementById( id ).value; };
+				say( addMsgs.adding );
+				post( {
+					action: "trp_ev_new_person",
+					first: v( "trp-ev-new-first" ),
+					last: v( "trp-ev-new-last" ),
+					type: v( "trp-ev-new-type" ),
+					status: v( "trp-ev-new-status" ),
+					bsa: v( "trp-ev-new-bsa" ),
+					confirm: confirmSame ? 1 : ""
+				} ).then( function ( res ) {
+					if ( ! res || ! res.success ) {
+						confirmSame = !! ( res && res.data && res.data.confirm );
+						say( res && res.data && res.data.message ? res.data.message : addMsgs.failed, true );
+						return;
+					}
+					confirmSame = false;
+					[ "trp-ev-new-first", "trp-ev-new-last", "trp-ev-new-bsa" ].forEach( function ( id ) { document.getElementById( id ).value = ""; } );
+					insertRow( res.data );
+				} ).catch( function () { say( addMsgs.failed, true ); } );
 			} );
 		}
 	} )();
