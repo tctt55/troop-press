@@ -161,8 +161,37 @@ function trp_el_render_ballots_cell( $item ) {
 
 function trp_el_statuses() {
 	return array(
-		'setup' => __( 'Being set up / voting', 'troop_press' ),
-		'final' => __( 'Results applied', 'troop_press' ),
+		'setup'   => __( 'Being set up / voting', 'troop_press' ),
+		'partial' => __( 'Results partly applied', 'troop_press' ),
+		'final'   => __( 'Results applied', 'troop_press' ),
+	);
+}
+
+/**
+ * Can candidates, voters, ballots and ties still change? Not once any result
+ * has been applied (partial) or all of them (final).
+ *
+ * @param array $election Election.
+ * @return bool
+ */
+function trp_el_is_open( $election ) {
+	return ! in_array( $election['status'], array( 'partial', 'final' ), true );
+}
+
+/**
+ * What has been applied so far (results applied in parts).
+ *
+ * @param array $election Election.
+ * @return array spl (bool), pl (candidate ID => patrol ID), osp (patrol ID, 0 = left where they are), backups (bool)
+ */
+function trp_el_applied( $election ) {
+	$applied = json_decode( (string) ( $election['applied'] ?? '' ), true );
+	$applied = is_array( $applied ) ? $applied : array();
+	return $applied + array(
+		'spl'     => false,
+		'pl'      => array(),
+		'osp'     => null,
+		'backups' => false,
 	);
 }
 
@@ -174,8 +203,8 @@ function trp_el_render_status_cell( $item ) {
 function trp_el_validate( $data, $id ) {
 	if ( $id ) {
 		$election = trp_el_get( $id );
-		if ( $election && 'final' === $election['status'] ) {
-			return array( __( 'The results of this election have been applied. Reopen it on its Results tab to change its settings.', 'troop_press' ) );
+		if ( $election && ! trp_el_is_open( $election ) ) {
+			return array( __( 'Results of this election have been applied. Reopen it on its Results tab to change its settings.', 'troop_press' ) );
 		}
 	}
 	return array();
@@ -542,6 +571,8 @@ function trp_el_messages() {
 		'tie'        => __( 'Tie decision saved.', 'troop_press' ),
 		'ties_clear' => __( 'Tie decisions cleared.', 'troop_press' ),
 		'applied'    => __( 'Results applied.', 'troop_press' ),
+		'applied_part' => __( 'Applied. The rest can be applied when you are ready; ballots stay locked until then.', 'troop_press' ),
+		'apply_none' => __( 'Nothing was selected to apply.', 'troop_press' ),
 		'reopened'   => __( 'Election reopened. Assignments and patrols already created were not changed.', 'troop_press' ),
 		'locked'     => __( 'The term being elected is locked, so results cannot be applied. Unlock it first.', 'troop_press' ),
 	);
@@ -597,11 +628,13 @@ function trp_el_render_manage( $key, $entity, $id ) {
 	$msg      = isset( $_GET['trp_el_msg'] ) ? sanitize_key( wp_unslash( $_GET['trp_el_msg'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$messages = trp_el_messages();
 	if ( isset( $messages[ $msg ] ) ) {
-		$type = in_array( $msg, array( 'cand_used', 'locked', 'cand_none', 'voter_used', 'voters_used' ), true ) ? 'warning' : 'success';
+		$type = in_array( $msg, array( 'cand_used', 'locked', 'cand_none', 'voter_used', 'voters_used', 'apply_none' ), true ) ? 'warning' : 'success';
 		echo '<div class="notice notice-' . esc_attr( $type ) . ' is-dismissible"><p>' . esc_html( $messages[ $msg ] ) . '</p></div>';
 	}
 	if ( 'final' === $election['status'] && 'results' !== $view ) {
 		echo '<div class="notice notice-info inline"><p>' . esc_html__( 'The results of this election have been applied, so it can no longer be changed. Reopen it on the Results tab if you need to.', 'troop_press' ) . '</p></div>';
+	} elseif ( 'partial' === $election['status'] && 'results' !== $view ) {
+		echo '<div class="notice notice-info inline"><p>' . esc_html__( 'Some results have been applied, so candidates, voters and ballots are locked. Apply the rest on the Results tab, or reopen the election there if you need to change something.', 'troop_press' ) . '</p></div>';
 	}
 
 	echo '<nav class="nav-tab-wrapper" style="margin-bottom:12px;">';
@@ -631,7 +664,7 @@ function trp_el_form_open( $election, $action, $extra = '' ) {
 
 function trp_el_view_setup( $election ) {
 	$id       = (int) $election['id'];
-	$editable = 'final' !== $election['status'];
+	$editable = trp_el_is_open( $election );
 	$pl_rule  = trp_el_pl_rule( $election['pl_method'] );
 	$cands    = trp_el_candidates( $id );
 	$races    = array(
@@ -918,7 +951,7 @@ function trp_el_ajax_voter_tick() {
 	$field = isset( $_POST['field'] ) ? sanitize_key( wp_unslash( $_POST['field'] ) ) : '';
 	$vid   = isset( $_POST['voter'] ) ? absint( $_POST['voter'] ) : 0;
 	$value = ! empty( $_POST['value'] ) ? 1 : 0;
-	if ( ! $election || 'final' === $election['status'] || ! isset( $columns[ $field ] ) ) {
+	if ( ! $election || ! trp_el_is_open( $election ) || ! isset( $columns[ $field ] ) ) {
 		wp_send_json_error( null, 400 );
 	}
 	$table = trp_el_table( 'voters' );
@@ -1339,7 +1372,7 @@ function trp_el_entry_grid( $name, $title, $cands, $osp, $count, $max, $selected
 
 function trp_el_view_enter( $election ) {
 	$id       = (int) $election['id'];
-	$editable = 'final' !== $election['status'];
+	$editable = trp_el_is_open( $election );
 	$cands    = trp_el_candidates( $id );
 	$ballots  = trp_el_ballots( $id );
 	$spl_rule = trp_el_spl_rule( $election['spl_method'] );
@@ -1863,7 +1896,7 @@ function trp_el_render_race( $result, $cands, $election, $title ) {
 			/* translators: 1: names, 2: number of places */
 			echo '<p><strong>' . esc_html( sprintf( _n( 'Tie: %1$s. Choose who is elected (%2$d place).', 'Tie: %1$s. Choose who is elected (%2$d places).', $tie['need'], 'troop_press' ), implode( ', ', $names ), $tie['need'] ) ) . '</strong></p>';
 		}
-		if ( 'final' !== $election['status'] ) {
+		if ( trp_el_is_open( $election ) ) {
 			trp_el_form_open( $election, 'trp_el_tiebreak' );
 			echo '<input type="hidden" name="key" value="' . esc_attr( $tie['key'] ) . '">';
 			$type = 'drop' === $tie['kind'] || 1 === (int) $tie['need'] ? 'radio' : 'checkbox';
@@ -1934,7 +1967,7 @@ function trp_el_view_results( $election ) {
 	}
 	echo '</div>';
 
-	if ( 'final' !== $election['status'] && ! empty( json_decode( (string) $election['tiebreaks'], true ) ) ) {
+	if ( trp_el_is_open( $election ) && ! empty( json_decode( (string) $election['tiebreaks'], true ) ) ) {
 		trp_el_form_open( $election, 'trp_el_tiebreak', ' class="trp-el-inline" onsubmit="return confirm(' . esc_attr( wp_json_encode( __( 'Clear all tie decisions?', 'troop_press' ) ) ) . ');"' );
 		echo '<input type="hidden" name="clear" value="1">';
 		submit_button( __( 'Clear tie decisions', 'troop_press' ), 'secondary small', '', false );
@@ -1982,56 +2015,99 @@ function trp_el_apply_box( $election, $results, $groups ) {
 		return;
 	}
 
-	/* translators: %s: term label */
-	echo '<p>' . esc_html( sprintf( __( 'Creates the assignments for %s. Anything already there is left alone.', 'troop_press' ), trp_term_label( $election['term_start'] ) ) ) . '</p>';
-	trp_el_form_open( $election, 'trp_el_apply', ' onsubmit="return confirm(' . esc_attr( wp_json_encode( __( 'Apply these results?', 'troop_press' ) ) ) . ');"' );
+	$applied = trp_el_applied( $election );
+	$patrols = trp_admin_patrol_options();
+	$pname   = function ( $pid ) use ( $patrols ) {
+		return isset( $patrols[ $pid ] ) ? $patrols[ $pid ] : '#' . $pid;
+	};
+
+	if ( 'partial' === $election['status'] ) {
+		echo '<p>' . esc_html__( 'Part of the results have been applied. Apply the rest below when you are ready.', 'troop_press' ) . '</p>';
+	} else {
+		/* translators: %s: term label */
+		echo '<p>' . esc_html( sprintf( __( 'Creates the assignments for %s. Anything already there is left alone. You can apply patrols now and others later (e.g. once they have names); ballots are locked once anything is applied.', 'troop_press' ), trp_term_label( $election['term_start'] ) ) ) . '</p>';
+	}
+	trp_el_form_open( $election, 'trp_el_apply', ' id="trp-el-apply-form" onsubmit="return confirm(' . esc_attr( wp_json_encode( __( 'Apply the selected results?', 'troop_press' ) ) ) . ');"' );
 
 	if ( $results['spl']['winners'] ) {
-		/* translators: %s: name */
-		printf( '<p><label><input type="checkbox" name="do_spl" value="1" checked> %s</label></p>', esc_html( sprintf( __( 'Make %s Senior Patrol Leader', 'troop_press' ), trp_el_name( $cands[ $results['spl']['winners'][0] ] ) ) ) );
+		$spl_name = trp_el_name( $cands[ $results['spl']['winners'][0] ] );
+		if ( $applied['spl'] ) {
+			/* translators: %s: name */
+			echo '<p>✓ ' . esc_html( sprintf( __( '%s made Senior Patrol Leader.', 'troop_press' ), $spl_name ) ) . '</p>';
+		} else {
+			/* translators: %s: name */
+			printf( '<p><label><input type="checkbox" name="do_spl" value="1" checked> %s</label></p>', esc_html( sprintf( __( 'Make %s Senior Patrol Leader', 'troop_press' ), $spl_name ) ) );
+		}
 	}
 
-	$patrols = trp_admin_patrol_options();
 	if ( 'pool' === $results['pl_scope'] && ! empty( $results['pl'][0]['winners'] ) ) {
-		echo '<p><label><input type="checkbox" name="do_pl" value="1" checked> ' . esc_html__( 'Make the winners Patrol Leaders, with these patrols:', 'troop_press' ) . '</label></p>';
+		echo '<p><strong>' . esc_html__( 'Patrol Leaders and their patrols', 'troop_press' ) . '</strong> <span class="trp-el-muted">' . esc_html__( '(leave any on "Not yet" to apply them later)', 'troop_press' ) . '</span></p>';
 		echo '<table class="form-table" role="presentation" style="max-width:760px">';
 		foreach ( $results['pl'][0]['winners'] as $cid ) {
 			$name = trp_el_name( $cands[ $cid ] );
 			echo '<tr><th scope="row">' . esc_html( $name ) . '</th><td>';
-			echo '<select name="patrol[' . (int) $cid . ']">';
+			if ( isset( $applied['pl'][ $cid ] ) ) {
+				/* translators: %s: patrol name */
+				echo '✓ ' . esc_html( sprintf( __( 'Patrol Leader of %s', 'troop_press' ), $pname( (int) $applied['pl'][ $cid ] ) ) );
+				echo '</td></tr>';
+				continue;
+			}
+			echo '<select name="patrol[' . (int) $cid . ']" class="trp-el-patrol-choice">';
+			echo '<option value="later">' . esc_html__( '— Not yet —', 'troop_press' ) . '</option>';
 			echo '<option value="new">' . esc_html__( 'New patrol, named:', 'troop_press' ) . '</option>';
 			foreach ( $patrols as $pid => $label ) {
 				echo '<option value="' . (int) $pid . '">' . esc_html( $label ) . '</option>';
 			}
 			echo '</select> ';
 			/* translators: %s: patrol leader's name */
-			echo '<input type="text" name="new_name[' . (int) $cid . ']" value="' . esc_attr( sprintf( __( '%s\'s Patrol', 'troop_press' ), $name ) ) . '" maxlength="100" class="regular-text">';
-			echo '<p class="description">' . esc_html__( 'The patrol leader picks the name later: rename it under Patrols.', 'troop_press' ) . '</p>';
+			echo '<span class="trp-el-new-name" hidden><input type="text" name="new_name[' . (int) $cid . ']" value="" placeholder="' . esc_attr( sprintf( __( '%s\'s Patrol', 'troop_press' ), $name ) ) . '" maxlength="100" class="regular-text" aria-label="' . esc_attr( sprintf( /* translators: %s: name */ __( 'New patrol name for %s', 'troop_press' ), $name ) ) . '"></span>';
 			echo '</td></tr>';
 		}
 		if ( ! empty( $groups['osp'] ) ) {
-			echo '<tr><th scope="row">' . esc_html__( 'Move to OS Patrol', 'troop_press' ) . '</th><td><select name="osp_patrol"><option value="0">' . esc_html__( '— Leave them where they are —', 'troop_press' ) . '</option>';
-			foreach ( $patrols as $pid => $label ) {
-				echo '<option value="' . (int) $pid . '">' . esc_html( $label ) . '</option>';
+			echo '<tr><th scope="row">' . esc_html__( 'Move to OS Patrol', 'troop_press' ) . '</th><td>';
+			if ( null !== $applied['osp'] ) {
+				echo '✓ ' . esc_html( $applied['osp'] ? sprintf( /* translators: %s: patrol name */ __( 'Placed in %s', 'troop_press' ), $pname( (int) $applied['osp'] ) ) : __( 'Left where they are', 'troop_press' ) );
+			} else {
+				echo '<select name="osp_patrol"><option value="later">' . esc_html__( '— Not yet —', 'troop_press' ) . '</option><option value="0">' . esc_html__( 'Leave them where they are', 'troop_press' ) . '</option>';
+				foreach ( $patrols as $pid => $label ) {
+					echo '<option value="' . (int) $pid . '">' . esc_html( $label ) . '</option>';
+				}
+				echo '</select>';
 			}
-			echo '</select></td></tr>';
+			echo '</td></tr>';
 		}
 		echo '</table>';
 		if ( ! (int) $election['anonymous'] ) {
 			/* translators: %s: term label */
-			echo '<p><label><input type="checkbox" name="do_place" value="1" checked> ' . esc_html( sprintf( __( 'Place scouts in these patrols for %s (as shown above; scouts already placed in that term are moved)', 'troop_press' ), trp_term_label( $election['term_start'] ) ) ) . '</label></p>';
+			echo '<p><label><input type="checkbox" name="do_place" value="1" checked> ' . esc_html( sprintf( __( 'Place scouts in the patrols being applied now, for %s (as shown above; scouts already placed in that term are moved)', 'troop_press' ), trp_term_label( $election['term_start'] ) ) ) . '</label></p>';
 		}
+		?>
+		<script>
+		document.querySelectorAll( "#trp-el-apply-form .trp-el-patrol-choice" ).forEach( function ( select ) {
+			var box = select.parentNode.querySelector( ".trp-el-new-name" );
+			function sync() {
+				box.hidden = select.value !== "new";
+				if ( box.hidden ) { box.querySelector( "input" ).value = ""; }
+			}
+			select.addEventListener( "change", sync );
+			sync();
+		} );
+		</script>
+		<?php
 	} elseif ( 'patrol' === $results['pl_scope'] ) {
 		$any = false;
 		foreach ( $results['pl'] as $r ) {
-			$any = $any || $r['winners'];
+			$any = $any || ( $r['winners'] && ! isset( $applied['pl'][ $r['winners'][0] ] ) );
+		}
+		if ( ! $any && $applied['pl'] ) {
+			echo '<p>✓ ' . esc_html__( 'Patrol Leaders made.', 'troop_press' ) . '</p>';
 		}
 		if ( $any ) {
 			echo '<p><label><input type="checkbox" name="do_pl" value="1" checked> ' . esc_html__( 'Make each patrol\'s winner its Patrol Leader', 'troop_press' ) . '</label></p>';
 		}
 	}
 
-	$backups = trp_el_backup_plan( $election, $results );
+	$backups = $applied['backups'] ? array() : trp_el_backup_plan( $election, $results );
 	if ( $backups ) {
 		$labels = trp_app_statuses();
 		echo '<p><strong>' . esc_html__( 'Backup applications ("Waiting on Election") from candidates will change:', 'troop_press' ) . '</strong></p><ul style="list-style:disc;padding-left:1.5em">';
@@ -2042,8 +2118,19 @@ function trp_el_apply_box( $election, $results, $groups ) {
 		echo '</ul>';
 	}
 
-	submit_button( __( 'Apply results', 'troop_press' ), 'primary', '', false );
-	echo '</form></div>';
+	submit_button( 'partial' === $election['status'] ? __( 'Apply selected', 'troop_press' ) : __( 'Apply results', 'troop_press' ), 'primary', '', false );
+	echo '</form>';
+
+	if ( 'partial' === $election['status'] ) {
+		echo '<p style="margin-top:14px" class="trp-el-muted">' . esc_html__( 'Not applying the rest through TroopPress? Mark the election done, or reopen it to change ballots (what was applied stays).', 'troop_press' ) . '</p><p>';
+		trp_el_form_open( $election, 'trp_el_finish', ' class="trp-el-inline" onsubmit="return confirm(' . esc_attr( wp_json_encode( __( 'Mark this election done? Anything not applied yet is left as it is.', 'troop_press' ) ) ) . ');"' );
+		submit_button( __( 'Mark as done', 'troop_press' ), 'secondary', '', false );
+		echo '</form> ';
+		trp_el_form_open( $election, 'trp_el_reopen', ' class="trp-el-inline" onsubmit="return confirm(' . esc_attr( wp_json_encode( __( 'Reopen this election? Assignments and patrols already created stay as they are.', 'troop_press' ) ) ) . ');"' );
+		submit_button( __( 'Reopen election', 'troop_press' ), 'secondary', '', false );
+		echo '</form></p>';
+	}
+	echo '</div>';
 }
 
 /* ----- Handlers ----- */
@@ -2064,7 +2151,7 @@ function trp_el_request( $editable = true ) {
 	if ( ! $election ) {
 		wp_die( esc_html__( 'Election not found.', 'troop_press' ) );
 	}
-	if ( $editable && 'final' === $election['status'] ) {
+	if ( $editable && ! trp_el_is_open( $election ) ) {
 		wp_safe_redirect( trp_el_url( $id ) );
 		exit;
 	}
@@ -2422,7 +2509,7 @@ function trp_el_ajax_ballot_quick() {
 		wp_send_json_error( array( 'message' => __( 'Your session may have expired. Reload the page.', 'troop_press' ) ), 403 );
 	}
 	$election = trp_el_get( $eid );
-	if ( ! $election || 'final' === $election['status'] || (int) $election['anonymous'] ) {
+	if ( ! $election || ! trp_el_is_open( $election ) || (int) $election['anonymous'] ) {
 		wp_send_json_error( array( 'message' => __( 'This election cannot take ballots now.', 'troop_press' ) ), 400 );
 	}
 	// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated against candidate IDs.
@@ -2497,7 +2584,15 @@ add_action( 'admin_post_trp_el_tiebreak', 'trp_el_handle_tiebreak' );
 function trp_el_handle_reopen() {
 	global $wpdb;
 	$election = trp_el_request( false );
-	$wpdb->update( trp_el_table( 'elections' ), array( 'status' => 'setup' ), array( 'id' => (int) $election['id'] ) );
+	// What was applied stays; applying again leaves existing assignments alone.
+	$wpdb->update(
+		trp_el_table( 'elections' ),
+		array(
+			'status'  => 'setup',
+			'applied' => null,
+		),
+		array( 'id' => (int) $election['id'] )
+	);
 	trp_el_done( $election, 'results', 'reopened' );
 }
 add_action( 'admin_post_trp_el_reopen', 'trp_el_handle_reopen' );
@@ -2601,8 +2696,11 @@ function trp_el_backup_plan( $election, $results ) {
 
 function trp_el_handle_apply() {
 	global $wpdb;
-	$election = trp_el_request();
-	$term     = $election['term_start'];
+	$election = trp_el_request( false );
+	if ( 'final' === $election['status'] ) {
+		trp_el_done( $election, 'results', '' );
+	}
+	$term = $election['term_start'];
 	if ( trp_term_is_locked( $term ) ) {
 		trp_el_done( $election, 'results', 'locked' );
 	}
@@ -2618,73 +2716,128 @@ function trp_el_handle_apply() {
 	$cands   = $results['cands'];
 	$members = $wpdb->prefix . 'trp_patrol_members';
 	$patrols = $wpdb->prefix . 'trp_patrols';
+	$applied = trp_el_applied( $election );
+	$did     = 0; // Parts applied in this request.
 
 	// phpcs:disable WordPress.Security.NonceVerification.Missing -- checked in trp_el_request().
-	if ( ! empty( $_POST['do_spl'] ) && $results['spl']['winners'] ) {
+	if ( ! empty( $_POST['do_spl'] ) && $results['spl']['winners'] && ! $applied['spl'] ) {
 		trp_el_assign( $term, (int) $cands[ $results['spl']['winners'][0] ]['roster_id'], trp_el_race_position_id( 'spl' ) );
+		$applied['spl'] = true;
+		++$did;
 	}
 
 	$pl_pos = trp_el_race_position_id( 'pl' );
-	if ( ! empty( $_POST['do_pl'] ) ) {
-		if ( 'pool' === $results['pl_scope'] ) {
-			$groups   = ! (int) $election['anonymous'] ? trp_el_placement( $election, $results ) : array();
-			$place    = ! empty( $_POST['do_place'] ) && $groups;
-			$put      = function ( $roster_id, $patrol_id ) use ( $wpdb, $members, $term ) {
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				$wpdb->query( $wpdb->prepare( "INSERT INTO {$members} (term_start, patrol_id, roster_id) VALUES (%s, %d, %d) ON DUPLICATE KEY UPDATE patrol_id = VALUES(patrol_id)", $term, $patrol_id, $roster_id ) );
-			};
-			foreach ( $results['pl'][0]['winners'] as $cid ) {
-				$choice = isset( $_POST['patrol'][ $cid ] ) ? sanitize_text_field( wp_unslash( $_POST['patrol'][ $cid ] ) ) : 'new';
-				$pid    = ctype_digit( $choice ) ? (int) $choice : 0;
-				if ( $pid && ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$patrols} WHERE id = %d", $pid ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-					$pid = 0;
-				}
-				if ( ! $pid ) {
-					$name = isset( $_POST['new_name'][ $cid ] ) ? mb_substr( sanitize_text_field( wp_unslash( $_POST['new_name'][ $cid ] ) ), 0, 100 ) : '';
-					/* translators: %s: patrol leader's name */
-					$name = '' !== $name ? $name : sprintf( __( '%s\'s Patrol', 'troop_press' ), trp_el_name( $cands[ $cid ] ) );
-					$wpdb->insert(
-						$patrols,
-						array(
-							'name'      => $name,
-							'section'   => 'RSP',
-							'is_active' => 1,
-						),
-						array( '%s', '%s', '%d' )
-					);
-					$pid = (int) $wpdb->insert_id;
-				}
-				trp_el_assign( $term, (int) $cands[ $cid ]['roster_id'], $pl_pos, $pid );
-				if ( $place ) {
-					foreach ( $groups[ $cid ] as $rid ) {
-						$put( (int) $rid, $pid );
-					}
+	if ( 'pool' === $results['pl_scope'] ) {
+		$groups = ! (int) $election['anonymous'] ? trp_el_placement( $election, $results ) : array();
+		$place  = ! empty( $_POST['do_place'] ) && $groups;
+		$put    = function ( $roster_id, $patrol_id ) use ( $wpdb, $members, $term ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( $wpdb->prepare( "INSERT INTO {$members} (term_start, patrol_id, roster_id) VALUES (%s, %d, %d) ON DUPLICATE KEY UPDATE patrol_id = VALUES(patrol_id)", $term, $patrol_id, $roster_id ) );
+		};
+		foreach ( $results['pl'][0]['winners'] as $cid ) {
+			if ( isset( $applied['pl'][ $cid ] ) ) {
+				continue; // Applied earlier.
+			}
+			$choice = isset( $_POST['patrol'][ $cid ] ) ? sanitize_text_field( wp_unslash( $_POST['patrol'][ $cid ] ) ) : 'later';
+			if ( 'later' === $choice ) {
+				continue;
+			}
+			$pid = ctype_digit( $choice ) ? (int) $choice : 0;
+			if ( $pid && ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$patrols} WHERE id = %d", $pid ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$pid = 0;
+			}
+			if ( ! $pid ) {
+				$name = isset( $_POST['new_name'][ $cid ] ) ? mb_substr( sanitize_text_field( wp_unslash( $_POST['new_name'][ $cid ] ) ), 0, 100 ) : '';
+				/* translators: %s: patrol leader's name */
+				$name = '' !== $name ? $name : sprintf( __( '%s\'s Patrol', 'troop_press' ), trp_el_name( $cands[ $cid ] ) );
+				$wpdb->insert(
+					$patrols,
+					array(
+						'name'      => $name,
+						'section'   => 'RSP',
+						'is_active' => 1,
+					),
+					array( '%s', '%s', '%d' )
+				);
+				$pid = (int) $wpdb->insert_id;
+			}
+			trp_el_assign( $term, (int) $cands[ $cid ]['roster_id'], $pl_pos, $pid );
+			if ( $place && isset( $groups[ $cid ] ) ) {
+				foreach ( $groups[ $cid ] as $rid ) {
+					$put( (int) $rid, $pid );
 				}
 			}
-			$osp = isset( $_POST['osp_patrol'] ) ? absint( $_POST['osp_patrol'] ) : 0;
-			if ( $place && $osp && $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$patrols} WHERE id = %d", $osp ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$applied['pl'][ $cid ] = $pid;
+			++$did;
+		}
+		if ( null === $applied['osp'] && ! empty( $groups['osp'] ) && isset( $_POST['osp_patrol'] ) && 'later' !== $_POST['osp_patrol'] ) {
+			$osp = absint( $_POST['osp_patrol'] );
+			if ( ! $osp ) {
+				$applied['osp'] = 0; // Left where they are.
+				++$did;
+			} elseif ( $place && $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$patrols} WHERE id = %d", $osp ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				foreach ( $groups['osp'] as $rid ) {
 					$put( (int) $rid, $osp );
 				}
+				$applied['osp'] = $osp;
+				++$did;
 			}
-		} else {
-			foreach ( $results['pl'] as $patrol_id => $r ) {
-				if ( $r['winners'] ) {
-					trp_el_assign( $term, (int) $cands[ $r['winners'][0] ]['roster_id'], $pl_pos, (int) $patrol_id );
-				}
+		}
+	} elseif ( ! empty( $_POST['do_pl'] ) ) {
+		foreach ( $results['pl'] as $patrol_id => $r ) {
+			if ( $r['winners'] && ! isset( $applied['pl'][ $r['winners'][0] ] ) ) {
+				trp_el_assign( $term, (int) $cands[ $r['winners'][0] ]['roster_id'], $pl_pos, (int) $patrol_id );
+				$applied['pl'][ $r['winners'][0] ] = (int) $patrol_id;
+				++$did;
 			}
 		}
 	}
 	// phpcs:enable
 
-	// Backup applications from candidates.
-	$apps = $wpdb->prefix . 'trp_applications';
-	foreach ( trp_el_backup_plan( $election, $results ) as $b ) {
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( $wpdb->prepare( "UPDATE {$apps} SET status = %s, reviewer_notes = TRIM(CONCAT(COALESCE(reviewer_notes, ''), '\n', %s)), updated_at = %s WHERE id = %d AND status = 'pending_election'", $b['status'], $b['note'], current_time( 'mysql', true ), $b['id'] ) );
+	if ( ! $did ) {
+		trp_el_done( $election, 'results', 'apply_none' );
 	}
 
-	$wpdb->update( trp_el_table( 'elections' ), array( 'status' => 'final' ), array( 'id' => (int) $election['id'] ) );
-	trp_el_done( $election, 'results', 'applied' );
+	// Backup applications from candidates (once, with the first part applied).
+	if ( ! $applied['backups'] ) {
+		$apps = $wpdb->prefix . 'trp_applications';
+		foreach ( trp_el_backup_plan( $election, $results ) as $b ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( $wpdb->prepare( "UPDATE {$apps} SET status = %s, reviewer_notes = TRIM(CONCAT(COALESCE(reviewer_notes, ''), '\n', %s)), updated_at = %s WHERE id = %d AND status = 'pending_election'", $b['status'], $b['note'], current_time( 'mysql', true ), $b['id'] ) );
+		}
+		$applied['backups'] = true;
+	}
+
+	// Done when every part has been applied.
+	$complete = ! $results['spl']['winners'] || $applied['spl'];
+	foreach ( $results['pl'] as $r ) {
+		foreach ( 'pool' === $results['pl_scope'] ? $r['winners'] : array_slice( $r['winners'], 0, 1 ) as $cid ) {
+			$complete = $complete && isset( $applied['pl'][ $cid ] );
+		}
+	}
+	if ( 'pool' === $results['pl_scope'] && ! empty( $groups['osp'] ) ) {
+		$complete = $complete && null !== $applied['osp'];
+	}
+
+	$wpdb->update(
+		trp_el_table( 'elections' ),
+		array(
+			'status'  => $complete ? 'final' : 'partial',
+			'applied' => wp_json_encode( $applied ),
+		),
+		array( 'id' => (int) $election['id'] )
+	);
+	trp_el_done( $election, 'results', $complete ? 'applied' : 'applied_part' );
 }
 add_action( 'admin_post_trp_el_apply', 'trp_el_handle_apply' );
+
+/** Partly applied election: mark it done without applying the rest. */
+function trp_el_handle_finish() {
+	global $wpdb;
+	$election = trp_el_request( false );
+	if ( 'partial' === $election['status'] ) {
+		$wpdb->update( trp_el_table( 'elections' ), array( 'status' => 'final' ), array( 'id' => (int) $election['id'] ) );
+	}
+	trp_el_done( $election, 'results', 'applied' );
+}
+add_action( 'admin_post_trp_el_finish', 'trp_el_handle_finish' );

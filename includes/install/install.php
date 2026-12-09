@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Bump this whenever the table definitions below change.
-define( 'TRP_DB_VERSION', '1.10.0' ); // 1.10.0: non-camping nights (events), missed nights (attendance).
+define( 'TRP_DB_VERSION', '1.11.0' ); // 1.11.0: elections.applied (results applied in parts).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -347,6 +347,7 @@ function trp_create_election_tables( $charset ) {
   max_ranks tinyint(3) unsigned NOT NULL DEFAULT 4,
   pl_patrols varchar(255) DEFAULT NULL,
   tiebreaks text DEFAULT NULL,
+  applied text DEFAULT NULL,
   created_at datetime DEFAULT NULL,
   updated_at datetime DEFAULT NULL,
   PRIMARY KEY  (id),
