@@ -157,6 +157,7 @@ function trp_admin_entities() {
 				'bulk'     => false,
 				'primary'  => 'first_name',
 				'link_columns' => array( 'last_name' ),
+				'mobile_with'  => array( 'last_name' ), // Phones show "First Last" in the one visible column.
 				'columns'  => array(
 					'active'      => __( 'Active', 'troop_press' ),
 					'first_name'  => __( 'First Name', 'troop_press' ),

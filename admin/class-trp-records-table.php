@@ -74,6 +74,12 @@ class TRP_Records_Table extends WP_List_Table {
 		// The primary column, plus any in 'link_columns' (e.g. last name beside first name), links to the record.
 		$links = isset( $this->entity['list']['link_columns'] ) ? (array) $this->entity['list']['link_columns'] : array();
 		if ( $column_name === $this->entity['list']['primary'] || in_array( $column_name, $links, true ) ) {
+			// Phones show only the primary column, so it also carries 'mobile_with' (the roster's last name).
+			if ( $column_name === $this->entity['list']['primary'] && ! empty( $this->entity['list']['mobile_with'] ) ) {
+				foreach ( (array) $this->entity['list']['mobile_with'] as $extra ) {
+					$html .= '<span class="trp-mobile-only"> ' . trp_admin_render_cell( $this->entity, $item, $extra ) . '</span>';
+				}
+			}
 			$html = sprintf(
 				'<strong><a class="row-title" href="%s">%s</a></strong>',
 				// To the record's view page when it has one (e.g. a person's profile), else Edit.

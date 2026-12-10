@@ -31,6 +31,7 @@ require_once __DIR__ . '/history-import.php';
 require_once __DIR__ . '/imports.php';
 require_once __DIR__ . '/import-my-scouting.php';
 require_once __DIR__ . '/roster-merge.php';
+require_once __DIR__ . '/import-por-history.php';
 
 /* ----- URLs and request helpers ----- */
 
@@ -987,7 +988,13 @@ function trp_admin_roster_assets() {
 .trp-switch input:focus-visible+.trp-switch-track{outline:2px solid var(--wp-admin-theme-color,#2271b1);outline-offset:2px}
 .trp-switch input:disabled+.trp-switch-track{opacity:.6}
 .wp-list-table tr.trp-row-inactive td:not(.column-active),.wp-list-table tr.trp-row-inactive td:not(.column-active) a{color:#a7aaad}
-.wp-list-table tr.trp-row-inactive td.column-primary .row-actions a{color:#a7aaad}'
+.wp-list-table tr.trp-row-inactive td.column-primary .row-actions a{color:#a7aaad}
+.trp-mobile-only{display:none}
+@media screen and (max-width:782px){
+.trp-mobile-only{display:inline}
+.wp-list-table tr:not(.inline-edit-row):not(.no-items) td.column-active::before{display:none}
+.wp-list-table td.column-active{padding-left:8px!important;padding-right:0!important;width:44px!important}
+}'
 	);
 
 	wp_register_script( 'trp-roster-list', false, array(), TRP_VERSION, true );
