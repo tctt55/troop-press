@@ -162,7 +162,7 @@ function trp_profile_render( $key, $entity, $id ) {
 
 		<?php if ( $is_youth || $was_youth ) : ?>
 			<section class="trp-profile-card trp-profile-timeline">
-				<h2><?php esc_html_e( 'Timeline', 'troop_press' ); ?></h2>
+				<h2 class="trp-profile-tl-head"><span><?php esc_html_e( 'Timeline', 'troop_press' ); ?></span><span class="trp-profile-tl-name"><?php echo esc_html( $full ); ?></span></h2>
 				<?php trp_timeline_render( $id ); ?>
 			</section>
 		<?php endif; ?>
@@ -529,6 +529,8 @@ function trp_profile_styles() {
 		.trp-profile-dl dd { margin: 0; }
 		.trp-profile-empty { color: #646970; margin: 0; }
 		.trp-profile-timeline { margin-bottom: 16px; }
+		.trp-profile-tl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+		.trp-profile-tl-name { font-weight: 600; color: #50575e; text-align: right; }
 		.trp-profile-next { color: #50575e; margin: 10px 0 0; }
 		.trp-profile-addrank { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 		.trp-profile-remove { color: #b32d2e !important; }

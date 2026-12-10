@@ -141,14 +141,39 @@ function trp_timeline_data( $roster_id ) {
 		}
 	}
 
-	// Youth positions of responsibility.
+	// Youth positions of responsibility, drawn as the main (parent) position:
+	// a sub-position counts as its parent, and the bubble shows the parent's
+	// abbreviation. Back-to-back or overlapping runs of the same one merge.
 	$positions = array();
-	foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT a.term_start, a.start_date, a.end_date, a.position_id, p.name AS patrol FROM {$P}trp_assignments a LEFT JOIN {$P}trp_patrols p ON p.id = a.patrol_id LEFT JOIN {$P}trp_positions pos ON pos.id = a.position_id WHERE a.roster_id = %d AND ( pos.category IS NULL OR pos.category <> 'adult' ) ORDER BY a.term_start, a.sort_order", $roster_id ), ARRAY_A ) as $row ) {
-		$positions[] = array(
-			'title' => trp_app_position_title( $row['position_id'] ) . ( $row['patrol'] ? ' – ' . $row['patrol'] : '' ),
+	$rows      = $wpdb->get_results( $wpdb->prepare( "SELECT a.term_start, a.start_date, a.end_date, a.position_id, p.name AS patrol, pos.title, pos.abbreviation, pp.title AS parent_title, pp.abbreviation AS parent_abbr, COALESCE(pp.id, pos.id) AS main_id FROM {$P}trp_assignments a LEFT JOIN {$P}trp_patrols p ON p.id = a.patrol_id LEFT JOIN {$P}trp_positions pos ON pos.id = a.position_id LEFT JOIN {$P}trp_positions pp ON pp.id = pos.parent_id WHERE a.roster_id = %d AND ( COALESCE(pp.category, pos.category) IS NULL OR COALESCE(pp.category, pos.category) <> 'adult' ) ORDER BY COALESCE(a.start_date, a.term_start), a.sort_order", $roster_id ), ARRAY_A );
+	foreach ( $rows as $row ) {
+		$main  = null !== $row['parent_title'] ? $row['parent_title'] : $row['title'];
+		$short = null !== $row['parent_title'] ? $row['parent_abbr'] : $row['abbreviation'];
+		if ( null === $main ) {
+			$main = trp_app_position_title( $row['position_id'] );
+		}
+		$item = array(
+			'key'   => $row['main_id'] . '|' . $row['patrol'],
+			'abbr'  => $short ? $short : $main,
+			'title' => $main . ( $row['patrol'] ? ' – ' . $row['patrol'] : '' ),
+			'subs'  => null !== $row['parent_title'] && $row['title'] ? array( $row['title'] ) : array(),
 			'start' => $row['start_date'] ? $row['start_date'] : $row['term_start'],
 			'end'   => $row['end_date'] ? $row['end_date'] : trp_term_for_date( $row['term_start'] )['end'],
 		);
+		$merged = false;
+		foreach ( $positions as &$po ) {
+			if ( $po['key'] === $item['key'] && $item['start'] <= gmdate( 'Y-m-d', strtotime( $po['end'] . ' +1 day UTC' ) ) && $item['end'] >= trp_timeline_add_days( $po['start'], -1 ) ) {
+				$po['start'] = min( $po['start'], $item['start'] );
+				$po['end']   = max( $po['end'], $item['end'] );
+				$po['subs']  = array_values( array_unique( array_merge( $po['subs'], $item['subs'] ) ) );
+				$merged      = true;
+				break;
+			}
+		}
+		unset( $po );
+		if ( ! $merged ) {
+			$positions[] = $item;
+		}
 	}
 
 	// Events attended or registered for.
@@ -270,7 +295,7 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 	}
 	$first = min( $starts );
 	$t0    = substr( $first, 5, 2 ) >= '07' ? substr( $first, 0, 4 ) . '-07-01' : substr( $first, 0, 4 ) . '-01-01';
-	$ends  = array_merge( array( $today ), wp_list_pluck( $d['events'], 'date' ), $future ? array( end( $future )['to'] ) : array() );
+	$ends  = array_merge( array( $today ), wp_list_pluck( $d['events'], 'date' ), wp_list_pluck( $d['patrols'], 'end' ), wp_list_pluck( $d['positions'], 'end' ), $future ? array( end( $future )['to'] ) : array() );
 	$t1    = gmdate( 'Y-m-01', strtotime( max( $ends ) . ' +3 months UTC' ) );
 	$span  = strtotime( $t1 ) - strtotime( $t0 );
 	$x     = function ( $date ) use ( $t0, $span ) {
@@ -281,6 +306,30 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 	};
 	$clip  = function ( $date ) use ( $today ) {
 		return min( $date, $today );
+	};
+	// A term bar: solid up to today, hatched for the part still to come.
+	$term  = function ( $start, $end ) use ( $x, $w, $today ) {
+		$style = 'left:' . $x( $start ) . '%;width:' . $w( $start, $end ) . '%';
+		if ( $start > $today ) {
+			return array( ' is-future', $style );
+		}
+		if ( $end > $today ) {
+			$cut = round( ( $x( $today ) - $x( $start ) ) / max( 0.2, $x( $end ) - $x( $start ) ) * 100, 2 );
+			return array( ' is-open', $style . ';--cut:' . $cut . '%' );
+		}
+		return array( '', $style );
+	};
+	$when  = function ( $start, $end, $fmt ) use ( $today ) {
+		if ( $start > $today ) {
+			/* translators: 1: from, 2: to */
+			return sprintf( __( 'upcoming · %1$s to %2$s', 'troop_press' ), $fmt( $start ), $fmt( $end ) );
+		}
+		if ( $end > $today ) {
+			/* translators: 1: from, 2: planned end */
+			return sprintf( __( '%1$s to now · through %2$s', 'troop_press' ), $fmt( $start ), $fmt( $end ) );
+		}
+		/* translators: 1: from, 2: to */
+		return sprintf( __( '%1$s to %2$s', 'troop_press' ), $fmt( $start ), $fmt( $end ) );
 	};
 
 	$grid  = '';
@@ -311,11 +360,10 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 		$html .= $mark( 'trp-tl-join', 'left:' . $x( $joined ) . '%', sprintf( __( 'Joined %s', 'troop_press' ), trp_timeline_day( $joined ) ) );
 	}
 	foreach ( $d['patrols'] as $pt ) {
-		$end   = $clip( $pt['end'] );
-		$open  = $pt['end'] >= $today;
-		/* translators: 1: patrol, 2: from, 3: to */
-		$tip   = sprintf( __( '%1$s patrol · %2$s to %3$s', 'troop_press' ), $pt['name'], trp_timeline_month( $pt['start'] ), $open ? __( 'now', 'troop_press' ) : trp_timeline_month( $pt['end'] ) );
-		$html .= $mark( 'trp-tl-bar', 'left:' . $x( $pt['start'] ) . '%;width:' . $w( $pt['start'], $end ) . '%', $tip, $pt['name'] );
+		list( $cls, $style ) = $term( $pt['start'], $pt['end'] );
+		/* translators: 1: patrol, 2: dates */
+		$tip   = sprintf( __( '%1$s patrol · %2$s', 'troop_press' ), $pt['name'], $when( $pt['start'], $pt['end'], 'trp_timeline_month' ) );
+		$html .= $mark( 'trp-tl-bar' . $cls, $style, $tip, $pt['name'] );
 	}
 	$out = $lane( 'trp-tl-pat', __( 'Patrol', 'troop_press' ), '', $html );
 
@@ -337,7 +385,7 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 	foreach ( $future as $f ) {
 		/* translators: 1: rank, 2: days, 3: previous rank or "joining", 4: number of scouts, 5: month */
 		$tip   = sprintf( __( '%1$s not earned yet · troop median %2$d days after %3$s (%4$d scouts) · typical %5$s', 'troop_press' ), $name( $f['level'] ), $f['days'], $f['after'], $f['n'], trp_timeline_month( $f['to'] ) );
-		$html .= $mark( 'trp-tl-seg is-future', 'left:' . $x( $f['from'] ) . '%;width:' . $w( $f['from'], $f['to'] ) . '%', $tip, $abbr( $f['level'] ) . ' ~' . trp_timeline_month( $f['to'] ) );
+		$html .= $mark( 'trp-tl-seg is-future' . ( max( $levels ) === $f['level'] ? ' is-top' : '' ),'left:' . $x( $f['from'] ) . '%;width:' . $w( $f['from'], $f['to'] ) . '%', $tip, $abbr( $f['level'] ) . ' ~' . trp_timeline_month( $f['to'] ) );
 	}
 	if ( $turns18 && $turns18 >= $t0 && $turns18 <= $t1 ) {
 		/* translators: %s: date */
@@ -349,19 +397,25 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 	}
 	$out .= $lane( 'trp-tl-rank', __( 'Rank', 'troop_press' ), __( 'board dates', 'troop_press' ), $html );
 
-	// Positions lane.
+	// Positions lane: overlapping positions stack in rows.
 	$html = '';
+	$rows = array(); // Row => end date of its last bar.
 	foreach ( $d['positions'] as $po ) {
-		if ( $po['start'] > $today ) {
-			continue;
+		$row = 0;
+		while ( isset( $rows[ $row ] ) && $rows[ $row ] >= $po['start'] ) {
+			++$row;
 		}
-		$open  = $po['end'] >= $today;
-		$end   = $clip( $po['end'] );
-		/* translators: 1: position, 2: from, 3: to, 4: months */
-		$tip   = sprintf( __( '%1$s · %2$s to %3$s · %4$s months', 'troop_press' ), $po['title'], trp_timeline_day( $po['start'] ), $open ? __( 'now', 'troop_press' ) : trp_timeline_day( $po['end'] ), number_format_i18n( trp_timeline_months( $po['start'], $end ), 1 ) );
-		$html .= $mark( 'trp-tl-bar' . ( $open ? ' is-open' : '' ), 'left:' . $x( $po['start'] ) . '%;width:' . $w( $po['start'], $end ) . '%', $tip, $po['title'] );
+		$rows[ $row ]        = $po['end'];
+		list( $cls, $style ) = $term( $po['start'], $po['end'] );
+		$held                = $po['start'] <= $today ? trp_timeline_months( $po['start'], $clip( $po['end'] ) ) : 0;
+		$tip                 = $po['title'] . ( $po['subs'] ? ' (' . implode( ', ', $po['subs'] ) . ')' : '' ) . ' · ' . $when( $po['start'], $po['end'], 'trp_timeline_day' );
+		if ( $held ) {
+			/* translators: %s: months */
+			$tip .= ' · ' . sprintf( __( '%s months', 'troop_press' ), number_format_i18n( $held, 1 ) );
+		}
+		$html .= $mark( 'trp-tl-bar' . $cls, $style . ';top:' . ( 10 + $row * 28 ) . 'px', $tip, $po['abbr'] );
 	}
-	$out .= $lane( 'trp-tl-por', __( 'Positions', 'troop_press' ), '', $html );
+	$out .= str_replace( '<div class="trp-tl-trk">', '<div class="trp-tl-trk" style="height:' . ( 20 + max( 1, count( $rows ) ) * 28 - 4 ) . 'px">', $lane( 'trp-tl-por', __( 'Positions', 'troop_press' ), '', $html ) );
 
 	// Campouts lane, with counts toward each rank that needs some.
 	$html  = '';
@@ -429,7 +483,8 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 				<?php if ( $future ) : ?>
 					<li><span class="trp-tl-sw is-future"></span><?php esc_html_e( 'Not earned yet: troop median time to that rank', 'troop_press' ); ?></li>
 				<?php endif; ?>
-				<li><span class="trp-tl-sw is-por"></span><?php esc_html_e( 'Position of responsibility', 'troop_press' ); ?></li>
+				<li><span class="trp-tl-sw is-por"></span><?php esc_html_e( 'Position of responsibility (main position)', 'troop_press' ); ?></li>
+				<li><span class="trp-tl-sw is-term"></span><?php esc_html_e( 'Patrol or position still to come', 'troop_press' ); ?></li>
 				<li><span class="trp-tl-sw is-dot"></span><?php esc_html_e( 'Campout counted toward rank (size = nights)', 'troop_press' ); ?></li>
 				<li><span class="trp-tl-sw is-dot is-day"></span><?php esc_html_e( 'Day only or not an eligible event', 'troop_press' ); ?></li>
 				<li><span class="trp-tl-sw is-dot is-registered"></span><?php esc_html_e( 'Registered, still to come', 'troop_press' ); ?></li>
