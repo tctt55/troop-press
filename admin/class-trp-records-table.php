@@ -56,7 +56,12 @@ class TRP_Records_Table extends WP_List_Table {
 	}
 
 	protected function get_bulk_actions() {
-		return $this->has_bulk() ? array( 'delete' => __( 'Delete', 'troop_press' ) ) : array();
+		if ( ! $this->has_bulk() ) {
+			return array();
+		}
+		// Extra actions from the entity (e.g. the roster's Merge), handled in trp_admin_load_page().
+		$extra = isset( $this->entity['list']['bulk_actions'] ) ? (array) $this->entity['list']['bulk_actions'] : array();
+		return $extra + array( 'delete' => __( 'Delete', 'troop_press' ) );
 	}
 
 	protected function column_cb( $item ) {

@@ -148,6 +148,7 @@ function trp_admin_entities() {
 				),
 			),
 			'list'       => array(
+				'bulk_actions' => array( 'merge' => __( 'Merge (select 2)', 'troop_press' ) ), // admin/roster-merge.php.
 				// Patrol is the scout's patrol in the current term (Patrol Assignments page).
 				'select'   => 'r.*, cp.name AS patrol',
 				'from'     => "{$roster} r

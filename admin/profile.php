@@ -107,6 +107,7 @@ function trp_profile_render( $key, $entity, $id ) {
 
 		<h1 class="wp-heading-inline"><?php echo esc_html( $full ); ?></h1>
 		<a href="<?php echo esc_url( trp_profile_edit_url( $id ) ); ?>" class="page-title-action"><?php esc_html_e( 'Edit', 'troop_press' ); ?></a>
+		<a href="<?php echo esc_url( trp_merge_url( $id, 0 ) ); ?>" class="page-title-action"><?php esc_html_e( 'Merge…', 'troop_press' ); ?></a>
 		<a href="#" class="page-title-action" onclick="window.print();return false;"><?php esc_html_e( 'Print', 'troop_press' ); ?></a>
 		<hr class="wp-header-end">
 		<?php trp_admin_render_notices(); ?>

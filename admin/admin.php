@@ -30,6 +30,7 @@ require_once __DIR__ . '/event-doubleknot.php';
 require_once __DIR__ . '/history-import.php';
 require_once __DIR__ . '/imports.php';
 require_once __DIR__ . '/import-my-scouting.php';
+require_once __DIR__ . '/roster-merge.php';
 
 /* ----- URLs and request helpers ----- */
 
@@ -258,6 +259,14 @@ function trp_admin_load_page() {
 		$ids    = array_map( 'absint', (array) wp_unslash( $_GET['ids'] ) );
 		$result = trp_admin_delete_records( $key, $ids );
 		wp_safe_redirect( trp_admin_url( $key, $result ) );
+		exit;
+	}
+
+	// Roster: merge two people (admin/roster-merge.php).
+	if ( 'merge' === $action && 'roster' === $key ) {
+		check_admin_referer( 'bulk-trp_' . $key );
+		$ids = isset( $_GET['ids'] ) ? array_values( array_unique( array_filter( array_map( 'absint', (array) wp_unslash( $_GET['ids'] ) ) ) ) ) : array();
+		wp_safe_redirect( 2 === count( $ids ) ? trp_merge_url( $ids[0], $ids[1] ) : trp_merge_url( 0, 0, array( 'pick2' => 1 ) ) );
 		exit;
 	}
 
