@@ -196,6 +196,7 @@ function trp_ev_after_save( $id, $is_new ) {
 function trp_ev_on_delete( $id ) {
 	global $wpdb;
 	$wpdb->delete( trp_ev_table( 'attendance' ), array( 'event_id' => (int) $id ), array( '%d' ) );
+	delete_option( 'trp_dk_seen_' . (int) $id ); // Doubleknot rows reviewed.
 }
 
 /* ----- Event page ----- */
@@ -290,6 +291,12 @@ function trp_ev_render_view( $key, $entity, $id ) {
 	<a href="<?php echo esc_url( trp_admin_url( $key, array( 'action' => 'edit', 'id' => $id, 'from' => 'view' ) ) ); ?>" class="page-title-action"><?php esc_html_e( 'Edit', 'troop_press' ); ?></a>
 	<hr class="wp-header-end">
 	<?php trp_admin_render_notices(); ?>
+	<?php
+	// Reviewing a Doubleknot upload replaces the sheet until applied or cancelled.
+	if ( ! $locked && isset( $_GET['dk'] ) && trp_dk_render_review( $event ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return;
+	}
+	?>
 
 	<p class="trp-ev-sub">
 		<?php
@@ -411,6 +418,7 @@ function trp_ev_render_view( $key, $entity, $id ) {
 	<?php
 	if ( ! $locked ) {
 		trp_ev_add_person_box( $event, array_merge( $youth, $adults ) );
+		trp_dk_upload_box( $event );
 	}
 	?>
 
@@ -1023,6 +1031,8 @@ function trp_ev_styles() {
 	.trp-ev-new-fields label{display:flex;flex-direction:column;font-size:12px;gap:2px}
 	.trp-ev-add-msg{margin:8px 0 0}
 	.trp-ev-row.trp-ev-added td{background:#f0f6fc}
+	.trp-ev-dk{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:10px 12px;margin:8px 0 12px;max-width:1100px}
+	.trp-ev-dk summary{cursor:pointer;color:#2271b1;font-weight:600}
 	</style>
 	<?php
 }

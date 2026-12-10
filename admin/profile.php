@@ -160,6 +160,13 @@ function trp_profile_render( $key, $entity, $id ) {
 			</div>
 		</div>
 
+		<?php if ( $is_youth || $was_youth ) : ?>
+			<section class="trp-profile-card trp-profile-timeline">
+				<h2><?php esc_html_e( 'Timeline', 'troop_press' ); ?></h2>
+				<?php trp_timeline_render( $id ); ?>
+			</section>
+		<?php endif; ?>
+
 		<div class="trp-profile-grid">
 
 			<section class="trp-profile-card">
@@ -483,6 +490,8 @@ function trp_profile_handle_rank() {
 		);
 	}
 
+	delete_transient( 'trp_rank_medians' ); // Timeline medians.
+
 	if ( $error ) {
 		trp_admin_flash(
 			array(
@@ -519,6 +528,7 @@ function trp_profile_styles() {
 		.trp-profile-dl dt { color: #646970; }
 		.trp-profile-dl dd { margin: 0; }
 		.trp-profile-empty { color: #646970; margin: 0; }
+		.trp-profile-timeline { margin-bottom: 16px; }
 		.trp-profile-next { color: #50575e; margin: 10px 0 0; }
 		.trp-profile-addrank { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 		.trp-profile-remove { color: #b32d2e !important; }

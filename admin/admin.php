@@ -26,6 +26,7 @@ require_once __DIR__ . '/pick-list.php';
 require_once __DIR__ . '/profile.php';
 require_once __DIR__ . '/grad-year.php';
 require_once __DIR__ . '/events.php';
+require_once __DIR__ . '/event-doubleknot.php';
 require_once __DIR__ . '/history-import.php';
 
 /* ----- URLs and request helpers ----- */
