@@ -7,7 +7,8 @@
  *       year (September to August), the current year open. Each year lists
  *       Campouts (campouts, day outings and everything else) then Summer Camp.
  *       Register shows while the event has a registration link and has not
- *       started. With event_page=, logged-in visitors also get a Details link.
+ *       started. With event_page=, logged-in visitors also get a Details link
+ *       and logged-out visitors a "Log in for Details" link back to it.
  *       [troop_campouts] is the same, once the old snippet is turned off.
  *   [trp_event campouts="/camping/"]
  *       Logged-in visitors only (?event=<id>): the event's details, photo and
@@ -139,7 +140,9 @@ function trp_campouts_shortcode( $atts ) {
 		return '<p>' . esc_html__( 'No campouts yet.', 'troop_press' ) . '</p>';
 	}
 	$current = trp_campouts_season( current_time( 'Y-m-d' ) );
-	$details = '' !== trim( $atts['event_page'] ) && is_user_logged_in();
+	$has_page = '' !== trim( $atts['event_page'] );
+	$details  = $has_page && is_user_logged_in();
+	$login    = $has_page && ! is_user_logged_in();
 	$labels  = array(
 		'campouts' => __( 'Campouts', 'troop_press' ),
 		'summer'   => __( 'Summer Camp', 'troop_press' ),
@@ -157,7 +160,8 @@ function trp_campouts_shortcode( $atts ) {
 			}
 			$out .= '<h4 class="trp-camp-group">' . esc_html( $labels[ $group ] ) . '</h4>';
 			foreach ( $events as $e ) {
-				$out .= trp_campouts_row( $e, $details ? trp_campouts_event_url( $atts['event_page'], $e['id'] ) : '' );
+				$url  = ( $details || $login ) ? trp_campouts_event_url( $atts['event_page'], $e['id'] ) : '';
+				$out .= trp_campouts_row( $e, $details ? $url : '', $login ? wp_login_url( $url ) : '' );
 			}
 		}
 		$out .= '</details>';
@@ -178,10 +182,11 @@ add_action( 'init', 'trp_campouts_alias', 99 );
  * One event row.
  *
  * @param array  $e    Event row.
- * @param string $page Event page link ('' for none).
+ * @param string $page  Event page link ('' for none).
+ * @param string $login Log-in link that returns to the event page, for logged-out visitors ('' for none).
  * @return string
  */
-function trp_campouts_row( $e, $page ) {
+function trp_campouts_row( $e, $page, $login = '' ) {
 	$kind  = trp_campouts_kind( $e );
 	$place = trim( (string) $e['location'] );
 	if ( 0 === strcasecmp( $place, trim( $e['title'] ) ) ) {
@@ -218,6 +223,8 @@ function trp_campouts_row( $e, $page ) {
 		$h .= '<a class="trp-camp-button is-register" href="' . esc_url( $e['reg_link'] ) . '">' . esc_html__( 'Register', 'troop_press' ) . '</a>';
 	} elseif ( $page ) {
 		$h .= '<a class="trp-camp-button" href="' . esc_url( $page ) . '">' . esc_html__( 'Details', 'troop_press' ) . '</a>';
+	} elseif ( $login ) {
+		$h .= '<a class="trp-camp-button is-login" href="' . esc_url( $login ) . '">' . esc_html__( 'Log in for Details', 'troop_press' ) . '</a>';
 	}
 	return $h . '</div></div>';
 }

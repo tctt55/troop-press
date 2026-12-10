@@ -12,9 +12,11 @@
 }
 .trp-season > summary:hover, .trp-season > summary:focus-visible { background: #2a6633; }
 .trp-season[open] > summary { margin-bottom: 4px; }
-.trp-camp-group {
-	margin: 1rem 0 .4rem; padding: 0 .25rem;
-	font-size: 1.15rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--trp-ink);
+/* Themes often style h4 with higher specificity (e.g. .entry-content h4); win here. */
+.trp-campouts .trp-season h4.trp-camp-group {
+	margin: 1.1rem 0 .5rem !important; padding: 0 .25rem;
+	font-size: 1.5rem !important; line-height: 1.2 !important; font-weight: 800 !important;
+	letter-spacing: .04em; text-transform: uppercase; color: var(--trp-ink);
 }
 
 /* One event: tinted by kind, with a coloured edge. */
@@ -50,9 +52,11 @@
 }
 .trp-camp-btn { text-align: center; }
 .trp-camp-button {
-	display: inline-block; min-width: 90px; padding: .3rem .6rem; text-align: center; text-decoration: none;
+	display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+	min-width: 90px; min-height: 2.2rem; padding: .3rem .6rem; text-align: center; text-decoration: none;
 	background: #fff; color: #23592c; border: 1px solid #337a3d; border-radius: 3px; font-weight: 600;
 }
+.trp-camp-button.is-login { padding: .3rem .35rem; font-size: .72rem; line-height: 1.2; white-space: nowrap; }
 .trp-camp-button:hover, .trp-camp-button:focus-visible { background: #337a3d; color: #fff; }
 .trp-camp-button.is-register { background: #337a3d; color: #fff; }
 .trp-camp-button.is-register:hover, .trp-camp-button.is-register:focus-visible { background: #23592c; }
