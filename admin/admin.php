@@ -271,6 +271,15 @@ function trp_admin_load_page() {
 		exit;
 	}
 
+	// Events: show on / hide on the campouts page (admin/events.php).
+	if ( in_array( $action, array( 'campouts_show', 'campouts_hide' ), true ) && 'events' === $key ) {
+		check_admin_referer( 'bulk-trp_' . $key );
+		trp_ev_bulk_campouts( isset( $_GET['ids'] ) ? wp_unslash( $_GET['ids'] ) : array(), 'campouts_show' === $action );
+		$back = isset( $_SERVER['REQUEST_URI'] ) ? remove_query_arg( array( '_wp_http_referer', '_wpnonce', 'action', 'action2', 'filter_action', 'ids' ), wp_unslash( $_SERVER['REQUEST_URI'] ) ) : trp_admin_url( $key );
+		wp_safe_redirect( $back );
+		exit;
+	}
+
 	// After a search/filter submit, drop the list form's nonce fields from the URL.
 	if ( ! empty( $_GET['_wp_http_referer'] ) && isset( $_SERVER['REQUEST_URI'] ) ) {
 		wp_safe_redirect( remove_query_arg( array( '_wp_http_referer', '_wpnonce', 'action', 'action2', 'filter_action', 'ids' ), wp_unslash( $_SERVER['REQUEST_URI'] ) ) );

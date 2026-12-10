@@ -88,6 +88,11 @@ function trp_ev_register_entity( $entities ) {
 				'label' => __( 'Show on the campouts page', 'troop_press' ),
 				'type'  => 'checkbox',
 			),
+			'photo_id'         => array(
+				'label'       => __( 'Photo', 'troop_press' ),
+				'type'        => 'image',
+				'description' => __( 'Optional. A small thumbnail on the campouts page; larger on the event page.', 'troop_press' ),
+			),
 			'grand_slam'       => array(
 				'section' => __( 'High adventure', 'troop_press' ),
 				'label'   => __( 'Grand Slam eligible', 'troop_press' ),
@@ -120,6 +125,12 @@ function trp_ev_register_entity( $entities ) {
 				'location'          => __( 'Location', 'troop_press' ),
 				'attended'          => __( 'Attended', 'troop_press' ),
 				'attendance_status' => __( 'Attendance', 'troop_press' ),
+				'show_on_campouts'  => __( 'Campouts page', 'troop_press' ),
+			),
+			// Handled in trp_admin_load_page().
+			'bulk_actions' => array(
+				'campouts_show' => __( 'Show on campouts page', 'troop_press' ),
+				'campouts_hide' => __( 'Hide on campouts page', 'troop_press' ),
 			),
 			'sortable'     => array(
 				'title' => array( 'e.title' ),
@@ -143,6 +154,7 @@ function trp_ev_register_entity( $entities ) {
 				'dates'             => 'trp_ev_render_dates_cell',
 				'attended'          => 'trp_ev_render_attended_cell',
 				'attendance_status' => 'trp_ev_render_state_cell',
+				'show_on_campouts'  => 'trp_ev_render_campouts_cell',
 			),
 		),
 	);
@@ -170,6 +182,37 @@ function trp_ev_render_state_cell( $item ) {
 	$states = trp_event_attendance_states();
 	$state  = isset( $states[ $item['attendance_status'] ] ) ? $item['attendance_status'] : 'none';
 	return '<span class="trp-ev-state trp-ev-state-' . esc_attr( $state ) . '">' . esc_html( $states[ $state ] ) . '</span>';
+}
+
+function trp_ev_render_campouts_cell( $item ) {
+	return (int) $item['show_on_campouts'] ? '<span aria-label="' . esc_attr__( 'Shown', 'troop_press' ) . '">✓</span>' : '<span class="trp-ev-muted" aria-label="' . esc_attr__( 'Hidden', 'troop_press' ) . '">—</span>';
+}
+
+/**
+ * Bulk "Show on / Hide on campouts page" (called from trp_admin_load_page()).
+ *
+ * @param int[] $ids  Event IDs.
+ * @param bool  $show Show or hide.
+ */
+function trp_ev_bulk_campouts( $ids, $show ) {
+	global $wpdb;
+	$ids = array_filter( array_map( 'absint', (array) $ids ) );
+	$n   = $ids ? (int) $wpdb->query( $wpdb->prepare( 'UPDATE ' . trp_ev_table( 'events' ) . ' SET show_on_campouts = %d WHERE id IN (' . implode( ',', $ids ) . ')', $show ? 1 : 0 ) ) : 0; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- IDs are integers.
+	trp_admin_flash(
+		array(
+			array(
+				'type' => $ids ? 'success' : 'warning',
+				'html' => esc_html(
+					! $ids ? __( 'Select some events first.', 'troop_press' )
+					: ( $show
+						/* translators: %d: number of events */
+						? sprintf( _n( '%d event now shows on the campouts page.', '%d events now show on the campouts page.', $n, 'troop_press' ), $n )
+						/* translators: %d: number of events */
+						: sprintf( _n( '%d event hidden from the campouts page.', '%d events hidden from the campouts page.', $n, 'troop_press' ), $n ) )
+				),
+			),
+		)
+	);
 }
 
 /** End date, if given, is on or after the start date. */

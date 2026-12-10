@@ -523,12 +523,27 @@ function trp_timeline_next_rank( $d, $top, $next_level, $project ) {
 		);
 	}
 	if ( $rule['por'] ) {
-		$m = 0;
+		// Time in any position, so two positions held at once count once.
+		$spans = array();
 		foreach ( $d['positions'] as $po ) {
-			$a  = max( $po['start'], $since );
-			$b  = min( $po['end'], $today );
-			$m += $b > $a ? trp_timeline_months( $a, $b ) : 0;
+			$a = max( $po['start'], $since );
+			$b = min( $po['end'], $today );
+			if ( $b > $a ) {
+				$spans[] = array( $a, $b );
+			}
 		}
+		sort( $spans );
+		$m   = 0;
+		$cur = null;
+		foreach ( $spans as $sp ) {
+			if ( $cur && $sp[0] <= $cur[1] ) {
+				$cur[1] = max( $cur[1], $sp[1] );
+				continue;
+			}
+			$m  += $cur ? trp_timeline_months( $cur[0], $cur[1] ) : 0;
+			$cur = $sp;
+		}
+		$m += $cur ? trp_timeline_months( $cur[0], $cur[1] ) : 0;
 		$rows[] = array( __( 'Position of responsibility', 'troop_press' ), $m, $rule['por'], true );
 	}
 	if ( $rule['camps'] ) {

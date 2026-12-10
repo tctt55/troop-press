@@ -20,7 +20,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // Bump this whenever the table definitions below change.
 // define( 'TRP_DB_VERSION', '1.12.0' ); // 1.12.0: patrol email addresses; PASM position.
-define( 'TRP_DB_VERSION', '1.13.0' ); // 1.13.0: roster registration/YPT fields; trp_contacts.
+// define( 'TRP_DB_VERSION', '1.13.0' ); // 1.13.0: roster registration/YPT fields; trp_contacts.
+define( 'TRP_DB_VERSION', '1.14.0' ); // 1.14.0: event photo.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).

@@ -1,0 +1,94 @@
+/* TroopPress campouts page ([trp_campouts]) and event page ([trp_event]). */
+.trp-campouts {
+	--trp-green: #337a3d;
+	--trp-ink: #1d2327;
+	--trp-ink-2: #3c434a;
+	--trp-ink-3: #50575e;
+}
+.trp-season { margin: 0 0 4px; }
+.trp-season > summary {
+	cursor: pointer; font-weight: 600; padding: .75rem 1rem;
+	background: var(--trp-green); color: #fff; list-style-position: inside;
+}
+.trp-season > summary:hover, .trp-season > summary:focus-visible { background: #2a6633; }
+.trp-season[open] > summary { margin-bottom: 4px; }
+.trp-camp-group {
+	margin: .9rem 0 .35rem; padding: 0 .25rem;
+	font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; color: var(--trp-ink-2);
+}
+
+/* One event: tinted by kind, with a coloured edge. */
+.trp-camp {
+	display: grid; align-items: center; gap: .4rem 1rem;
+	grid-template-columns: 170px minmax(0, 1.4fr) minmax(0, 1fr) 110px;
+	padding: .55rem 1rem; margin: 3px 0; min-height: 56px;
+	border-left: 6px solid var(--trp-edge); background: var(--trp-tint); color: var(--trp-ink);
+}
+.trp-camp.is-campout { --trp-edge: #337a3d; --trp-tint: #e8f2e9; }
+.trp-camp.is-day     { --trp-edge: #b7791f; --trp-tint: #fbf3e2; }
+.trp-camp.is-summer  { --trp-edge: #1f5f9e; --trp-tint: #e7eff8; }
+
+/* Photo column only in seasons that have a photo; thumbnails stay small. */
+.trp-camp-photo { display: none; }
+.has-photos .trp-camp { grid-template-columns: 64px 170px minmax(0, 1.4fr) minmax(0, 1fr) 110px; }
+.has-photos .trp-camp-photo { display: block; width: 64px; height: 48px; }
+.trp-camp-photo a { display: block; height: 100%; }
+.trp-camp-photo img { display: block; width: 64px; height: 48px; object-fit: cover; border-radius: 3px; }
+
+.trp-camp-when { display: flex; flex-direction: column; }
+.trp-camp-date { font-weight: 600; }
+.trp-camp-nights { font-size: .8em; color: var(--trp-ink-3); }
+.trp-camp-where > * { display: block; }
+.trp-camp-title { font-weight: 700; }
+.trp-camp-title a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.trp-camp-place { color: var(--trp-ink-2); }
+.trp-camp-city { font-size: .85em; color: var(--trp-ink-3); }
+.trp-camp-acts { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; }
+.trp-camp-act {
+	font-size: .78em; line-height: 1.5; padding: 0 .5em; border-radius: 999px;
+	background: rgba(255, 255, 255, .75); border: 1px solid rgba(0, 0, 0, .12); color: var(--trp-ink-2);
+}
+.trp-camp-btn { text-align: center; }
+.trp-camp-button {
+	display: inline-block; min-width: 90px; padding: .3rem .6rem; text-align: center; text-decoration: none;
+	background: #fff; color: #23592c; border: 1px solid #337a3d; border-radius: 3px; font-weight: 600;
+}
+.trp-camp-button:hover, .trp-camp-button:focus-visible { background: #337a3d; color: #fff; }
+.trp-camp-button.is-register { background: #337a3d; color: #fff; }
+.trp-camp-button.is-register:hover, .trp-camp-button.is-register:focus-visible { background: #23592c; }
+
+@media (max-width: 700px) {
+	.trp-camp, .has-photos .trp-camp { grid-template-columns: minmax(0, 1fr) auto; }
+	.trp-camp-when { grid-column: 1; grid-row: 1; }
+	.has-photos .trp-camp-photo { grid-column: 2; grid-row: 1; }
+	.trp-camp-where, .trp-camp-acts { grid-column: 1 / -1; }
+	.trp-camp-btn { grid-column: 1 / -1; text-align: left; }
+	.trp-camp-btn:empty { display: none; }
+}
+
+/* Event page. */
+.trp-event { --trp-ink-2: #3c434a; --trp-ink-3: #50575e; }
+.trp-event-back { margin: 0 0 .75rem; }
+.trp-event-head { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: flex-start; margin-bottom: 1rem; }
+.trp-event-photo { flex: 0 1 360px; }
+.trp-event-photo img { display: block; width: 100%; height: auto; max-height: 280px; object-fit: cover; border-radius: 4px; }
+.trp-event-info { flex: 1 1 280px; }
+.trp-event-info h2 { margin: .2rem 0 .4rem; }
+.trp-event-info p { margin: 0 0 .4rem; }
+.trp-event-type {
+	display: inline-block; font-size: .75em; text-transform: uppercase; letter-spacing: .06em;
+	padding: 0 .5em; border-radius: 3px; color: #fff; background: #337a3d;
+}
+.trp-event.is-day .trp-event-type { background: #8a5a12; }
+.trp-event.is-summer .trp-event-type { background: #1f5f9e; }
+.trp-event-when { font-weight: 600; }
+.trp-event-where, .trp-event-leader { color: var(--trp-ink-2); }
+.trp-event-admin { padding: .5rem .75rem; background: #f6f7f7; border: 1px solid #dcdcde; border-radius: 3px; }
+.trp-event-admin a { margin-left: .75rem; }
+.trp-event-people h3 { margin: 1.2rem 0 .4rem; }
+.trp-event-count { font-size: .8em; font-weight: 400; color: var(--trp-ink-3); }
+.trp-event-people ul { columns: 2 220px; margin: 0; padding-left: 1.1rem; }
+.trp-event-patrol, .trp-event-tag { font-size: .85em; color: var(--trp-ink-3); }
+.trp-event-patrol::before { content: "· "; }
+.trp-event-tag { font-style: italic; }
+.trp-event-none { color: var(--trp-ink-3); }
