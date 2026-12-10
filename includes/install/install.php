@@ -21,7 +21,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // Bump this whenever the table definitions below change.
 // define( 'TRP_DB_VERSION', '1.12.0' ); // 1.12.0: patrol email addresses; PASM position.
 // define( 'TRP_DB_VERSION', '1.13.0' ); // 1.13.0: roster registration/YPT fields; trp_contacts.
-define( 'TRP_DB_VERSION', '1.14.0' ); // 1.14.0: event photo.
+// define( 'TRP_DB_VERSION', '1.14.0' ); // 1.14.0: event photo.
+define( 'TRP_DB_VERSION', '1.15.0' ); // 1.15.0: locations; events.location_id.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -207,6 +208,7 @@ function trp_create_tables() {
 	trp_create_election_tables( $charset );
 	trp_create_rank_tables( $charset );
 	trp_create_event_tables( $charset ); // includes/events.php (1.9.0).
+	trp_create_location_tables( $charset ); // includes/locations.php (1.15.0).
 }
 
 /**

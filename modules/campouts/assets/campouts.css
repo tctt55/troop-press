@@ -13,8 +13,8 @@
 .trp-season > summary:hover, .trp-season > summary:focus-visible { background: #2a6633; }
 .trp-season[open] > summary { margin-bottom: 4px; }
 .trp-camp-group {
-	margin: .9rem 0 .35rem; padding: 0 .25rem;
-	font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; color: var(--trp-ink-2);
+	margin: 1rem 0 .4rem; padding: 0 .25rem;
+	font-size: 1.15rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--trp-ink);
 }
 
 /* One event: tinted by kind, with a coloured edge. */
@@ -24,16 +24,16 @@
 	padding: .55rem 1rem; margin: 3px 0; min-height: 56px;
 	border-left: 6px solid var(--trp-edge); background: var(--trp-tint); color: var(--trp-ink);
 }
-.trp-camp.is-campout { --trp-edge: #337a3d; --trp-tint: #e8f2e9; }
-.trp-camp.is-day     { --trp-edge: #b7791f; --trp-tint: #fbf3e2; }
-.trp-camp.is-summer  { --trp-edge: #1f5f9e; --trp-tint: #e7eff8; }
+.trp-camp.is-campout { --trp-edge: #337a3d; --trp-tint: #d3e7d6; }
+.trp-camp.is-day     { --trp-edge: #b7791f; --trp-tint: #f5e3bd; }
+.trp-camp.is-summer  { --trp-edge: #1f5f9e; --trp-tint: #d2e2f3; }
 
 /* Photo column only in seasons that have a photo; thumbnails stay small. */
 .trp-camp-photo { display: none; }
-.has-photos .trp-camp { grid-template-columns: 64px 170px minmax(0, 1.4fr) minmax(0, 1fr) 110px; }
-.has-photos .trp-camp-photo { display: block; width: 64px; height: 48px; }
+.has-photos .trp-camp { grid-template-columns: 96px 170px minmax(0, 1.4fr) minmax(0, 1fr) 110px; }
+.has-photos .trp-camp-photo { display: block; width: 96px; height: 72px; }
 .trp-camp-photo a { display: block; height: 100%; }
-.trp-camp-photo img { display: block; width: 64px; height: 48px; object-fit: cover; border-radius: 3px; }
+.trp-camp-photo img { display: block; width: 96px; height: 72px; object-fit: cover; border-radius: 3px; }
 
 .trp-camp-when { display: flex; flex-direction: column; }
 .trp-camp-date { font-weight: 600; }
@@ -45,8 +45,8 @@
 .trp-camp-city { font-size: .85em; color: var(--trp-ink-3); }
 .trp-camp-acts { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; }
 .trp-camp-act {
-	font-size: .78em; line-height: 1.5; padding: 0 .5em; border-radius: 999px;
-	background: rgba(255, 255, 255, .75); border: 1px solid rgba(0, 0, 0, .12); color: var(--trp-ink-2);
+	font-size: .82em; font-weight: 600; line-height: 1.6; padding: 0 .6em; border-radius: 999px;
+	background: #fff; border: 1px solid var(--trp-edge, #8c8f94); color: var(--trp-ink);
 }
 .trp-camp-btn { text-align: center; }
 .trp-camp-button {
@@ -85,6 +85,11 @@
 .trp-event-where, .trp-event-leader { color: var(--trp-ink-2); }
 .trp-event-admin { padding: .5rem .75rem; background: #f6f7f7; border: 1px solid #dcdcde; border-radius: 3px; }
 .trp-event-admin a { margin-left: .75rem; }
+.trp-event-directions, .trp-event-notes { margin: 1rem 0; }
+.trp-event-directions h3, .trp-event-notes h3 { margin: 0 0 .4rem; }
+.trp-event-links a { margin-right: 1rem; font-weight: 600; }
+.trp-event-notes { padding: .6rem .9rem; background: #fcf6e3; border-left: 4px solid #b7791f; }
+.trp-event-notes p:last-child, .trp-event-dirs p:last-child { margin-bottom: 0; }
 .trp-event-people h3 { margin: 1.2rem 0 .4rem; }
 .trp-event-count { font-size: .8em; font-weight: 400; color: var(--trp-ink-3); }
 .trp-event-people ul { columns: 2 220px; margin: 0; padding-left: 1.1rem; }

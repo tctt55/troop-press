@@ -80,6 +80,7 @@ function trp_campouts_data() {
 	$rows = $wpdb->get_results( 'SELECT * FROM ' . trp_ev_table( 'events' ) . ' WHERE show_on_campouts = 1 ORDER BY start_date, end_date, title', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	$out  = array();
 	foreach ( $rows as $e ) {
+		$e = trp_event_with_location( $e );
 		$s = trp_campouts_season( $e['start_date'] );
 		if ( ! isset( $out[ $s ] ) ) {
 			$out[ $s ] = array(
@@ -295,6 +296,7 @@ function trp_event_shortcode( $atts ) {
 	if ( ! $e ) {
 		return '<p>' . esc_html__( 'Event not found.', 'troop_press' ) . '</p>';
 	}
+	$e = trp_event_with_location( $e );
 
 	$types  = trp_event_types();
 	$kind   = trp_campouts_kind( $e );
@@ -342,6 +344,39 @@ function trp_event_shortcode( $atts ) {
 				<?php endif; ?>
 			</div>
 		</header>
+
+		<?php
+		$map  = trp_event_map_url( $e );
+		$dirs = trim( $e['loc_directions'] );
+		?>
+		<?php if ( $dirs || $map || $e['loc_address'] || $e['loc_website'] ) : ?>
+			<section class="trp-event-directions">
+				<h3><?php esc_html_e( 'Getting there', 'troop_press' ); ?></h3>
+				<?php if ( $e['loc_address'] ) : ?>
+					<p class="trp-event-address"><?php echo esc_html( $e['loc_address'] ); ?></p>
+				<?php endif; ?>
+				<?php if ( $map || $e['loc_website'] ) : ?>
+					<p class="trp-event-links">
+						<?php if ( $map ) : ?>
+							<a href="<?php echo esc_url( $map ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Open map', 'troop_press' ); ?></a>
+						<?php endif; ?>
+						<?php if ( $e['loc_website'] ) : ?>
+							<a href="<?php echo esc_url( $e['loc_website'] ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Website', 'troop_press' ); ?></a>
+						<?php endif; ?>
+					</p>
+				<?php endif; ?>
+				<?php if ( $dirs ) : ?>
+					<div class="trp-event-dirs"><?php echo wp_kses_post( wpautop( esc_html( $dirs ) ) ); ?></div>
+				<?php endif; ?>
+			</section>
+		<?php endif; ?>
+
+		<?php if ( trp_can_view() && '' !== trim( $e['loc_leader_notes'] ) ) : ?>
+			<section class="trp-event-notes">
+				<h3><?php esc_html_e( 'Leader notes', 'troop_press' ); ?></h3>
+				<?php echo wp_kses_post( wpautop( esc_html( $e['loc_leader_notes'] ) ) ); ?>
+			</section>
+		<?php endif; ?>
 
 		<?php if ( $admin ) : ?>
 			<p class="trp-event-admin">

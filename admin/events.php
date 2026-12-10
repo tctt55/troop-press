@@ -53,6 +53,12 @@ function trp_ev_register_entity( $entities ) {
 				'type'        => 'date',
 				'description' => __( 'The day you come home. Leave blank for a one-day event. Nights are counted from the start date up to the night before this date.', 'troop_press' ),
 			),
+			'location_id'      => array(
+				'label'       => __( 'Saved location', 'troop_press' ),
+				'type'        => 'rel',
+				'options_cb'  => 'trp_location_options',
+				'description' => __( 'Optional (Events > Locations). Fills in the location, city, photo and activities you leave blank, and adds its directions and map to the event page.', 'troop_press' ),
+			),
 			'location'         => array(
 				'label' => __( 'Location', 'troop_press' ),
 				'type'  => 'text',
@@ -127,10 +133,12 @@ function trp_ev_register_entity( $entities ) {
 				'attendance_status' => __( 'Attendance', 'troop_press' ),
 				'show_on_campouts'  => __( 'Campouts page', 'troop_press' ),
 			),
+			'row_class'    => 'trp_ev_row_class', // Grey when hidden from the campouts page.
 			// Handled in trp_admin_load_page().
 			'bulk_actions' => array(
 				'campouts_show' => __( 'Show on campouts page', 'troop_press' ),
 				'campouts_hide' => __( 'Hide on campouts page', 'troop_press' ),
+				'link_location' => __( 'Link to matching location', 'troop_press' ),
 			),
 			'sortable'     => array(
 				'title' => array( 'e.title' ),
@@ -159,6 +167,91 @@ function trp_ev_register_entity( $entities ) {
 		),
 	);
 
+	$locations              = trp_locations_table();
+	$entities['locations'] = array(
+		'table'      => $locations,
+		'menu'       => __( 'Locations', 'troop_press' ),
+		'plural'     => __( 'Locations', 'troop_press' ),
+		'singular'   => __( 'Location', 'troop_press' ),
+		'timestamps' => true,
+		'in_use'     => array(
+			array(
+				'table'  => $events,
+				'column' => 'location_id',
+			),
+		),
+		'fields'     => array(
+			'name'         => array(
+				'label'       => __( 'Name', 'troop_press' ),
+				'type'        => 'text',
+				'max'         => 100,
+				'required'    => true,
+				'description' => __( 'E.g. "Camp Strake".', 'troop_press' ),
+			),
+			'city_state'   => array(
+				'label' => __( 'City, state', 'troop_press' ),
+				'type'  => 'text',
+				'max'   => 100,
+			),
+			'address'      => array(
+				'label' => __( 'Address', 'troop_press' ),
+				'type'  => 'text',
+				'max'   => 200,
+			),
+			'map_url'      => array(
+				'label'       => __( 'Map link', 'troop_press' ),
+				'type'        => 'text',
+				'max'         => 255,
+				'description' => __( 'Optional. Without one, the event page links to a map search for the address (or name and city).', 'troop_press' ),
+			),
+			'website'      => array(
+				'label' => __( 'Website', 'troop_press' ),
+				'type'  => 'text',
+				'max'   => 255,
+			),
+			'photo_id'     => array(
+				'label'       => __( 'Photo', 'troop_press' ),
+				'type'        => 'image',
+				'description' => __( 'Used for events here that have no photo of their own.', 'troop_press' ),
+			),
+			'activities'   => array(
+				'label'       => __( 'Typical activities', 'troop_press' ),
+				'type'        => 'text',
+				'max'         => 250,
+				'description' => __( 'Used for events here that list no activities, e.g. "Archery | Rifle | Shotgun".', 'troop_press' ),
+			),
+			'directions'   => array(
+				'label'       => __( 'Driving directions', 'troop_press' ),
+				'type'        => 'textarea',
+				'description' => __( 'Shown on the event page (logged-in visitors).', 'troop_press' ),
+			),
+			'leader_notes' => array(
+				'label'       => __( 'Leader notes', 'troop_press' ),
+				'type'        => 'textarea',
+				'description' => __( 'Campsite, ranger contact, water, gate codes… Shown on the event page only to TroopPress admins and TroopPress Viewers.', 'troop_press' ),
+			),
+		),
+		'list'       => array(
+			'select'   => "l.*, ( SELECT COUNT(*) FROM {$events} e WHERE e.location_id = l.id ) AS events",
+			'from'     => "{$locations} l",
+			'primary'  => 'name',
+			'columns'  => array(
+				'name'       => __( 'Name', 'troop_press' ),
+				'city_state' => __( 'City, state', 'troop_press' ),
+				'photo_id'   => __( 'Photo', 'troop_press' ),
+				'events'     => __( 'Events', 'troop_press' ),
+			),
+			'sortable' => array(
+				'name'       => array( 'l.name' ),
+				'city_state' => array( 'l.city_state', 'l.name' ),
+				'events'     => array( 'events', 'l.name' ),
+			),
+			'default'  => array( 'name', 'asc' ),
+			'tiebreak' => 'l.id ASC',
+			'search'   => array( 'l.name', 'l.city_state', 'l.address' ),
+		),
+	);
+
 	// People with attendance cannot be deleted from the roster (mark them inactive instead).
 	if ( isset( $entities['roster'] ) ) {
 		$entities['roster']['in_use'][] = array(
@@ -183,6 +276,19 @@ function trp_ev_render_state_cell( $item ) {
 	$state  = isset( $states[ $item['attendance_status'] ] ) ? $item['attendance_status'] : 'none';
 	return '<span class="trp-ev-state trp-ev-state-' . esc_attr( $state ) . '">' . esc_html( $states[ $state ] ) . '</span>';
 }
+
+function trp_ev_row_class( $item ) {
+	return (int) $item['show_on_campouts'] ? '' : 'trp-ev-row-hidden';
+}
+
+/** Events list: rows hidden from the campouts page are grey. */
+function trp_ev_list_assets() {
+	if ( 'events' !== trp_admin_current_key() || isset( $_GET['action'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return;
+	}
+	wp_add_inline_style( 'list-tables', '.wp-list-table tr.trp-ev-row-hidden td,.wp-list-table tr.trp-ev-row-hidden th{background:#e9e9eb}' );
+}
+add_action( 'admin_enqueue_scripts', 'trp_ev_list_assets' );
 
 function trp_ev_render_campouts_cell( $item ) {
 	return (int) $item['show_on_campouts'] ? '<span aria-label="' . esc_attr__( 'Shown', 'troop_press' ) . '">✓</span>' : '<span class="trp-ev-muted" aria-label="' . esc_attr__( 'Hidden', 'troop_press' ) . '">—</span>';
@@ -209,6 +315,61 @@ function trp_ev_bulk_campouts( $ids, $show ) {
 						? sprintf( _n( '%d event now shows on the campouts page.', '%d events now show on the campouts page.', $n, 'troop_press' ), $n )
 						/* translators: %d: number of events */
 						: sprintf( _n( '%d event hidden from the campouts page.', '%d events hidden from the campouts page.', $n, 'troop_press' ), $n ) )
+				),
+			),
+		)
+	);
+}
+
+/**
+ * Bulk "Link to matching location": events with no saved location whose
+ * Location (or else Title) matches a location's name, ignoring case,
+ * punctuation and a leading "the".
+ *
+ * @param int[] $ids Event IDs.
+ */
+function trp_ev_bulk_link_locations( $ids ) {
+	global $wpdb;
+	$norm = function ( $s ) {
+		return preg_replace( '/^the/', '', preg_replace( '/[^a-z0-9]/', '', strtolower( remove_accents( (string) $s ) ) ) );
+	};
+	$names = array();
+	foreach ( trp_locations( true ) as $lid => $l ) {
+		$names[ $norm( $l['name'] ) ] = $lid;
+	}
+	$ids     = array_filter( array_map( 'absint', (array) $ids ) );
+	$linked  = 0;
+	$already = 0;
+	$none    = 0;
+	foreach ( $ids as $id ) {
+		$e = trp_event_get( $id );
+		if ( ! $e ) {
+			continue;
+		}
+		if ( (int) $e['location_id'] ) {
+			++$already;
+			continue;
+		}
+		$key = $norm( '' !== trim( (string) $e['location'] ) ? $e['location'] : $e['title'] );
+		if ( '' !== $key && isset( $names[ $key ] ) ) {
+			$wpdb->update( trp_ev_table( 'events' ), array( 'location_id' => $names[ $key ] ), array( 'id' => $id ) );
+			++$linked;
+		} else {
+			++$none;
+		}
+	}
+	trp_admin_flash(
+		array(
+			array(
+				'type' => $linked ? 'success' : 'warning',
+				'html' => esc_html(
+					sprintf(
+						/* translators: 1: linked, 2: no match, 3: already linked */
+						__( 'Linked %1$d events to a location. No matching location: %2$d. Already linked: %3$d.', 'troop_press' ),
+						$linked,
+						$none,
+						$already
+					)
 				),
 			),
 		)
@@ -356,7 +517,8 @@ function trp_ev_render_view( $key, $entity, $id ) {
 			}
 			$bits[] = $night_text;
 		}
-		$bits[] = trim( implode( ', ', array_filter( array( $event['location'], $event['city_state'] ) ) ) );
+		$place  = trp_event_with_location( $event ); // Saved location fills in the blanks.
+		$bits[] = trim( implode( ', ', array_filter( array( $place['location'], $place['city_state'] ) ) ) );
 		if ( $event['leader'] ) {
 			/* translators: %s: name */
 			$bits[] = sprintf( __( 'Leader: %s', 'troop_press' ), $event['leader'] );

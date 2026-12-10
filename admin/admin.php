@@ -126,6 +126,10 @@ function trp_admin_groups() {
 				'label' => __( 'POR', 'troop_press' ),
 				'keys'  => array( 'positions', 'assignments', 'assignment-board', 'applications', 'pick-list', 'elections' ), // Elections only when turned on in Settings.
 			),
+			'events' => array(
+				'label' => __( 'Events', 'troop_press' ),
+				'keys'  => array( 'events', 'locations' ),
+			),
 		)
 	);
 }
@@ -272,9 +276,14 @@ function trp_admin_load_page() {
 	}
 
 	// Events: show on / hide on the campouts page (admin/events.php).
-	if ( in_array( $action, array( 'campouts_show', 'campouts_hide' ), true ) && 'events' === $key ) {
+	if ( in_array( $action, array( 'campouts_show', 'campouts_hide', 'link_location' ), true ) && 'events' === $key ) {
 		check_admin_referer( 'bulk-trp_' . $key );
-		trp_ev_bulk_campouts( isset( $_GET['ids'] ) ? wp_unslash( $_GET['ids'] ) : array(), 'campouts_show' === $action );
+		$ids = isset( $_GET['ids'] ) ? wp_unslash( $_GET['ids'] ) : array();
+		if ( 'link_location' === $action ) {
+			trp_ev_bulk_link_locations( $ids );
+		} else {
+			trp_ev_bulk_campouts( $ids, 'campouts_show' === $action );
+		}
 		$back = isset( $_SERVER['REQUEST_URI'] ) ? remove_query_arg( array( '_wp_http_referer', '_wpnonce', 'action', 'action2', 'filter_action', 'ids' ), wp_unslash( $_SERVER['REQUEST_URI'] ) ) : trp_admin_url( $key );
 		wp_safe_redirect( $back );
 		exit;
