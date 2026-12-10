@@ -148,13 +148,13 @@ function trp_timeline_data( $roster_id ) {
 	$rows      = $wpdb->get_results( $wpdb->prepare( "SELECT a.term_start, a.start_date, a.end_date, a.position_id, p.name AS patrol, pos.title, pos.abbreviation, pp.title AS parent_title, pp.abbreviation AS parent_abbr, COALESCE(pp.id, pos.id) AS main_id FROM {$P}trp_assignments a LEFT JOIN {$P}trp_patrols p ON p.id = a.patrol_id LEFT JOIN {$P}trp_positions pos ON pos.id = a.position_id LEFT JOIN {$P}trp_positions pp ON pp.id = pos.parent_id WHERE a.roster_id = %d AND ( COALESCE(pp.category, pos.category) IS NULL OR COALESCE(pp.category, pos.category) <> 'adult' ) ORDER BY COALESCE(a.start_date, a.term_start), a.sort_order", $roster_id ), ARRAY_A );
 	foreach ( $rows as $row ) {
 		$main  = null !== $row['parent_title'] ? $row['parent_title'] : $row['title'];
-		$short = null !== $row['parent_title'] ? $row['parent_abbr'] : $row['abbreviation'];
+		$pos_abbr = null !== $row['parent_title'] ? $row['parent_abbr'] : $row['abbreviation'];
 		if ( null === $main ) {
 			$main = trp_app_position_title( $row['position_id'] );
 		}
 		$item = array(
 			'key'   => $row['main_id'] . '|' . $row['patrol'],
-			'abbr'  => $short ? $short : $main,
+			'abbr'  => $pos_abbr ? $pos_abbr : $main,
 			'title' => $main . ( $row['patrol'] ? ' – ' . $row['patrol'] : '' ),
 			'subs'  => null !== $row['parent_title'] && $row['title'] ? array( $row['title'] ) : array(),
 			'start' => $row['start_date'] ? $row['start_date'] : $row['term_start'],
