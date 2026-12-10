@@ -28,6 +28,8 @@ require_once __DIR__ . '/grad-year.php';
 require_once __DIR__ . '/events.php';
 require_once __DIR__ . '/event-doubleknot.php';
 require_once __DIR__ . '/history-import.php';
+require_once __DIR__ . '/imports.php';
+require_once __DIR__ . '/import-my-scouting.php';
 
 /* ----- URLs and request helpers ----- */
 

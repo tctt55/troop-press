@@ -182,6 +182,24 @@ function trp_profile_render( $key, $entity, $id ) {
 						__( 'Date joined', 'troop_press' )     => trp_profile_date( $person['date_joined'] ),
 						__( 'Website user', 'troop_press' )    => $user ? $user->display_name . ' (' . $user->user_login . ')' : '—',
 					);
+					// From the my.scouting Roster Report import (admin/import-my-scouting.php).
+					if ( $person['reg_expires'] || $person['reg_status'] ) {
+						$items[ __( 'Registration', 'troop_press' ) ] = trim( ( $person['reg_expires'] ? sprintf( /* translators: %s: date */ __( 'expires %s', 'troop_press' ), trp_profile_date( $person['reg_expires'] ) ) : '' ) . ( $person['reg_status'] ? ' · ' . $person['reg_status'] : '' ), ' ·' );
+					}
+					if ( $person['ypt_status'] ) {
+						$items[ __( 'Safeguarding Youth', 'troop_press' ) ] = $person['ypt_status'] . ( $person['ypt_expires'] ? ' · ' . sprintf( /* translators: %s: date */ __( 'expires %s', 'troop_press' ), trp_profile_date( $person['ypt_expires'] ) ) : '' );
+					}
+					if ( null !== $person['renew_opt_out'] ) {
+						$items[ __( 'Auto-renewal', 'troop_press' ) ] = $person['renew_opt_out'] ? __( 'Opted out', 'troop_press' ) . ( $person['renew_opt_out_reason'] ? ' · ' . $person['renew_opt_out_reason'] : '' ) : __( 'On', 'troop_press' );
+					}
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT type, value FROM {$P}trp_contacts WHERE roster_id = %d ORDER BY type, id", $id ), ARRAY_A ) as $c ) {
+						$k           = 'email' === $c['type'] ? __( 'Email', 'troop_press' ) : __( 'Phone', 'troop_press' );
+						$items[ $k ] = isset( $items[ $k ] ) ? $items[ $k ] . ', ' . $c['value'] : $c['value'];
+					}
+					if ( $person['bsa_synced_at'] ) {
+						$items[ __( 'From my.scouting', 'troop_press' ) ] = sprintf( /* translators: %s: date */ __( 'last imported %s', 'troop_press' ), trp_profile_date( get_date_from_gmt( $person['bsa_synced_at'], 'Y-m-d' ) ) );
+					}
 					foreach ( $items as $label => $value ) {
 						echo '<dt>' . esc_html( $label ) . '</dt><dd>' . esc_html( $value ) . '</dd>';
 					}

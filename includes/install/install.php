@@ -19,7 +19,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Bump this whenever the table definitions below change.
-define( 'TRP_DB_VERSION', '1.12.0' ); // 1.12.0: patrol email addresses; PASM position.
+// define( 'TRP_DB_VERSION', '1.12.0' ); // 1.12.0: patrol email addresses; PASM position.
+define( 'TRP_DB_VERSION', '1.13.0' ); // 1.13.0: roster registration/YPT fields; trp_contacts.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -69,6 +70,13 @@ function trp_create_tables() {
   grad_year smallint(5) unsigned DEFAULT NULL,
   date_joined date DEFAULT NULL,
   wp_user_id bigint(20) unsigned DEFAULT NULL,
+  reg_expires date DEFAULT NULL,
+  reg_status varchar(40) DEFAULT NULL,
+  ypt_status varchar(20) DEFAULT NULL,
+  ypt_expires date DEFAULT NULL,
+  renew_opt_out tinyint(1) DEFAULT NULL,
+  renew_opt_out_reason varchar(100) DEFAULT NULL,
+  bsa_synced_at datetime DEFAULT NULL,
   created_at datetime DEFAULT NULL,
   updated_at datetime DEFAULT NULL,
   PRIMARY KEY  (id),
@@ -173,9 +181,27 @@ function trp_create_tables() {
   KEY status (status)
 ) {$charset};";
 
+	// Contact details, several per person (1.13.0). type: email | phone.
+	// source: where it came from ('bsa' = the my.scouting roster report,
+	// replaced on each import; anything else is entered here and kept).
+	$contacts     = $wpdb->prefix . 'trp_contacts';
+	$sql_contacts = "CREATE TABLE {$contacts} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  roster_id bigint(20) unsigned NOT NULL,
+  type varchar(10) NOT NULL,
+  value varchar(150) NOT NULL,
+  label varchar(30) DEFAULT NULL,
+  source varchar(20) DEFAULT NULL,
+  created_at datetime DEFAULT NULL,
+  PRIMARY KEY  (id),
+  KEY roster_id (roster_id),
+  KEY type_value (type,value)
+) {$charset};";
+
 	dbDelta( $sql_patrols );
 	dbDelta( $sql_patrol_members );
 	dbDelta( $sql_applications );
+	dbDelta( $sql_contacts );
 
 	trp_create_election_tables( $charset );
 	trp_create_rank_tables( $charset );

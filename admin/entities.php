@@ -46,6 +46,7 @@ function trp_admin_entities() {
 			'singular'   => __( 'Person', 'troop_press' ),
 			'timestamps' => true,
 			'view_cb'    => 'trp_profile_render', // Profile page (admin/profile.php); names link here.
+			'on_delete'  => 'trp_roster_on_delete',
 			'in_use'     => array(
 				array(
 					'table'  => $assignments,

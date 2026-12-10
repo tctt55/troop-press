@@ -486,6 +486,7 @@ function trp_import_handle_run() {
 
 	$result         = trp_import_apply( $pending['rows'], $missing, $reactivate );
 	$result['file'] = $pending['file'];
+	trp_import_log( 'roster', $pending['file'] );
 
 	delete_transient( trp_import_transient() );
 	set_transient( 'trp_import_result_' . get_current_user_id(), $result, 10 * MINUTE_IN_SECONDS );
