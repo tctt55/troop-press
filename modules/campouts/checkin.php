@@ -385,6 +385,12 @@ function trp_checkin_script( $ctx ) {
 			'pick'    => __( 'Pick a name from the list.', 'troop_press' ),
 			'failed'  => __( 'Could not add them. Try again when you have signal.', 'troop_press' ),
 			'error'   => __( 'Not saved: reload the page.', 'troop_press' ),
+			/* translators: %s: name */
+			'uncheckIn'  => __( 'Un-check %s? This clears their check-in (and check-out) time.', 'troop_press' ),
+			/* translators: %s: name */
+			'uncheckOut' => __( 'Mark %s as not checked out? This clears their check-out time.', 'troop_press' ),
+			/* translators: %s: name */
+			'noshowIn'   => __( '%s is checked in. Mark them as a no-show? This clears their check-in.', 'troop_press' ),
 			'incamp'  => __( 'In camp', 'troop_press' ),
 			'noshow'  => __( 'No show', 'troop_press' ),
 			'timein'  => __( 'In', 'troop_press' ),
@@ -515,8 +521,19 @@ function trp_checkin_script( $ctx ) {
 		b.setAttribute( "aria-expanded", open ? "true" : "false" );
 	} );
 	rows.addEventListener( "change", function ( e ) {
-		var tr = e.target.closest( ".trp-ci-row" );
-		if ( tr && e.target.dataset.f ) { changed( tr, e.target ); }
+		var tr = e.target.closest( ".trp-ci-row" ), f = e.target.dataset.f;
+		if ( ! tr || ! f ) { return; }
+		// Undoing a check-in (or check-out, or marking someone who is in as a
+		// no-show) clears their times: ask first, and put the box back if not.
+		var name = tr.querySelector( ".nm" ).firstChild.textContent + " " + tr.querySelector( ".last" ).textContent, ask = "";
+		if ( f === "in" && ! e.target.checked ) { ask = C.msg.uncheckIn; }
+		else if ( f === "out" && ! e.target.checked ) { ask = C.msg.uncheckOut; }
+		else if ( f === "noshow" && e.target.checked && tr.querySelector( '[data-f="in"]' ).checked ) { ask = C.msg.noshowIn; }
+		if ( ask && ! window.confirm( ask.replace( "%s", name.trim() ) ) ) {
+			e.target.checked = ! e.target.checked;
+			return;
+		}
+		changed( tr, e.target );
 	} );
 	document.getElementById( "ci-filter" ).addEventListener( "input", function () {
 		var q = this.value.toLowerCase().trim();

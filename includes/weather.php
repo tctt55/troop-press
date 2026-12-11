@@ -380,9 +380,6 @@ function trp_weather_section( $e ) {
 	}
 	$today = current_time( 'Y-m-d' );
 	$end   = $e['end_date'] ? $e['end_date'] : $e['start_date'];
-	$label = function ( $d ) {
-		return '<span class="trp-wx-date"><strong>' . esc_html( date_i18n( 'D', strtotime( $d ) ) ) . '</strong> ' . esc_html( date_i18n( 'M j', strtotime( $d ) ) ) . '</span>';
-	};
 
 	// Past: what it was.
 	if ( $end < $today ) {
@@ -390,70 +387,88 @@ function trp_weather_section( $e ) {
 		if ( ! $hist ) {
 			return '';
 		}
-		$h = '<section class="trp-event-weather is-past"><h3>' . esc_html__( 'Weather during the event', 'troop_press' ) . '</h3><div class="trp-wx-days">';
+		$h = '<section class="trp-event-weather is-past" aria-label="' . esc_attr__( 'Weather during the event', 'troop_press' ) . '"><div class="trp-wx-days">';
 		foreach ( $hist as $d => $w ) {
-			$h .= '<div class="trp-wx-day">' . $label( $d )
-				. '<span class="trp-wx-icon" aria-hidden="true">' . $w['icon'] . '</span>'
-				. '<span class="trp-wx-text">' . esc_html( $w['text'] ) . '</span>'
-				/* translators: %d: degrees F */
-				. '<span class="trp-wx-high">' . esc_html( sprintf( __( 'High %d°', 'troop_press' ), $w['high'] ) ) . '</span>';
-			if ( null !== $w['low'] ) {
-				/* translators: %d: degrees F */
-				$h .= '<span class="trp-wx-low">' . esc_html( sprintf( __( 'Night low %d°', 'troop_press' ), $w['low'] ) ) . '</span>';
-			}
-			if ( $w['rain'] >= 0.01 ) {
+			$h .= trp_weather_card(
+				$d,
+				$w['icon'],
+				$w['text'],
+				$w['high'],
+				$w['low'],
 				/* translators: %s: inches */
-				$h .= '<span class="trp-wx-rain">' . esc_html( sprintf( __( 'Rain %s in', 'troop_press' ), number_format_i18n( $w['rain'], 2 ) ) ) . '</span>';
-			}
-			$h .= '</div>';
+				$w['rain'] >= 0.01 ? sprintf( __( 'Rain %s in', 'troop_press' ), number_format_i18n( $w['rain'], 2 ) ) : ''
+			);
 		}
-		return $h . '</div><p class="trp-wx-src">' . esc_html__( 'Weather data: Open-Meteo', 'troop_press' ) . '</p></section>';
+		return $h . '</div><p class="trp-wx-src">' . esc_html__( 'Weather during the event · Open-Meteo', 'troop_press' ) . '</p></section>';
 	}
 
 	// Upcoming or now: the forecast, once it reaches the event.
 	$first = gmdate( 'Y-m-d', strtotime( $e['start_date'] . ' -6 days UTC' ) );
 	if ( $today < $first ) {
-		return '<section class="trp-event-weather"><h3>' . esc_html__( 'Weather', 'troop_press' ) . '</h3><p class="trp-wx-later">'
+		return '<section class="trp-event-weather"><p class="trp-wx-later">'
 			/* translators: %s: date */
-			. esc_html( sprintf( __( 'The forecast will show here from about %s.', 'troop_press' ), date_i18n( 'l, M j', strtotime( $first ) ) ) )
+			. esc_html( sprintf( __( 'The weather forecast will show here from about %s.', 'troop_press' ), date_i18n( 'l, M j', strtotime( $first ) ) ) )
 			. '</p></section>';
 	}
 	$fc = trp_weather_forecast( $c, $e );
 	if ( ! $fc || ! array_filter( $fc['days'], function ( $x ) { return $x['day'] || $x['night']; } ) ) {
 		return '';
 	}
-	$h = '<section class="trp-event-weather"><h3>' . esc_html__( 'Weather forecast', 'troop_press' ) . '</h3>';
+	$h = '<section class="trp-event-weather" aria-label="' . esc_attr__( 'Weather forecast', 'troop_press' ) . '">';
 	foreach ( $fc['alerts'] as $a ) {
 		$h .= '<p class="trp-wx-alert is-' . esc_attr( $a['severity'] ) . '"><strong>' . esc_html( $a['event'] ) . '</strong>' . ( $a['headline'] ? ' ' . esc_html( $a['headline'] ) : '' ) . '</p>';
 	}
 	$h .= '<div class="trp-wx-days">';
 	foreach ( $fc['days'] as $d => $w ) {
 		$main = $w['day'] ? $w['day'] : $w['night'];
-		$h   .= '<div class="trp-wx-day">' . $label( $d );
 		if ( ! $main ) {
-			$h .= '<span class="trp-wx-text">' . esc_html__( 'Not in the forecast yet', 'troop_press' ) . '</span></div>';
+			$h .= trp_weather_card( $d, '', __( 'Not in the forecast yet', 'troop_press' ), null, null, '' );
 			continue;
 		}
-		$h .= '<span class="trp-wx-icon" aria-hidden="true">' . $main['icon'] . '</span><span class="trp-wx-text">' . esc_html( $main['text'] ) . '</span>';
-		if ( $w['day'] ) {
-			/* translators: %d: degrees F */
-			$h .= '<span class="trp-wx-high">' . esc_html( sprintf( __( 'High %d°', 'troop_press' ), $w['day']['temp'] ) ) . '</span>';
-		}
-		if ( $w['night'] ) {
-			/* translators: %d: degrees F */
-			$h .= '<span class="trp-wx-low">' . esc_html( sprintf( __( 'Night low %d°', 'troop_press' ), $w['night']['temp'] ) ) . '</span>';
-		}
 		$pop = max( (int) ( $w['day'] ? $w['day']['pop'] : 0 ), (int) ( $w['night'] ? $w['night']['pop'] : 0 ) );
-		if ( $pop ) {
+		$h  .= trp_weather_card(
+			$d,
+			$main['icon'],
+			$main['text'],
+			$w['day'] ? $w['day']['temp'] : null,
+			$w['night'] ? $w['night']['temp'] : null,
 			/* translators: %d: percent */
-			$h .= '<span class="trp-wx-rain">' . esc_html( sprintf( __( 'Rain %d%%', 'troop_press' ), $pop ) ) . '</span>';
-		}
-		$h .= '</div>';
+			$pop ? sprintf( __( 'Rain %d%%', 'troop_press' ), $pop ) : ''
+		);
 	}
-	$h .= '</div><p class="trp-wx-src">' . esc_html__( 'Forecast: National Weather Service', 'troop_press' );
+	$h .= '</div><p class="trp-wx-src">' . esc_html__( 'National Weather Service', 'troop_press' );
 	if ( $fc['updated'] ) {
 		/* translators: %s: time */
 		$h .= ' · ' . esc_html( sprintf( __( 'updated %s', 'troop_press' ), wp_date( 'D g:i a', strtotime( $fc['updated'] ) ) ) );
 	}
 	return $h . '</p></section>';
+}
+
+/**
+ * One day's card. Every card has the same slots in the same places (an
+ * empty slot keeps its space), so the temperatures and rain line up across
+ * the row however long each day's description is.
+ *
+ * @param string   $d    Y-m-d.
+ * @param string   $icon Emoji.
+ * @param string   $text Description.
+ * @param int|null $high High.
+ * @param int|null $low  Night low (camping nights).
+ * @param string   $rain Rain line.
+ * @return string HTML.
+ */
+function trp_weather_card( $d, $icon, $text, $high, $low, $rain ) {
+	$slot = function ( $class, $html ) {
+		return '<span class="' . $class . '">' . ( '' === $html ? '&nbsp;' : $html ) . '</span>';
+	};
+	return '<div class="trp-wx-day">'
+		. '<span class="trp-wx-date"><strong>' . esc_html( date_i18n( 'D', strtotime( $d ) ) ) . '</strong> ' . esc_html( date_i18n( 'M j', strtotime( $d ) ) ) . '</span>'
+		. '<span class="trp-wx-icon" aria-hidden="true">' . ( '' === $icon ? '&nbsp;' : $icon ) . '</span>'
+		. '<span class="trp-wx-text" title="' . esc_attr( $text ) . '">' . esc_html( $text ) . '</span>'
+		/* translators: %d: degrees F */
+		. $slot( 'trp-wx-high', null === $high ? '' : esc_html( sprintf( __( 'High %d°', 'troop_press' ), $high ) ) )
+		/* translators: %d: degrees F */
+		. $slot( 'trp-wx-low', null === $low ? '' : esc_html( sprintf( __( 'Night low %d°', 'troop_press' ), $low ) ) )
+		. $slot( 'trp-wx-rain', esc_html( $rain ) )
+		. '</div>';
 }
