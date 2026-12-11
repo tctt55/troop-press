@@ -206,10 +206,17 @@ function trp_er_board( $e ) {
  */
 function trp_er_roles_by_person( $e ) {
 	$roles = trp_event_roles();
-	$out   = array();
+	$held  = array();
 	foreach ( trp_er_assignments( (int) $e['id'] ) as $a ) {
-		if ( isset( $roles[ (int) $a['role_id'] ] ) ) {
-			$out[ (int) $a['roster_id'] ][] = $roles[ (int) $a['role_id'] ]['name'];
+		$held[ (int) $a['roster_id'] ][ (int) $a['role_id'] ] = true;
+	}
+	// In the roles' set order (Events > Event Roles).
+	$out = array();
+	foreach ( $held as $rid => $ids ) {
+		foreach ( $roles as $role_id => $role ) {
+			if ( isset( $ids[ $role_id ] ) ) {
+				$out[ $rid ][] = $role['name'];
+			}
 		}
 	}
 	return $out;

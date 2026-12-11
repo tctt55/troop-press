@@ -111,6 +111,30 @@ function trp_campouts_event_url( $page, $id ) {
 }
 
 /**
+ * Link to an event on the site's event page: the published page that holds
+ * [trp_event] (found once, then remembered until a page is saved).
+ *
+ * @param int $id Event ID.
+ * @return string '' if there is no such page.
+ */
+function trp_campouts_event_page_url( $id ) {
+	$page = get_transient( 'trp_event_page_id' );
+	if ( false === $page ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$page = (int) $wpdb->get_var( "SELECT ID FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ('page','post') AND post_content LIKE '%[trp\\_event%' ORDER BY post_type = 'page' DESC, ID LIMIT 1" );
+		set_transient( 'trp_event_page_id', $page, DAY_IN_SECONDS );
+	}
+	return $page ? add_query_arg( 'event', (int) $id, get_permalink( (int) $page ) ) : '';
+}
+
+/** Look for the event page again after any page is saved. */
+function trp_campouts_forget_event_page() {
+	delete_transient( 'trp_event_page_id' );
+}
+add_action( 'save_post', 'trp_campouts_forget_event_page' );
+
+/**
  * Activities as a list: "Archery | Rifle, Shotgun".
  *
  * @param string $text Stored activities.

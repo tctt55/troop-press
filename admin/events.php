@@ -141,6 +141,8 @@ function trp_ev_register_entity( $entities ) {
 				'show_on_campouts'  => __( 'Campouts page', 'troop_press' ),
 			),
 			'row_class'    => 'trp_ev_row_class', // Grey when hidden from the campouts page.
+			// View (the event's page on the site) | Edit | Attendance | Delete.
+			'row_actions_cb' => 'trp_ev_row_actions',
 			// Handled in trp_admin_load_page().
 			'bulk_actions' => array(
 				'campouts_show' => __( 'Show on campouts page', 'troop_press' ),
@@ -158,12 +160,16 @@ function trp_ev_register_entity( $entities ) {
 			'filters'      => array(
 				'type' => 'e.type',
 			),
-			// Tabs: past (to take attendance), upcoming, all.
+			// Tabs: upcoming (the default, soonest first), past (to take attendance), all.
 			'views_column' => 'CASE WHEN COALESCE(e.end_date, e.start_date) < CURDATE() THEN \'past\' ELSE \'upcoming\' END',
 			'views'        => array(
-				'past'     => array( __( 'Past', 'troop_press' ), array( 'past' ) ),
 				'upcoming' => array( __( 'Upcoming', 'troop_press' ), array( 'upcoming' ) ),
+				'past'     => array( __( 'Past', 'troop_press' ), array( 'past' ) ),
 				'all'      => array( __( 'All', 'troop_press' ), array() ),
+			),
+			// Upcoming: next event first. Past and All keep 'default' (newest first).
+			'view_sort'    => array(
+				'upcoming' => array( 'dates', 'asc' ),
 			),
 			'render'       => array(
 				'dates'             => 'trp_ev_render_dates_cell',
@@ -288,6 +294,27 @@ function trp_ev_render_state_cell( $item ) {
 	$states = trp_event_attendance_states();
 	$state  = isset( $states[ $item['attendance_status'] ] ) ? $item['attendance_status'] : 'none';
 	return '<span class="trp-ev-state trp-ev-state-' . esc_attr( $state ) . '">' . esc_html( $states[ $state ] ) . '</span>';
+}
+
+/**
+ * Row links: View opens the event's page on the site (when there is a page
+ * with [trp_event]); the admin event page is Attendance.
+ *
+ * @param string[] $actions view, edit, delete.
+ * @param array    $item    Row.
+ * @return string[]
+ */
+function trp_ev_row_actions( $actions, $item ) {
+	$id  = (int) $item['id'];
+	$out = array();
+	$url = trp_campouts_event_page_url( $id );
+	if ( $url ) {
+		$out['view'] = '<a href="' . esc_url( $url ) . '">' . esc_html__( 'View', 'troop_press' ) . '</a>';
+	}
+	$out['edit']       = $actions['edit'];
+	$out['attendance'] = '<a href="' . esc_url( trp_admin_url( 'events', array( 'action' => 'view', 'id' => $id ) ) ) . '">' . esc_html__( 'Attendance', 'troop_press' ) . '</a>';
+	$out['delete']     = $actions['delete'];
+	return $out;
 }
 
 function trp_ev_row_class( $item ) {
@@ -507,6 +534,10 @@ function trp_ev_render_view( $key, $entity, $id ) {
 	<p class="trp-ev-back"><a href="<?php echo esc_url( trp_admin_url( $key ) ); ?>"><?php esc_html_e( '← Events', 'troop_press' ); ?></a></p>
 	<h1 class="wp-heading-inline"><?php echo esc_html( $event['title'] ); ?></h1>
 	<a href="<?php echo esc_url( trp_admin_url( $key, array( 'action' => 'edit', 'id' => $id, 'from' => 'view' ) ) ); ?>" class="page-title-action"><?php esc_html_e( 'Edit', 'troop_press' ); ?></a>
+	<?php $site_url = trp_campouts_event_page_url( $id ); ?>
+	<?php if ( $site_url ) : ?>
+		<a href="<?php echo esc_url( $site_url ); ?>" class="page-title-action"><?php esc_html_e( 'View on site', 'troop_press' ); ?></a>
+	<?php endif; ?>
 	<hr class="wp-header-end">
 	<?php trp_admin_render_notices(); ?>
 	<?php

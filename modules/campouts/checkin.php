@@ -189,7 +189,10 @@ h1{font-size:1.35rem;margin:.2rem 0}
 .table{overflow-x:auto;background:#fff;border-radius:6px;border:1px solid #a7aaad}
 table{border-collapse:collapse;width:100%;min-width:640px}
 th,td{border-bottom:1px solid #c3c4c7;padding:4px 6px;text-align:left;vertical-align:middle}
-th{font-size:12px;line-height:1.2;background:#dcdedc;position:sticky;top:0}
+th{font-size:12px;line-height:1.2;background:#dcdedc;position:sticky;top:var(--bar-h,0);z-index:1;box-shadow:0 1px 0 #a7aaad}
+/* The header row stays in view under the (sticky) search bar; a scrolling
+   wrapper would stop that. (Phones use the list layout, without these headers.) */
+@media (min-width:701px){.table{overflow:visible}}
 th.c-box{text-align:center;width:56px}
 td.c-box{text-align:center}
 td.c-box label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
@@ -512,6 +515,11 @@ function trp_checkin_script( $ctx ) {
 		t.textContent = parts.join( " · " );
 	}
 	rows.querySelectorAll( ".trp-ci-row" ).forEach( paint );
+	// Column headers stick just below the search bar.
+	var bar = document.querySelector( ".bar" );
+	function barHeight() { document.documentElement.style.setProperty( "--bar-h", ( bar ? bar.offsetHeight : 0 ) + "px" ); }
+	barHeight();
+	window.addEventListener( "resize", barHeight );
 	rows.addEventListener( "click", function ( e ) {
 		var b = e.target.closest( ".who" );
 		if ( ! b ) { return; }

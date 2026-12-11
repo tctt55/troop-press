@@ -113,6 +113,10 @@ class TRP_Records_Table extends WP_List_Table {
 				esc_html__( 'Delete', 'troop_press' )
 			),
 		);
+		// The entity can change the links (e.g. events: View the public page, Attendance).
+		if ( ! empty( $this->entity['list']['row_actions_cb'] ) && is_callable( $this->entity['list']['row_actions_cb'] ) ) {
+			$actions = (array) call_user_func( $this->entity['list']['row_actions_cb'], $actions, $item );
+		}
 		return $this->row_actions( $actions );
 	}
 
@@ -123,7 +127,9 @@ class TRP_Records_Table extends WP_List_Table {
 	 */
 	public function single_row( $item ) {
 		$class = ! empty( $this->entity['list']['row_class'] ) && is_callable( $this->entity['list']['row_class'] ) ? (string) call_user_func( $this->entity['list']['row_class'], $item ) : '';
-		echo '<tr' . ( '' !== $class ? ' class="' . esc_attr( $class ) . '"' : '' ) . '>';
+		// Lists that can be put in order by dragging (list 'drag_order') need each row's ID.
+		$id = ! empty( $this->entity['list']['drag_order'] ) && isset( $item['id'] ) ? ' data-id="' . (int) $item['id'] . '"' : '';
+		echo '<tr' . ( '' !== $class ? ' class="' . esc_attr( $class ) . '"' : '' ) . $id . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- integer.
 		$this->single_row_columns( $item );
 		echo '</tr>';
 	}
@@ -264,6 +270,11 @@ class TRP_Records_Table extends WP_List_Table {
 	private function order_by() {
 		$list = $this->entity['list'];
 		list( $orderby, $order ) = $list['default'];
+		// A tab can have its own default sort (e.g. upcoming events soonest first).
+		$view = $this->current_view();
+		if ( '' !== $view && isset( $list['view_sort'][ $view ] ) ) {
+			list( $orderby, $order ) = $list['view_sort'][ $view ];
+		}
 		if ( isset( $_REQUEST['orderby'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			$requested = sanitize_key( wp_unslash( $_REQUEST['orderby'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			if ( isset( $list['sortable'][ $requested ] ) ) {

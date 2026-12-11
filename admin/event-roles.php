@@ -50,7 +50,7 @@ function trp_er_register_entity( $entities ) {
 				'label'       => __( 'Sort order', 'troop_press' ),
 				'type'        => 'int',
 				'default'     => 0,
-				'description' => __( 'Lower numbers are listed first.', 'troop_press' ),
+				'description' => __( 'Lower numbers are listed first. Easier: drag the rows on the Event Roles list.', 'troop_press' ),
 			),
 			'is_active'       => array(
 				'label'       => __( 'Active', 'troop_press' ),
@@ -80,8 +80,9 @@ function trp_er_register_entity( $entities ) {
 			'sortable' => array(
 				'name' => array( 'r.sort_order', 'r.name' ),
 			),
-			'default'  => array( 'name', 'asc' ),
-			'tiebreak' => 'r.id ASC',
+			'default'    => array( 'name', 'asc' ), // "name" sorts by the set order (sort_order), then name.
+			'tiebreak'   => 'r.id ASC',
+			'drag_order' => 'sort_order', // Drag rows to set the order (admin.php).
 			'search'   => array( 'r.name' ),
 		),
 	);

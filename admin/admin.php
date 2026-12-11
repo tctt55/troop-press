@@ -536,7 +536,93 @@ function trp_admin_render_list( $key, $entity ) {
 		?>
 	</form>
 	<?php
+	trp_admin_drag_order_script( $key, $entity );
 }
+
+/**
+ * Drag rows up and down to set the order (list 'drag_order' => the order
+ * column). Only in the list's own order: not while searching or sorted by a
+ * column header. Each drop saves straight away.
+ *
+ * @param string $key    Entity key.
+ * @param array  $entity Entity.
+ */
+function trp_admin_drag_order_script( $key, $entity ) {
+	if ( empty( $entity['list']['drag_order'] ) ) {
+		return;
+	}
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( ! empty( $_GET['orderby'] ) || ! empty( $_REQUEST['s'] ) ) {
+		echo '<p class="description">' . esc_html__( 'To drag rows into order, clear the search and sort.', 'troop_press' ) . ' <a href="' . esc_url( trp_admin_url( $key ) ) . '">' . esc_html__( 'Show the list in its set order', 'troop_press' ) . '</a></p>';
+		return;
+	}
+	wp_enqueue_script( 'jquery-ui-sortable' );
+	$data = array(
+		'ajax'  => admin_url( 'admin-ajax.php' ),
+		'key'   => $key,
+		'nonce' => wp_create_nonce( 'trp_reorder_' . $key ),
+		'saved' => __( 'Order saved.', 'troop_press' ),
+		'error' => __( 'Could not save the order. Reload the page and try again.', 'troop_press' ),
+		'drag'  => __( 'Drag to reorder', 'troop_press' ),
+	);
+	?>
+	<p class="description"><?php esc_html_e( 'Drag rows by ☰ to change the order. It is saved straight away and used everywhere this list appears.', 'troop_press' ); ?> <span class="trp-reorder-msg" role="status"></span></p>
+	<style>
+	.trp-drag-handle{width:1.5em;cursor:move;color:#8c8f94;font-size:16px;vertical-align:middle!important}
+	.wp-list-table tr.ui-sortable-helper{background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+	.wp-list-table tr.ui-sortable-placeholder{visibility:visible!important;background:#f0f6fc}
+	</style>
+	<script>
+	jQuery( function ( $ ) {
+		var C = <?php echo wp_json_encode( $data ); ?>, $table = $( ".wp-list-table" ), $body = $table.find( "tbody#the-list" ), $msg = $( ".trp-reorder-msg" );
+		if ( ! $body.length || $body.find( "tr[data-id]" ).length < 2 ) { return; }
+		$table.find( "thead tr, tfoot tr" ).prepend( '<th class="trp-drag-handle" aria-hidden="true"></th>' );
+		$body.find( "tr" ).prepend( function () { return $( '<td class="trp-drag-handle" title="' + C.drag + '">☰</td>' ); } );
+		$body.sortable( {
+			items: "> tr[data-id]",
+			handle: ".trp-drag-handle",
+			axis: "y",
+			helper: function ( e, tr ) {
+				// Keep the cells' widths while dragging.
+				var $cells = tr.children(), $h = tr.clone();
+				$h.children().each( function ( i ) { $( this ).width( $cells.eq( i ).width() ); } );
+				return $h;
+			},
+			update: function () {
+				var ids = $body.find( "tr[data-id]" ).map( function () { return $( this ).data( "id" ); } ).get();
+				$msg.text( "…" );
+				$.post( C.ajax, { action: "trp_admin_reorder", key: C.key, nonce: C.nonce, ids: ids } )
+					.done( function ( r ) { $msg.text( r && r.success ? C.saved : C.error ); } )
+					.fail( function () { $msg.text( C.error ); } );
+			}
+		} );
+	} );
+	</script>
+	<?php
+}
+
+/**
+ * AJAX: save a dragged order. The order column becomes 10, 20, 30… in the
+ * order given.
+ */
+function trp_admin_ajax_reorder() {
+	global $wpdb;
+	$key = isset( $_POST['key'] ) ? sanitize_key( wp_unslash( $_POST['key'] ) ) : '';
+	check_ajax_referer( 'trp_reorder_' . $key, 'nonce' );
+	$entities = trp_admin_entities();
+	if ( ! current_user_can( trp_admin_capability() ) || empty( $entities[ $key ]['list']['drag_order'] ) ) {
+		wp_send_json_error( null, 403 );
+	}
+	$table  = $entities[ $key ]['table'];
+	$column = sanitize_key( $entities[ $key ]['list']['drag_order'] );
+	$ids    = isset( $_POST['ids'] ) ? array_values( array_filter( array_map( 'absint', (array) wp_unslash( $_POST['ids'] ) ) ) ) : array();
+	foreach ( $ids as $i => $id ) {
+		$wpdb->update( $table, array( $column => ( $i + 1 ) * 10 ), array( 'id' => $id ), array( '%d' ), array( '%d' ) );
+	}
+	do_action( 'trp_admin_reordered', $key, $ids );
+	wp_send_json_success();
+}
+add_action( 'wp_ajax_trp_admin_reorder', 'trp_admin_ajax_reorder' );
 
 function trp_admin_render_form( $key, $entity, $id ) {
 	global $wpdb;
