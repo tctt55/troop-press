@@ -388,6 +388,8 @@ function trp_event_shortcode( $atts ) {
 			<div class="trp-event-dirs"><?php echo wp_kses_post( wpautop( esc_html( $dirs ) ) ); ?></div>
 		<?php endif; ?>
 
+		<?php echo trp_weather_section( $e ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in includes/weather.php. ?>
+
 		<?php if ( $admin || ( $viewer && '' !== $notes ) ) : ?>
 			<section class="trp-event-admin">
 				<h3><?php esc_html_e( 'Event administration', 'troop_press' ); ?></h3>
@@ -398,6 +400,9 @@ function trp_event_shortcode( $atts ) {
 							<a href="<?php echo esc_url( trp_er_checkin_url( '', $id ) ); ?>" target="_blank"><?php esc_html_e( 'Check-in sheet', 'troop_press' ); ?></a>
 							<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-events&action=edit&id=' . $id ) ); ?>"><?php esc_html_e( 'Edit event', 'troop_press' ); ?></a>
 						</p>
+						<?php if ( ! trp_weather_coords( $e ) ) : ?>
+							<p class="trp-event-admin-hint"><?php esc_html_e( 'No weather: add coordinates (or a Google Maps link or address) to this event\'s saved location, or to the event.', 'troop_press' ); ?></p>
+						<?php endif; ?>
 					<?php endif; ?>
 					<?php if ( $viewer && '' !== $notes ) : ?>
 						<div class="trp-event-notes">

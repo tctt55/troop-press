@@ -61,6 +61,7 @@ function trp_create_location_tables( $charset ) {
   city_state varchar(100) DEFAULT NULL,
   address varchar(200) DEFAULT NULL,
   map_url varchar(255) DEFAULT NULL,
+  coords varchar(255) DEFAULT NULL,
   website varchar(255) DEFAULT NULL,
   photo_id bigint(20) unsigned DEFAULT NULL,
   activities varchar(250) DEFAULT NULL,
@@ -116,7 +117,7 @@ function trp_location_options() {
 function trp_event_with_location( $e ) {
 	$all = trp_locations();
 	$l   = ! empty( $e['location_id'] ) && isset( $all[ (int) $e['location_id'] ] ) ? $all[ (int) $e['location_id'] ] : null;
-	foreach ( array( 'name', 'address', 'map_url', 'website', 'directions', 'leader_notes' ) as $k ) {
+	foreach ( array( 'name', 'address', 'map_url', 'coords', 'website', 'directions', 'leader_notes' ) as $k ) {
 		$e[ 'loc_' . $k ] = $l ? (string) $l[ $k ] : '';
 	}
 	if ( $l ) {

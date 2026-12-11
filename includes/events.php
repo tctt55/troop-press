@@ -310,6 +310,7 @@ function trp_create_event_tables( $charset ) {
   crew_photo varchar(100) DEFAULT NULL,
   photo_id bigint(20) unsigned DEFAULT NULL,
   location_id bigint(20) unsigned DEFAULT NULL,
+  coords varchar(255) DEFAULT NULL,
   non_camping_nights varchar(255) DEFAULT NULL,
   attendance_status varchar(10) NOT NULL DEFAULT 'none',
   checkin_token varchar(64) DEFAULT NULL,

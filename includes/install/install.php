@@ -23,7 +23,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.13.0' ); // 1.13.0: roster registration/YPT fields; trp_contacts.
 // define( 'TRP_DB_VERSION', '1.14.0' ); // 1.14.0: event photo.
 // define( 'TRP_DB_VERSION', '1.15.0' ); // 1.15.0: locations; events.location_id.
-define( 'TRP_DB_VERSION', '1.16.0' ); // 1.16.0: event roles and check-in links.
+// define( 'TRP_DB_VERSION', '1.16.0' ); // 1.16.0: event roles and check-in links.
+define( 'TRP_DB_VERSION', '1.17.0' ); // 1.17.0: coordinates on locations and events (weather).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).

@@ -69,6 +69,12 @@ function trp_ev_register_entity( $entities ) {
 				'type'  => 'text',
 				'max'   => 100,
 			),
+			'coords'           => array(
+				'label'       => __( 'Coordinates (for weather)', 'troop_press' ),
+				'type'        => 'text',
+				'max'         => 255,
+				'description' => __( 'Optional; usually leave blank and the saved location\'s are used. For a one-off place, paste a Google Maps link or "latitude, longitude".', 'troop_press' ),
+			),
 			'leader'           => array(
 				'label'       => __( 'Campmaster / leader', 'troop_press' ),
 				'type'        => 'text',
@@ -204,6 +210,12 @@ function trp_ev_register_entity( $entities ) {
 				'type'        => 'text',
 				'max'         => 255,
 				'description' => __( 'Optional. Without one, the event page links to a map search for the address (or name and city).', 'troop_press' ),
+			),
+			'coords'       => array(
+				'label'       => __( 'Coordinates (for weather)', 'troop_press' ),
+				'type'        => 'text',
+				'max'         => 255,
+				'description' => __( 'Optional. Paste a Google Maps link to the campsite, or latitude, longitude such as "30.2105, -95.4283". Without one, the weather uses the map link above, then looks up the address.', 'troop_press' ),
 			),
 			'website'      => array(
 				'label' => __( 'Website', 'troop_press' ),
