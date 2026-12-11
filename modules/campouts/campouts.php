@@ -7,13 +7,16 @@
  *       year (September to August), the current year open. Each year lists
  *       Campouts (campouts, day outings and everything else) then Summer Camp.
  *       Register shows while the event has a registration link and has not
- *       started. With event_page=, logged-in visitors also get a Details link
- *       and logged-out visitors a "Log in for Details" link back to it.
+ *       started. With event_page=, logged-in visitors also get a Details link;
+ *       logged-out visitors get the same button, through the log-in page.
  *       [troop_campouts] is the same, once the old snippet is turned off.
  *   [trp_event campouts="/camping/"]
- *       Logged-in visitors only (?event=<id>): the event's details, photo and
- *       who is registered or attended. TroopPress admins also get links to
- *       the attendance sheet and the edit form.
+ *       Logged-in visitors only (?event=<id>): the event's details, photo,
+ *       directions, event roles, and who is registered or attended (scouts
+ *       with patrol and POR on the event date; adults with their event role).
+ *       Event administration box: leader notes (admins and TroopPress
+ *       Viewers); links to the attendance sheet, check-in sheet and edit
+ *       form (admins).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -224,7 +227,7 @@ function trp_campouts_row( $e, $page, $login = '' ) {
 	} elseif ( $page ) {
 		$h .= '<a class="trp-camp-button" href="' . esc_url( $page ) . '">' . esc_html__( 'Details', 'troop_press' ) . '</a>';
 	} elseif ( $login ) {
-		$h .= '<a class="trp-camp-button is-login" href="' . esc_url( $login ) . '">' . esc_html__( 'Log in for Details', 'troop_press' ) . '</a>';
+		$h .= '<a class="trp-camp-button" href="' . esc_url( $login ) . '" title="' . esc_attr__( 'Log in to see details', 'troop_press' ) . '">' . esc_html__( 'Details', 'troop_press' ) . '</a>';
 	}
 	return $h . '</div></div>';
 }
@@ -245,46 +248,65 @@ function trp_campouts_no_cache() {
 }
 add_action( 'template_redirect', 'trp_campouts_no_cache' );
 
+// Retired in 0.3.28: the event page uses trp_er_people() (includes/event-roles.php).
+// /**
+//  * People on an event: registered, present or day only (not no-shows).
+//  *
+//  * @param array $e Event row.
+//  * @return array youth => rows, adult => rows (name, patrol, status)
+//  */
+// function trp_campouts_people( $e ) {
+// 	global $wpdb;
+// 	$roster  = $wpdb->prefix . 'trp_roster';
+// 	$members = $wpdb->prefix . 'trp_patrol_members';
+// 	$patrols = $wpdb->prefix . 'trp_patrols';
+// 	$youth   = trp_youth_in_term_sql( 'r', $e['start_date'] );
+// 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+// 	$rows = $wpdb->get_results(
+// 		$wpdb->prepare(
+// 			"SELECT r.first_name, r.last_name, r.goes_by, {$youth} AS is_youth, p.name AS patrol, a.status
+// 			FROM " . trp_ev_table( 'attendance' ) . " a
+// 			JOIN {$roster} r ON r.id = a.roster_id
+// 			LEFT JOIN {$members} m ON m.roster_id = r.id AND m.term_start = %s
+// 			LEFT JOIN {$patrols} p ON p.id = m.patrol_id
+// 			WHERE a.event_id = %d AND a.status IN ('registered','present','day_only')
+// 			ORDER BY " . trp_name_order_sql( 'r' ),
+// 			trp_term_for_date( $e['start_date'] )['start'],
+// 			$e['id']
+// 		),
+// 		ARRAY_A
+// 	);
+// 	// phpcs:enable
+// 	$out = array(
+// 		'youth' => array(),
+// 		'adult' => array(),
+// 	);
+// 	foreach ( $rows as $r ) {
+// 		$out[ (int) $r['is_youth'] ? 'youth' : 'adult' ][] = array(
+// 			'name'   => trim( ( $r['goes_by'] ? $r['goes_by'] : $r['first_name'] ) . ' ' . $r['last_name'] ),
+// 			'patrol' => (string) $r['patrol'],
+// 			'status' => $r['status'],
+// 		);
+// 	}
+// 	return $out;
+// }
+
+
 /**
- * People on an event: registered, present or day only (not no-shows).
+ * Status tag after a name: "day only", or "registered" once the event is over.
  *
- * @param array $e Event row.
- * @return array youth => rows, adult => rows (name, patrol, status)
+ * @param array $p    Person.
+ * @param bool  $past Event is over.
+ * @return string HTML.
  */
-function trp_campouts_people( $e ) {
-	global $wpdb;
-	$roster  = $wpdb->prefix . 'trp_roster';
-	$members = $wpdb->prefix . 'trp_patrol_members';
-	$patrols = $wpdb->prefix . 'trp_patrols';
-	$youth   = trp_youth_in_term_sql( 'r', $e['start_date'] );
-	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	$rows = $wpdb->get_results(
-		$wpdb->prepare(
-			"SELECT r.first_name, r.last_name, r.goes_by, {$youth} AS is_youth, p.name AS patrol, a.status
-			FROM " . trp_ev_table( 'attendance' ) . " a
-			JOIN {$roster} r ON r.id = a.roster_id
-			LEFT JOIN {$members} m ON m.roster_id = r.id AND m.term_start = %s
-			LEFT JOIN {$patrols} p ON p.id = m.patrol_id
-			WHERE a.event_id = %d AND a.status IN ('registered','present','day_only')
-			ORDER BY " . trp_name_order_sql( 'r' ),
-			trp_term_for_date( $e['start_date'] )['start'],
-			$e['id']
-		),
-		ARRAY_A
-	);
-	// phpcs:enable
-	$out = array(
-		'youth' => array(),
-		'adult' => array(),
-	);
-	foreach ( $rows as $r ) {
-		$out[ (int) $r['is_youth'] ? 'youth' : 'adult' ][] = array(
-			'name'   => trim( ( $r['goes_by'] ? $r['goes_by'] : $r['first_name'] ) . ' ' . $r['last_name'] ),
-			'patrol' => (string) $r['patrol'],
-			'status' => $r['status'],
-		);
+function trp_event_status_tag( $p, $past ) {
+	if ( 'day_only' === $p['status'] ) {
+		return ' <span class="trp-event-tag">' . esc_html__( 'day only', 'troop_press' ) . '</span>';
 	}
-	return $out;
+	if ( $past && 'registered' === $p['status'] ) {
+		return ' <span class="trp-event-tag">' . esc_html__( 'registered', 'troop_press' ) . '</span>';
+	}
+	return '';
 }
 
 function trp_event_shortcode( $atts ) {
@@ -308,10 +330,16 @@ function trp_event_shortcode( $atts ) {
 	$types  = trp_event_types();
 	$kind   = trp_campouts_kind( $e );
 	$past   = ( $e['end_date'] ? $e['end_date'] : $e['start_date'] ) < current_time( 'Y-m-d' );
-	$people = trp_campouts_people( $e );
+	$people = trp_er_people( $e );
+	$board  = trp_er_board( $e );
 	$admin  = current_user_can( trp_admin_capability() );
+	$viewer = trp_can_view();
 	$back   = '' !== trim( $atts['campouts'] ) ? ( preg_match( '#^https?://#i', $atts['campouts'] ) ? $atts['campouts'] : home_url( '/' . ltrim( $atts['campouts'], '/' ) ) ) : '';
 	$where  = implode( ' · ', array_filter( array( trim( (string) $e['location'] ), trim( (string) $e['city_state'] ) ) ) );
+	$map    = trp_event_map_url( $e );
+	$dirs   = trim( $e['loc_directions'] );
+	$notes  = trim( $e['loc_leader_notes'] );
+	$acts   = trp_campouts_activities( $e['activities'] );
 
 	ob_start();
 	?>
@@ -330,35 +358,6 @@ function trp_event_shortcode( $atts ) {
 				<?php if ( $where ) : ?>
 					<p class="trp-event-where"><?php echo esc_html( $where ); ?></p>
 				<?php endif; ?>
-				<?php if ( $e['leader'] ) : ?>
-					<p class="trp-event-leader">
-						<?php
-						/* translators: %s: name */
-						echo esc_html( sprintf( __( 'Campmaster: %s', 'troop_press' ), $e['leader'] ) );
-						?>
-					</p>
-				<?php endif; ?>
-				<?php $acts = trp_campouts_activities( $e['activities'] ); ?>
-				<?php if ( $acts ) : ?>
-					<p class="trp-camp-acts">
-						<?php foreach ( $acts as $a ) : ?>
-							<span class="trp-camp-act"><?php echo esc_html( $a ); ?></span>
-						<?php endforeach; ?>
-					</p>
-				<?php endif; ?>
-				<?php if ( trp_campouts_reg_open( $e ) ) : ?>
-					<p><a class="trp-camp-button is-register" href="<?php echo esc_url( $e['reg_link'] ); ?>"><?php esc_html_e( 'Register', 'troop_press' ); ?></a></p>
-				<?php endif; ?>
-			</div>
-		</header>
-
-		<?php
-		$map  = trp_event_map_url( $e );
-		$dirs = trim( $e['loc_directions'] );
-		?>
-		<?php if ( $dirs || $map || $e['loc_address'] || $e['loc_website'] ) : ?>
-			<section class="trp-event-directions">
-				<h3><?php esc_html_e( 'Getting there', 'troop_press' ); ?></h3>
 				<?php if ( $e['loc_address'] ) : ?>
 					<p class="trp-event-address"><?php echo esc_html( $e['loc_address'] ); ?></p>
 				<?php endif; ?>
@@ -372,57 +371,122 @@ function trp_event_shortcode( $atts ) {
 						<?php endif; ?>
 					</p>
 				<?php endif; ?>
-				<?php if ( $dirs ) : ?>
-					<div class="trp-event-dirs"><?php echo wp_kses_post( wpautop( esc_html( $dirs ) ) ); ?></div>
-				<?php endif; ?>
-			</section>
-		<?php endif; ?>
-
-		<?php if ( trp_can_view() && '' !== trim( $e['loc_leader_notes'] ) ) : ?>
-			<section class="trp-event-notes">
-				<h3><?php esc_html_e( 'Leader notes', 'troop_press' ); ?></h3>
-				<?php echo wp_kses_post( wpautop( esc_html( $e['loc_leader_notes'] ) ) ); ?>
-			</section>
-		<?php endif; ?>
-
-		<?php if ( $admin ) : ?>
-			<p class="trp-event-admin">
-				<strong><?php esc_html_e( 'Leaders:', 'troop_press' ); ?></strong>
-				<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-events&action=view&id=' . $id ) ); ?>"><?php esc_html_e( 'Attendance sheet', 'troop_press' ); ?></a>
-				<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-events&action=edit&id=' . $id ) ); ?>"><?php esc_html_e( 'Edit event', 'troop_press' ); ?></a>
-			</p>
-		<?php endif; ?>
-
-		<?php
-		foreach ( array(
-			'youth' => __( 'Scouts', 'troop_press' ),
-			'adult' => __( 'Adults', 'troop_press' ),
-		) as $group => $label ) :
-			$list = $people[ $group ];
-			?>
-			<section class="trp-event-people">
-				<h3><?php echo esc_html( $label ); ?> <span class="trp-event-count"><?php echo count( $list ); ?></span></h3>
-				<?php if ( ! $list ) : ?>
-					<p class="trp-event-none"><?php echo esc_html( $past ? __( 'None recorded.', 'troop_press' ) : __( 'Nobody registered yet.', 'troop_press' ) ); ?></p>
-				<?php else : ?>
-					<ul>
-						<?php foreach ( $list as $p ) : ?>
-							<li>
-								<?php echo esc_html( $p['name'] ); ?>
-								<?php if ( 'youth' === $group && $p['patrol'] ) : ?>
-									<span class="trp-event-patrol"><?php echo esc_html( $p['patrol'] ); ?></span>
-								<?php endif; ?>
-								<?php if ( 'day_only' === $p['status'] ) : ?>
-									<span class="trp-event-tag"><?php esc_html_e( 'day only', 'troop_press' ); ?></span>
-								<?php elseif ( $past && 'registered' === $p['status'] ) : ?>
-									<span class="trp-event-tag"><?php esc_html_e( 'registered', 'troop_press' ); ?></span>
-								<?php endif; ?>
-							</li>
+				<?php if ( $acts ) : ?>
+					<p class="trp-camp-acts">
+						<?php foreach ( $acts as $a ) : ?>
+							<span class="trp-camp-act"><?php echo esc_html( $a ); ?></span>
 						<?php endforeach; ?>
-					</ul>
+					</p>
 				<?php endif; ?>
+			</div>
+			<?php if ( trp_campouts_reg_open( $e ) ) : ?>
+				<p class="trp-event-register"><a class="trp-camp-button is-register" href="<?php echo esc_url( $e['reg_link'] ); ?>"><?php esc_html_e( 'Register', 'troop_press' ); ?></a></p>
+			<?php endif; ?>
+		</header>
+
+		<?php if ( $dirs ) : ?>
+			<div class="trp-event-dirs"><?php echo wp_kses_post( wpautop( esc_html( $dirs ) ) ); ?></div>
+		<?php endif; ?>
+
+		<?php if ( $admin || ( $viewer && '' !== $notes ) ) : ?>
+			<section class="trp-event-admin">
+				<h3><?php esc_html_e( 'Event administration', 'troop_press' ); ?></h3>
+				<div class="trp-event-admin-body">
+					<?php if ( $admin ) : ?>
+						<p class="trp-event-admin-links">
+							<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-events&action=view&id=' . $id ) ); ?>"><?php esc_html_e( 'Attendance & roles', 'troop_press' ); ?></a>
+							<a href="<?php echo esc_url( trp_er_checkin_url( '', $id ) ); ?>" target="_blank"><?php esc_html_e( 'Check-in sheet', 'troop_press' ); ?></a>
+							<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-events&action=edit&id=' . $id ) ); ?>"><?php esc_html_e( 'Edit event', 'troop_press' ); ?></a>
+						</p>
+					<?php endif; ?>
+					<?php if ( $viewer && '' !== $notes ) : ?>
+						<div class="trp-event-notes">
+							<h4><?php esc_html_e( 'Leader notes', 'troop_press' ); ?></h4>
+							<?php echo wp_kses_post( wpautop( esc_html( $notes ) ) ); ?>
+						</div>
+					<?php endif; ?>
+				</div>
 			</section>
-		<?php endforeach; ?>
+		<?php endif; ?>
+
+		<?php if ( $board || $e['leader'] ) : ?>
+			<section class="trp-event-roles">
+				<h3><?php esc_html_e( 'Event roles', 'troop_press' ); ?></h3>
+				<dl>
+					<?php
+					$leader_shown = false;
+					foreach ( $board as $slot ) :
+						$names = wp_list_pluck( $slot['people'], 'name' );
+						// The old free-text Campmaster field, until someone is assigned the role.
+						if ( ! $names && $e['leader'] && 0 === strcasecmp( $slot['role']['name'], 'Campmaster' ) ) {
+							$names        = array( $e['leader'] );
+							$leader_shown = true;
+						}
+						?>
+						<div class="trp-event-role<?php echo $names ? '' : ' is-open'; ?>">
+							<dt><?php echo esc_html( $slot['role']['name'] ); ?></dt>
+							<dd><?php echo esc_html( $names ? implode( ', ', $names ) : __( 'Open', 'troop_press' ) ); ?></dd>
+						</div>
+					<?php endforeach; ?>
+					<?php if ( $e['leader'] && ! $leader_shown && ! array_filter( $board, function ( $s ) { return 0 === strcasecmp( $s['role']['name'], 'Campmaster' ) && $s['people']; } ) ) : ?>
+						<div class="trp-event-role">
+							<dt><?php esc_html_e( 'Campmaster', 'troop_press' ); ?></dt>
+							<dd><?php echo esc_html( $e['leader'] ); ?></dd>
+						</div>
+					<?php endif; ?>
+				</dl>
+			</section>
+		<?php endif; ?>
+
+		<section class="trp-event-people">
+			<h3><?php esc_html_e( 'Scouts', 'troop_press' ); ?> <span class="trp-event-count"><?php echo count( $people['youth'] ); ?></span></h3>
+			<?php if ( ! $people['youth'] ) : ?>
+				<p class="trp-event-none"><?php echo esc_html( $past ? __( 'None recorded.', 'troop_press' ) : __( 'Nobody registered yet.', 'troop_press' ) ); ?></p>
+			<?php else : ?>
+				<div class="trp-event-table-wrap">
+					<table class="trp-event-table">
+						<thead><tr>
+							<th><?php esc_html_e( 'Name', 'troop_press' ); ?></th>
+							<th><?php esc_html_e( 'Patrol', 'troop_press' ); ?></th>
+							<th><?php esc_html_e( 'POR', 'troop_press' ); ?></th>
+						</tr></thead>
+						<tbody>
+						<?php foreach ( $people['youth'] as $p ) : ?>
+							<tr>
+								<td><?php echo esc_html( $p['name'] ) . trp_event_status_tag( $p, $past ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the function. ?></td>
+								<td><?php echo esc_html( $p['patrol'] ); ?></td>
+								<td><?php echo esc_html( implode( ', ', $p['pors'] ) ); ?></td>
+							</tr>
+						<?php endforeach; ?>
+						</tbody>
+					</table>
+				</div>
+			<?php endif; ?>
+		</section>
+
+		<section class="trp-event-people">
+			<h3><?php esc_html_e( 'Adults', 'troop_press' ); ?> <span class="trp-event-count"><?php echo count( $people['adult'] ); ?></span></h3>
+			<?php if ( ! $people['adult'] ) : ?>
+				<p class="trp-event-none"><?php echo esc_html( $past ? __( 'None recorded.', 'troop_press' ) : __( 'Nobody registered yet.', 'troop_press' ) ); ?></p>
+			<?php else : ?>
+				<div class="trp-event-table-wrap">
+					<table class="trp-event-table">
+						<thead><tr>
+							<th><?php esc_html_e( 'Name', 'troop_press' ); ?></th>
+							<th><?php esc_html_e( 'Event role', 'troop_press' ); ?></th>
+						</tr></thead>
+						<tbody>
+						<?php foreach ( $people['adult'] as $p ) : ?>
+							<tr>
+								<td><?php echo esc_html( $p['name'] ) . trp_event_status_tag( $p, $past ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the function. ?></td>
+								<td><?php echo esc_html( implode( ', ', $p['roles'] ) ); ?></td>
+							</tr>
+						<?php endforeach; ?>
+						</tbody>
+					</table>
+				</div>
+			<?php endif; ?>
+		</section>
 	</div>
 	<?php
 	return ob_get_clean();

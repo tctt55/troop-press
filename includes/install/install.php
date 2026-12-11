@@ -22,7 +22,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.12.0' ); // 1.12.0: patrol email addresses; PASM position.
 // define( 'TRP_DB_VERSION', '1.13.0' ); // 1.13.0: roster registration/YPT fields; trp_contacts.
 // define( 'TRP_DB_VERSION', '1.14.0' ); // 1.14.0: event photo.
-define( 'TRP_DB_VERSION', '1.15.0' ); // 1.15.0: locations; events.location_id.
+// define( 'TRP_DB_VERSION', '1.15.0' ); // 1.15.0: locations; events.location_id.
+define( 'TRP_DB_VERSION', '1.16.0' ); // 1.16.0: event roles and check-in links.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -209,6 +210,8 @@ function trp_create_tables() {
 	trp_create_rank_tables( $charset );
 	trp_create_event_tables( $charset ); // includes/events.php (1.9.0).
 	trp_create_location_tables( $charset ); // includes/locations.php (1.15.0).
+	trp_create_event_role_tables( $charset ); // includes/event-roles.php (1.16.0).
+	trp_seed_event_roles(); // Only when the roles table is empty.
 }
 
 /**

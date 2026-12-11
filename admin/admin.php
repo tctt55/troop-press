@@ -27,6 +27,7 @@ require_once __DIR__ . '/profile.php';
 require_once __DIR__ . '/grad-year.php';
 require_once __DIR__ . '/events.php';
 require_once __DIR__ . '/event-doubleknot.php';
+require_once __DIR__ . '/event-roles.php';
 require_once __DIR__ . '/history-import.php';
 require_once __DIR__ . '/imports.php';
 require_once __DIR__ . '/import-my-scouting.php';
@@ -128,7 +129,7 @@ function trp_admin_groups() {
 			),
 			'events' => array(
 				'label' => __( 'Events', 'troop_press' ),
-				'keys'  => array( 'events', 'locations' ),
+				'keys'  => array( 'events', 'locations', 'event_roles' ),
 			),
 		)
 	);

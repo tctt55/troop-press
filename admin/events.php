@@ -70,9 +70,10 @@ function trp_ev_register_entity( $entities ) {
 				'max'   => 100,
 			),
 			'leader'           => array(
-				'label' => __( 'Campmaster / leader', 'troop_press' ),
-				'type'  => 'text',
-				'max'   => 100,
+				'label'       => __( 'Campmaster / leader', 'troop_press' ),
+				'type'        => 'text',
+				'max'         => 100,
+				'description' => __( 'Optional, for older events. Assign the Campmaster under Event roles on the event\'s page instead; this name shows only until someone is assigned.', 'troop_press' ),
 			),
 			'activities'       => array(
 				'label' => __( 'Activities', 'troop_press' ),
@@ -401,6 +402,7 @@ function trp_ev_on_delete( $id ) {
 	global $wpdb;
 	$wpdb->delete( trp_ev_table( 'attendance' ), array( 'event_id' => (int) $id ), array( '%d' ) );
 	delete_option( 'trp_dk_seen_' . (int) $id ); // Doubleknot rows reviewed.
+	trp_er_on_event_delete( $id ); // Event roles (admin/event-roles.php).
 }
 
 /* ----- Event page ----- */
@@ -555,6 +557,8 @@ function trp_ev_render_view( $key, $entity, $id ) {
 			</form>
 		</details>
 	<?php endif; ?>
+
+	<div id="trp-er"><?php trp_er_render_panel( $event ); // admin/event-roles.php. ?></div>
 
 	<div class="trp-ev-head">
 		<h2><?php esc_html_e( 'Attendance', 'troop_press' ); ?>
@@ -1238,6 +1242,15 @@ function trp_ev_styles() {
 	.trp-ev-row.trp-ev-added td{background:#f0f6fc}
 	.trp-ev-dk{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:10px 12px;margin:8px 0 12px;max-width:1100px}
 	.trp-ev-dk summary{cursor:pointer;color:#2271b1;font-weight:600}
+	.trp-er{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:4px 12px 10px;margin:8px 0 16px;max-width:1100px}
+	.trp-er h2{margin:10px 0 8px}
+	.trp-er-table{max-width:900px;margin-bottom:10px}
+	.trp-er-table th{width:180px;font-weight:600}
+	.trp-er-person{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0}
+	.trp-er-person > a{min-width:150px}
+	.trp-er-remove{color:#b32d2e!important}
+	.trp-er-assign{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+	.trp-er-assign #trp-er-person{width:min(320px,100%)}
 	</style>
 	<?php
 }
