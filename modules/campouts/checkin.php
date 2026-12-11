@@ -108,24 +108,32 @@ function trp_checkin_row( $p, $e, $editable ) {
 	$dis     = $editable ? '' : ' disabled';
 	$rid     = (int) $p['id'];
 	$group   = $p['patrol'] ? $p['patrol'] : ( $p['is_youth'] ? '' : __( 'Adult', 'troop_press' ) );
-	$box     = function ( $field, $on, $label, $value = '1' ) use ( $dis, $p ) {
-		return '<td class="c-box"><input type="checkbox" data-f="' . esc_attr( $field ) . '" value="' . esc_attr( $value ) . '"' . checked( $on, true, false ) . $dis . ' aria-label="' . esc_attr( $p['name'] . ': ' . $label ) . '"></td>';
+	// Each box has a label, shown only in the phone layout.
+	$box     = function ( $field, $on, $label, $short, $value = '1' ) use ( $dis, $p ) {
+		return '<td class="c-box c-' . esc_attr( $field ) . '"><label><input type="checkbox" data-f="' . esc_attr( $field ) . '" value="' . esc_attr( $value ) . '"' . checked( $on, true, false ) . $dis . ' aria-label="' . esc_attr( $p['name'] . ': ' . $label ) . '"><span class="lbl">' . esc_html( $short ) . '</span></label></td>';
 	};
+	$time    = function ( $gmt ) {
+		return $gmt ? mysql2date( 'D g:i a', get_date_from_gmt( $gmt ) ) : '';
+	};
+	$noshow  = 'no_show' === $p['status'];
+	$out     = $in && (bool) $p['checked_out_at'];
 
-	$h  = '<tr class="trp-ci-row' . ( 'no_show' === $p['status'] ? ' is-noshow' : '' ) . ( $in ? ' is-in' : '' ) . '" data-rid="' . $rid . '" data-search="' . esc_attr( strtolower( $p['name'] . ' ' . $p['first_name'] . ' ' . $group ) ) . '">';
-	$h .= $box( 'noshow', 'no_show' === $p['status'], __( 'No show', 'troop_press' ) );
-	$h .= '<td class="c-name"><span class="first">' . esc_html( ! empty( $p['goes_by'] ) ? $p['goes_by'] : $p['first_name'] ) . '</span> <span class="last">' . esc_html( $p['last_name'] ) . '</span>';
+	$h  = '<tr class="trp-ci-row' . ( $noshow ? ' is-noshow' : '' ) . ( $in ? ' is-in' : '' ) . ( $out ? ' is-out' : '' ) . '" data-rid="' . $rid . '" data-search="' . esc_attr( strtolower( $p['name'] . ' ' . $p['first_name'] . ' ' . $group ) ) . '">';
+	$h .= $box( 'noshow', $noshow, __( 'No show', 'troop_press' ), __( 'No show', 'troop_press' ) );
+	$h .= '<td class="c-name"><button type="button" class="who" aria-expanded="false"><span class="nm"><span class="first">' . esc_html( ! empty( $p['goes_by'] ) ? $p['goes_by'] : $p['first_name'] ) . '</span> <span class="last">' . esc_html( $p['last_name'] ) . '</span>';
 	if ( $p['roles'] ) {
 		$h .= ' <span class="tag">' . esc_html( implode( ', ', $p['roles'] ) ) . '</span>';
 	}
-	$h .= '</td><td class="c-patrol">' . esc_html( $group ) . '</td>';
-	$h .= $box( 'in', $in, __( 'Check in', 'troop_press' ) );
-	$h .= $box( 'out', (bool) $p['checked_out_at'], __( 'Check out', 'troop_press' ) );
+	$h .= '<span class="grp">' . esc_html( $group ) . '</span></span><span class="state" aria-hidden="true"></span></button></td>';
+	$h .= '<td class="c-patrol">' . esc_html( $group ) . '</td>';
+	$h .= $box( 'in', $in, __( 'Check in', 'troop_press' ), __( 'In', 'troop_press' ) );
+	$h .= $box( 'out', $out, __( 'Check out', 'troop_press' ), __( 'Out', 'troop_press' ) );
 	foreach ( $camping as $night ) {
-		$h .= $box( 'night', in_array( $night, $there, true ), date_i18n( 'l', strtotime( $night ) ) . ' ' . __( 'night', 'troop_press' ), $night );
+		$h .= $box( 'night', in_array( $night, $there, true ), date_i18n( 'l', strtotime( $night ) ) . ' ' . __( 'night', 'troop_press' ), date_i18n( 'D', strtotime( $night ) ) . ' ' . __( 'night', 'troop_press' ), $night );
 	}
-	$h .= $box( 'day', 'day_only' === $p['status'], __( 'Day only', 'troop_press' ) );
-	$h .= '<td class="c-note"><input type="text" data-f="note" maxlength="255" value="' . esc_attr( (string) $p['note'] ) . '"' . $dis . ' aria-label="' . esc_attr( $p['name'] . ': ' . __( 'notes', 'troop_press' ) ) . '"></td>';
+	$h .= $box( 'day', 'day_only' === $p['status'], __( 'Day only', 'troop_press' ), __( 'Day only', 'troop_press' ) );
+	$h .= '<td class="c-note"><input type="text" data-f="note" maxlength="255" value="' . esc_attr( (string) $p['note'] ) . '"' . $dis . ' placeholder="' . esc_attr__( 'Notes', 'troop_press' ) . '" aria-label="' . esc_attr( $p['name'] . ': ' . __( 'notes', 'troop_press' ) ) . '">'
+		. '<span class="times" data-in="' . esc_attr( $in ? $time( $p['checked_in_at'] ) : '' ) . '" data-out="' . esc_attr( $out ? $time( $p['checked_out_at'] ) : '' ) . '"></span></td>';
 	return $h . '</tr>';
 }
 
@@ -178,22 +186,61 @@ h1{font-size:1.35rem;margin:.2rem 0}
 .count{font-weight:700;white-space:nowrap}
 .status{font-size:13px;white-space:nowrap}
 .status.is-wait{background:#f5e3bd;color:#5c3d00;padding:2px 8px;border-radius:10px}
-.table{overflow-x:auto;background:#fff;border-radius:6px;border:1px solid #dcdcde}
+.table{overflow-x:auto;background:#fff;border-radius:6px;border:1px solid #a7aaad}
 table{border-collapse:collapse;width:100%;min-width:640px}
-th,td{border-bottom:1px solid #e5e5e5;padding:4px 6px;text-align:left;vertical-align:middle}
-th{font-size:12px;line-height:1.2;background:#f6f7f7;position:sticky;top:0}
+th,td{border-bottom:1px solid #c3c4c7;padding:4px 6px;text-align:left;vertical-align:middle}
+th{font-size:12px;line-height:1.2;background:#dcdedc;position:sticky;top:0}
 th.c-box{text-align:center;width:56px}
 td.c-box{text-align:center}
-td.c-box input{width:26px;height:26px;margin:0;accent-color:#337a3d;cursor:pointer}
-td.c-box:first-child input{accent-color:#b32d2e}
+td.c-box label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+td.c-box input{width:26px;height:26px;margin:0;accent-color:#23592c;cursor:pointer}
+td.c-noshow input{accent-color:#a3191a}
+.lbl,.grp,.state{display:none}
+.who{all:unset;cursor:default;display:flex;align-items:center;gap:8px;width:100%}
 .c-name{white-space:nowrap}.c-name .last{font-weight:700}
-.c-patrol{font-size:13px;color:#50575e}
-.c-note input{width:100%;min-width:120px;padding:6px;border:1px solid #c3c4c7;border-radius:3px;font-size:15px}
-.tag{font-size:11px;background:#d3e7d6;color:#23592c;border-radius:8px;padding:1px 6px;white-space:nowrap}
-tr.is-in td{background:#eef6ef}
-tr.is-noshow td{background:#f6eaea;color:#787c82}
+.c-patrol{font-size:13px;color:#3c434a}
+.c-note input{width:100%;min-width:120px;padding:6px;border:1px solid #8c8f94;border-radius:3px;font-size:15px}
+.times{display:block;font-size:11px;color:#3c434a}
+.times:empty{display:none}
+.tag{font-size:11px;background:#b7d9bd;color:#173d1d;border-radius:8px;padding:1px 6px;white-space:nowrap}
+tr.is-in td{background:#c6e3cb}
+tr.is-out td{background:#d5dde6}
+tr.is-noshow td{background:#f0c9c9;color:#50575e}
 tr.is-hidden{display:none}
-tr.is-saving .c-name::after{content:" …";color:#787c82}
+tr.is-saving .nm::after{content:" …";color:#50575e}
+/* Phone: a list of names with a status on the right; tap a name for the boxes. */
+@media (max-width:700px){
+	.wrap{padding:8px}
+	.table{overflow:visible;border:0;background:none}
+	table,tbody{display:block;min-width:0}
+	thead{display:none}
+	tr.trp-ci-row{display:flex;flex-wrap:wrap;background:#fff;border:1px solid #a7aaad;border-radius:6px;margin:0 0 6px;overflow:hidden}
+	tr.trp-ci-row td{border:0;background:none!important}
+	tr.trp-ci-row.is-in{background:#c6e3cb;border-color:#337a3d}
+	tr.trp-ci-row.is-out{background:#d5dde6;border-color:#5b7186}
+	tr.trp-ci-row.is-noshow{background:#f0c9c9;border-color:#a3191a}
+	tr.trp-ci-row.is-hidden{display:none}
+	.c-name{order:-1;flex:1 1 100%;padding:0;white-space:normal}
+	.who{cursor:pointer;padding:12px;justify-content:space-between;box-sizing:border-box}
+	.who:focus-visible{outline:3px solid #2271b1;outline-offset:-3px}
+	.nm{font-size:17px}
+	.grp{display:block;font-size:13px;color:#3c434a}
+	.state{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:30px;height:30px;padding:0 10px;border-radius:15px;font-size:14px;font-weight:700;white-space:nowrap}
+	.state.s-none{width:26px;min-width:0;height:26px;padding:0;border:2px solid #787c82;border-radius:4px;background:#fff}
+	.state.s-in{background:#23592c;color:#fff}
+	.state.s-out{background:#5b7186;color:#fff;font-size:18px}
+	.state.s-noshow{background:#a3191a;color:#fff}
+	.c-patrol{display:none}
+	tr.trp-ci-row td.c-box,tr.trp-ci-row td.c-note{display:none}
+	tr.trp-ci-row.is-open td.c-box{display:block;flex:1 1 30%;padding:4px 8px 8px;text-align:left}
+	tr.trp-ci-row.is-open td.c-note{display:block;flex:1 1 100%;padding:0 8px 10px}
+	tr.trp-ci-row.is-open{box-shadow:0 2px 8px rgba(0,0,0,.25)}
+	td.c-box label{display:flex;width:100%;padding:8px;background:#fff;border:1px solid #8c8f94;border-radius:5px;font-size:15px;font-weight:600}
+	.lbl{display:inline}
+	td.c-noshow{order:1}td.c-in{order:2}td.c-out{order:3}td.c-night{order:4}td.c-day{order:5}td.c-note{order:6}
+	.times{font-size:13px;margin-top:4px}
+	tr.print-only{display:none}
+}
 .add{margin:10px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .add input{flex:1 1 240px;padding:8px 10px;font-size:16px;border:1px solid #c3c4c7;border-radius:4px}
 .add button{padding:8px 14px;font-size:15px;background:#337a3d;color:#fff;border:0;border-radius:4px}
@@ -284,8 +331,8 @@ tr.is-saving .c-name::after{content:" …";color:#787c82}
 				<button type="button" id="ci-add-btn"><?php esc_html_e( 'Add', 'troop_press' ); ?></button>
 				<p class="add-msg" id="ci-add-msg"><?php esc_html_e( 'Anyone on the troop roster. Someone not on it? Write them on the paper sheet or in a note, and an admin will add them.', 'troop_press' ); ?></p>
 			</div>
-			<?php trp_checkin_script( $ctx ); ?>
 		<?php endif; ?>
+		<?php trp_checkin_script( $ctx ); ?>
 	<?php endif; ?>
 </div>
 </body>
@@ -325,7 +372,8 @@ function trp_checkin_script( $ctx ) {
 		'ajax'  => admin_url( 'admin-ajax.php' ),
 		'token' => $ctx['token'],
 		'event' => $id,
-		'nonce' => '' === $ctx['token'] ? wp_create_nonce( 'trp_checkin_' . $id ) : '',
+		'nonce'    => '' === $ctx['token'] ? wp_create_nonce( 'trp_checkin_' . $id ) : '',
+		'editable' => (bool) $ctx['editable'],
 		'key'   => 'trp_checkin_' . ( '' !== $ctx['token'] ? substr( md5( $ctx['token'] ), 0, 12 ) : 'e' . $id ),
 		'msg'   => array(
 			/* translators: 1: checked in, 2: on the sheet */
@@ -337,6 +385,10 @@ function trp_checkin_script( $ctx ) {
 			'pick'    => __( 'Pick a name from the list.', 'troop_press' ),
 			'failed'  => __( 'Could not add them. Try again when you have signal.', 'troop_press' ),
 			'error'   => __( 'Not saved: reload the page.', 'troop_press' ),
+			'incamp'  => __( 'In camp', 'troop_press' ),
+			'noshow'  => __( 'No show', 'troop_press' ),
+			'timein'  => __( 'In', 'troop_press' ),
+			'timeout' => __( 'Out', 'troop_press' ),
 		),
 	);
 	?>
@@ -352,7 +404,7 @@ function trp_checkin_script( $ctx ) {
 	function store() { try { localStorage.setItem( C.key, JSON.stringify( queue ) ); } catch ( e ) {} }
 	function showStatus( text, wait ) { status.textContent = text; status.className = "status" + ( wait ? " is-wait" : "" ); }
 	function count() {
-		var all = rows.querySelectorAll( ".trp-ci-row" ), n = rows.querySelectorAll( ".trp-ci-row.is-in" ).length;
+		var all = rows.querySelectorAll( ".trp-ci-row" ), n = rows.querySelectorAll( '.trp-ci-row [data-f="in"]:checked' ).length;
 		document.getElementById( "ci-count" ).textContent = fmt( C.msg.count, n, all.length );
 	}
 	function read( tr ) {
@@ -426,14 +478,42 @@ function trp_checkin_script( $ctx ) {
 			tr.querySelectorAll( 'input[type=checkbox][data-f]:not([data-f="noshow"])' ).forEach( function ( n ) { n.checked = false; } );
 		}
 		if ( f === "out" && input.checked ) { tr.querySelector( '[data-f="in"]' ).checked = true; }
-		tr.classList.toggle( "is-in", tr.querySelector( '[data-f="in"]' ).checked );
-		tr.classList.toggle( "is-noshow", tr.querySelector( '[data-f="noshow"]' ).checked );
+		var t = tr.querySelector( ".times" ), isIn = tr.querySelector( '[data-f="in"]' ).checked, isOut = tr.querySelector( '[data-f="out"]' ).checked;
+		t.dataset.in = isIn ? ( t.dataset.in || clock() ) : "";
+		t.dataset.out = isIn && isOut ? ( t.dataset.out || clock() ) : "";
+		paint( tr );
 		tr.classList.add( "is-saving" );
 		queue[ tr.dataset.rid ] = read( tr );
 		store();
 		count();
 		flush();
 	}
+	function clock() {
+		return new Date().toLocaleString( [], { weekday: "short", hour: "numeric", minute: "2-digit" } ).replace( ",", "" ).toLowerCase().replace( /^./, function ( c ) { return c.toUpperCase(); } );
+	}
+	// Row colour, the status on the right (phone), and the in / out times.
+	function paint( tr ) {
+		var no = tr.querySelector( '[data-f="noshow"]' ).checked, isIn = tr.querySelector( '[data-f="in"]' ).checked, isOut = isIn && tr.querySelector( '[data-f="out"]' ).checked;
+		tr.classList.toggle( "is-noshow", no );
+		tr.classList.toggle( "is-in", isIn && ! isOut );
+		tr.classList.toggle( "is-out", isOut );
+		var s = tr.querySelector( ".state" );
+		s.className = "state " + ( no ? "s-noshow" : isOut ? "s-out" : isIn ? "s-in" : "s-none" );
+		s.textContent = no ? C.msg.noshow : isOut ? "✓" : isIn ? C.msg.incamp : "";
+		var t = tr.querySelector( ".times" ), parts = [];
+		if ( t.dataset.in ) { parts.push( C.msg.timein + " " + t.dataset.in ); }
+		if ( t.dataset.out ) { parts.push( C.msg.timeout + " " + t.dataset.out ); }
+		t.textContent = parts.join( " · " );
+	}
+	rows.querySelectorAll( ".trp-ci-row" ).forEach( paint );
+	rows.addEventListener( "click", function ( e ) {
+		var b = e.target.closest( ".who" );
+		if ( ! b ) { return; }
+		var tr = b.closest( ".trp-ci-row" ), open = ! tr.classList.contains( "is-open" );
+		rows.querySelectorAll( ".trp-ci-row.is-open" ).forEach( function ( o ) { o.classList.remove( "is-open" ); o.querySelector( ".who" ).setAttribute( "aria-expanded", "false" ); } );
+		tr.classList.toggle( "is-open", open );
+		b.setAttribute( "aria-expanded", open ? "true" : "false" );
+	} );
 	rows.addEventListener( "change", function ( e ) {
 		var tr = e.target.closest( ".trp-ci-row" );
 		if ( tr && e.target.dataset.f ) { changed( tr, e.target ); }
@@ -443,7 +523,7 @@ function trp_checkin_script( $ctx ) {
 		rows.querySelectorAll( ".trp-ci-row" ).forEach( function ( tr ) { tr.classList.toggle( "is-hidden", q !== "" && tr.dataset.search.indexOf( q ) === -1 ); } );
 	} );
 	var add = document.getElementById( "ci-add" ), addMsg = document.getElementById( "ci-add-msg" );
-	document.getElementById( "ci-add-btn" ).addEventListener( "click", function () {
+	if ( add ) document.getElementById( "ci-add-btn" ).addEventListener( "click", function () {
 		var opt = [].find.call( document.querySelectorAll( "#ci-add-list option" ), function ( o ) { return o.value === add.value; } );
 		if ( ! opt ) { addMsg.textContent = C.msg.pick; return; }
 		post( "trp_checkin_add", { rid: opt.dataset.id } ).then( function ( r ) {
@@ -452,6 +532,7 @@ function trp_checkin_script( $ctx ) {
 			t.innerHTML = r.json.data.html;
 			var tr = t.firstElementChild;
 			rows.insertBefore( tr, rows.firstElementChild );
+			paint( tr );
 			opt.remove();
 			add.value = "";
 			addMsg.textContent = r.json.data.message;
@@ -460,7 +541,7 @@ function trp_checkin_script( $ctx ) {
 	} );
 	window.addEventListener( "online", flush );
 	count();
-	flush();
+	if ( C.editable ) { flush(); } else { showStatus( "" ); }
 } )();
 </script>
 	<?php
