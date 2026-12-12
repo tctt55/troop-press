@@ -24,7 +24,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.14.0' ); // 1.14.0: event photo.
 // define( 'TRP_DB_VERSION', '1.15.0' ); // 1.15.0: locations; events.location_id.
 // define( 'TRP_DB_VERSION', '1.16.0' ); // 1.16.0: event roles and check-in links.
-define( 'TRP_DB_VERSION', '1.17.0' ); // 1.17.0: coordinates on locations and events (weather).
+// define( 'TRP_DB_VERSION', '1.17.0' ); // 1.17.0: coordinates on locations and events (weather).
+define( 'TRP_DB_VERSION', '1.18.0' ); // 1.18.0: trp_eagles (Eagle Tracker and Eagles' Nest).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -213,6 +214,7 @@ function trp_create_tables() {
 	trp_create_location_tables( $charset ); // includes/locations.php (1.15.0).
 	trp_create_event_role_tables( $charset ); // includes/event-roles.php (1.16.0).
 	trp_seed_event_roles(); // Only when the roles table is empty.
+	trp_create_eagle_tables( $charset ); // includes/eagles.php (1.18.0).
 }
 
 /**

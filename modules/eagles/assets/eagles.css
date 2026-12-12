@@ -1,0 +1,18 @@
+/* Eagles' Nest ([trp_eagles]). */
+.trp-nest { --trp-nest-accent: #7a1f1f; }
+.trp-nest-total { font-size: 1.15em; font-weight: 600; margin: 0 0 .4em; }
+.trp-nest-jump { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 1.4em; font-size: .9em; }
+.trp-nest-jump a { text-decoration: none; }
+.trp-nest-year { margin: 0 0 1.8em; scroll-margin-top: 80px; }
+.trp-nest-year h3 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 .6em; padding-bottom: 4px; border-bottom: 2px solid var(--trp-nest-accent); }
+.trp-nest-count { font-size: .7em; font-weight: 400; opacity: .7; }
+.trp-nest-year ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 18px; }
+.trp-nest-eagle { display: flex; gap: 10px; align-items: center; margin: 0; padding: 4px 0; }
+.trp-nest-name { display: block; font-weight: 600; line-height: 1.3; }
+.trp-nest-meta { display: block; font-size: .85em; opacity: .75; }
+.trp-nest-dec { font-weight: 400; opacity: .7; cursor: help; }
+.trp-nest-photo { flex: none; width: 56px; height: 70px; border-radius: 4px; overflow: hidden; background: #e9e6e1; }
+.trp-nest-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.trp-nest:not(.has-photos) .trp-nest-year ul { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+/* Years with no photos at all: no empty boxes. */
+.trp-nest-year:not(:has(img)) .trp-nest-photo { display: none; }

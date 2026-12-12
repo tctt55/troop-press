@@ -59,6 +59,7 @@ function trp_settings_defaults() {
 		'patrol_email_pasms'  => '',
 		'scout_email'         => '',
 		'patrols_note'        => '', // Shown under the email buttons, e.g. "Parents are copied…".
+		'eagle_photo_folder'  => 'eagles', // Eagle portraits go in wp-content/uploads/{this}.
 	);
 }
 

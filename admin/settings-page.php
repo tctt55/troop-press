@@ -160,6 +160,10 @@ function trp_settings_sanitize( $input ) {
 		}
 	}
 	$clean['patrols_note'] = $text( 'patrols_note', 250 );
+	// Eagle portraits folder, under uploads: letters, digits, - and _ only, / for subfolders.
+	$folder = trim( preg_replace( '#[^a-z0-9/_-]#', '', strtolower( $text( 'eagle_photo_folder', 80 ) ) ), '/' );
+	$folder = preg_replace( '#/+#', '/', $folder );
+	$clean['eagle_photo_folder'] = '' === $folder ? 'eagles' : $folder;
 
 	if ( $clean['elections_anonymous'] && 'troop_pool' === $clean['elections_pl'] ) {
 		add_settings_error( 'trp_settings', 'trp_elections_anon', __( 'Anonymous ballots are on, but patrol leaders are chosen from one list with scouts joining their top choice\'s patrol. That needs each scout\'s name on their ballot, so scouts will have to be placed in patrols by hand.', 'troop_press' ), 'warning' );
@@ -518,6 +522,13 @@ function trp_settings_render_page() {
 					<th scope="row"><label for="trp-patrols-note"><?php esc_html_e( 'Note under the email buttons', 'troop_press' ); ?></label></th>
 					<td>
 						<input type="text" id="trp-patrols-note" name="trp_settings[patrols_note]" value="<?php echo esc_attr( $s['patrols_note'] ); ?>" class="large-text" maxlength="250" placeholder="<?php esc_attr_e( 'e.g. Parents are copied whenever a scout is emailed.', 'troop_press' ); ?>">
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-eagle-photo-folder"><?php esc_html_e( 'Eagle portraits folder', 'troop_press' ); ?></label></th>
+					<td>
+						<code><?php echo esc_html( trailingslashit( wp_upload_dir( null, false )['basedir'] ) ); ?></code><input type="text" id="trp-eagle-photo-folder" name="trp_settings[eagle_photo_folder]" value="<?php echo esc_attr( $s['eagle_photo_folder'] ); ?>" class="regular-text" maxlength="80">
+						<p class="description"><?php esc_html_e( 'Photos uploaded on the Eagle Tracker are saved here, named by Eagle date and name (e.g. 20250211-Mason-Lum.jpg), not in the monthly media folders.', 'troop_press' ); ?></p>
 					</td>
 				</tr>
 			</table>
