@@ -226,6 +226,26 @@ function trp_settings_render_page() {
 		<form method="post" action="options.php">
 			<?php settings_fields( 'trp_settings_group' ); ?>
 
+			<?php
+			// Sections are tabs (switched in the browser; one form, so every
+			// setting is still sent on Save). Without JavaScript they show one after another.
+			$tabs = array(
+				'unit'         => __( 'Unit', 'troop_press' ),
+				'por'          => __( 'Positions of Responsibility', 'troop_press' ),
+				'applications' => __( 'POR Applications', 'troop_press' ),
+				'elections'    => __( 'Elections', 'troop_press' ),
+				'patrols'      => __( 'Patrol roster', 'troop_press' ),
+				'eagles'       => __( 'Eagle Tracker', 'troop_press' ),
+				'new-scouts'   => __( 'New Scouts', 'troop_press' ),
+			);
+			?>
+			<nav class="nav-tab-wrapper trp-settings-nav" aria-label="<?php esc_attr_e( 'Settings sections', 'troop_press' ); ?>" hidden>
+				<?php foreach ( $tabs as $key => $label ) : ?>
+					<a href="#<?php echo esc_attr( $key ); ?>" class="nav-tab" data-tab="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></a>
+				<?php endforeach; ?>
+			</nav>
+
+			<div class="trp-settings-panel" data-tab="unit">
 			<h2><?php esc_html_e( 'Unit', 'troop_press' ); ?></h2>
 			<table class="form-table" role="presentation">
 				<tr>
@@ -300,7 +320,9 @@ function trp_settings_render_page() {
 				</tr>
 			</table>
 			<?php endif; // Retired Roster settings. ?>
+			</div>
 
+			<div class="trp-settings-panel" data-tab="por">
 			<h2><?php esc_html_e( 'Positions of Responsibility', 'troop_press' ); ?></h2>
 			<table class="form-table" role="presentation">
 				<tr>
@@ -354,7 +376,9 @@ function trp_settings_render_page() {
 					</td>
 				</tr>
 			</table>
+			</div>
 
+			<div class="trp-settings-panel" data-tab="applications">
 			<h2 id="applications"><?php esc_html_e( 'POR Applications', 'troop_press' ); ?></h2>
 			<p>
 				<?php
@@ -431,7 +455,9 @@ function trp_settings_render_page() {
 					</td>
 				</tr>
 			</table>
+			</div>
 
+			<div class="trp-settings-panel" data-tab="elections">
 			<h2 id="elections"><?php esc_html_e( 'Elections', 'troop_press' ); ?></h2>
 			<p><?php esc_html_e( 'Defaults for new elections. Each election can be set differently when you create it.', 'troop_press' ); ?></p>
 			<table class="form-table" role="presentation">
@@ -482,7 +508,9 @@ function trp_settings_render_page() {
 					</td>
 				</tr>
 			</table>
+			</div>
 
+			<div class="trp-settings-panel" data-tab="patrols">
 			<h2 id="patrols"><?php esc_html_e( 'Patrol roster', 'troop_press' ); ?></h2>
 			<p>
 				<?php
@@ -531,6 +559,12 @@ function trp_settings_render_page() {
 						<input type="text" id="trp-patrols-note" name="trp_settings[patrols_note]" value="<?php echo esc_attr( $s['patrols_note'] ); ?>" class="large-text" maxlength="250" placeholder="<?php esc_attr_e( 'e.g. Parents are copied whenever a scout is emailed.', 'troop_press' ); ?>">
 					</td>
 				</tr>
+			</table>
+			</div>
+
+			<div class="trp-settings-panel" data-tab="eagles">
+			<h2 id="eagles"><?php esc_html_e( 'Eagle Tracker', 'troop_press' ); ?></h2>
+			<table class="form-table" role="presentation">
 				<tr>
 					<th scope="row"><label for="trp-eagle-photo-folder"><?php esc_html_e( 'Eagle portraits folder', 'troop_press' ); ?></label></th>
 					<td>
@@ -538,8 +572,14 @@ function trp_settings_render_page() {
 						<p class="description"><?php esc_html_e( 'Photos uploaded on the Eagle Tracker are saved here, named by Eagle date and name (e.g. 20250211-Mason-Lum.jpg), not in the monthly media folders.', 'troop_press' ); ?></p>
 					</td>
 				</tr>
+			</table>
+			</div>
+
+			<div class="trp-settings-panel" data-tab="new-scouts">
+			<h2 id="new-scouts"><?php esc_html_e( 'New Scouts', 'troop_press' ); ?></h2>
+			<table class="form-table" role="presentation">
 				<tr>
-					<th scope="row"><?php esc_html_e( 'New Scouts: WS Form forms', 'troop_press' ); ?></th>
+					<th scope="row"><?php esc_html_e( 'WS Form forms', 'troop_press' ); ?></th>
 					<td>
 						<label><?php esc_html_e( 'Registering scout form ID', 'troop_press' ); ?> <input type="number" min="0" name="trp_settings[ns_form_register]" value="<?php echo esc_attr( $s['ns_form_register'] ); ?>" class="small-text"></label>
 						&nbsp; <label><?php esc_html_e( 'Transferring scout form ID', 'troop_press' ); ?> <input type="number" min="0" name="trp_settings[ns_form_transfer]" value="<?php echo esc_attr( $s['ns_form_transfer'] ); ?>" class="small-text"></label>
@@ -547,7 +587,7 @@ function trp_settings_render_page() {
 					</td>
 				</tr>
 				<tr>
-					<th scope="row"><label for="trp-ns-since"><?php esc_html_e( 'New Scouts: bring in registrations from', 'troop_press' ); ?></label></th>
+					<th scope="row"><label for="trp-ns-since"><?php esc_html_e( 'Bring in registrations from', 'troop_press' ); ?></label></th>
 					<td>
 						<input type="date" id="trp-ns-since" name="trp_settings[ns_since]" value="<?php echo esc_attr( $s['ns_since'] ); ?>">
 						<p class="description">
@@ -559,11 +599,50 @@ function trp_settings_render_page() {
 					</td>
 				</tr>
 			</table>
+			</div>
 
 			<?php submit_button(); ?>
 		</form>
 	</div>
+	<style>
+		.trp-settings-tabs-on .trp-settings-panel { display: none; }
+		.trp-settings-tabs-on .trp-settings-panel.is-active { display: block; }
+		.trp-settings-tabs-on .trp-settings-panel > h2:first-child { display: none; }
+	</style>
 	<script>
+	( function () {
+		// Tabs: the one in the URL (#elections), else the last one used, else the first.
+		var form = document.querySelector( '.trp-settings-nav' ).closest( 'form' );
+		var nav = form.querySelector( '.trp-settings-nav' );
+		var tabs = nav.querySelectorAll( '.nav-tab' ), panels = form.querySelectorAll( '.trp-settings-panel' );
+		function show( key, push ) {
+			var found = false;
+			panels.forEach( function ( p ) { var on = p.dataset.tab === key; p.classList.toggle( 'is-active', on ); found = found || on; } );
+			if ( ! found ) { return show( panels[0].dataset.tab, push ); }
+			tabs.forEach( function ( t ) { var on = t.dataset.tab === key; t.classList.toggle( 'nav-tab-active', on ); t.setAttribute( 'aria-current', on ? 'page' : 'false' ); } );
+			try { sessionStorage.setItem( 'trpSettingsTab', key ); } catch ( e ) {}
+			if ( push && history.replaceState ) { history.replaceState( null, '', '#' + key ); }
+		}
+		tabs.forEach( function ( t ) {
+			t.addEventListener( 'click', function ( e ) { e.preventDefault(); show( t.dataset.tab, true ); } );
+		} );
+		// A field the browser rejects on Save may be on a hidden tab: open that tab.
+		form.addEventListener( 'invalid', function ( e ) {
+			var p = e.target.closest( '.trp-settings-panel' );
+			if ( p && ! p.classList.contains( 'is-active' ) ) { show( p.dataset.tab, true ); }
+		}, true );
+		// A link to an anchor inside a section (#applications) opens that section.
+		var hash = location.hash.replace( '#', '' ), start = '';
+		if ( hash ) {
+			var target = document.getElementById( hash );
+			var panel = target ? target.closest( '.trp-settings-panel' ) : form.querySelector( '.trp-settings-panel[data-tab="' + hash + '"]' );
+			start = panel ? panel.dataset.tab : '';
+		}
+		if ( ! start ) { try { start = sessionStorage.getItem( 'trpSettingsTab' ) || ''; } catch ( e ) {} }
+		form.classList.add( 'trp-settings-tabs-on' );
+		nav.hidden = false;
+		show( start || panels[0].dataset.tab, false );
+	} )();
 	( function () {
 		var row = document.getElementById( 'trp-term2-row' );
 		document.querySelectorAll( 'input[name="trp_settings[term_length]"]' ).forEach( function ( radio ) {
