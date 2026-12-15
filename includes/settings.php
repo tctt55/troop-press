@@ -60,6 +60,9 @@ function trp_settings_defaults() {
 		'scout_email'         => '',
 		'patrols_note'        => '', // Shown under the email buttons, e.g. "Parents are copied…".
 		'eagle_photo_folder'  => 'eagles', // Eagle portraits go in wp-content/uploads/{this}.
+		'ns_form_register'    => 33, // WS Form "Registering Scout (Integrated)" (New Scouts dashboard).
+		'ns_form_transfer'    => 40, // WS Form "Transferring Scout (Integrated)".
+		'ns_since'            => '', // Y-m-d: bring in submissions from this day on ('' = the day it was first used).
 	);
 }
 

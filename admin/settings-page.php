@@ -165,6 +165,13 @@ function trp_settings_sanitize( $input ) {
 	$folder = preg_replace( '#/+#', '/', $folder );
 	$clean['eagle_photo_folder'] = '' === $folder ? 'eagles' : $folder;
 
+	// New Scouts: WS Form form IDs and the first day to bring in.
+	$clean['ns_form_register'] = isset( $input['ns_form_register'] ) ? absint( $input['ns_form_register'] ) : 0;
+	$clean['ns_form_transfer'] = isset( $input['ns_form_transfer'] ) ? absint( $input['ns_form_transfer'] ) : 0;
+	$since                     = $text( 'ns_since', 10 );
+	$since_date                = '' !== $since ? DateTime::createFromFormat( '!Y-m-d', $since ) : false;
+	$clean['ns_since']         = $since_date && $since_date->format( 'Y-m-d' ) === $since ? $since : '';
+
 	if ( $clean['elections_anonymous'] && 'troop_pool' === $clean['elections_pl'] ) {
 		add_settings_error( 'trp_settings', 'trp_elections_anon', __( 'Anonymous ballots are on, but patrol leaders are chosen from one list with scouts joining their top choice\'s patrol. That needs each scout\'s name on their ballot, so scouts will have to be placed in patrols by hand.', 'troop_press' ), 'warning' );
 	}
@@ -529,6 +536,26 @@ function trp_settings_render_page() {
 					<td>
 						<code><?php echo esc_html( trailingslashit( wp_upload_dir( null, false )['basedir'] ) ); ?></code><input type="text" id="trp-eagle-photo-folder" name="trp_settings[eagle_photo_folder]" value="<?php echo esc_attr( $s['eagle_photo_folder'] ); ?>" class="regular-text" maxlength="80">
 						<p class="description"><?php esc_html_e( 'Photos uploaded on the Eagle Tracker are saved here, named by Eagle date and name (e.g. 20250211-Mason-Lum.jpg), not in the monthly media folders.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'New Scouts: WS Form forms', 'troop_press' ); ?></th>
+					<td>
+						<label><?php esc_html_e( 'Registering scout form ID', 'troop_press' ); ?> <input type="number" min="0" name="trp_settings[ns_form_register]" value="<?php echo esc_attr( $s['ns_form_register'] ); ?>" class="small-text"></label>
+						&nbsp; <label><?php esc_html_e( 'Transferring scout form ID', 'troop_press' ); ?> <input type="number" min="0" name="trp_settings[ns_form_transfer]" value="<?php echo esc_attr( $s['ns_form_transfer'] ); ?>" class="small-text"></label>
+						<p class="description"><?php esc_html_e( 'Registrations sent with these WS Form forms are added to the New Scouts dashboard and the roster. 0 turns a form off.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-ns-since"><?php esc_html_e( 'New Scouts: bring in registrations from', 'troop_press' ); ?></label></th>
+					<td>
+						<input type="date" id="trp-ns-since" name="trp_settings[ns_since]" value="<?php echo esc_attr( $s['ns_since'] ); ?>">
+						<p class="description">
+							<?php
+							/* translators: %s: date */
+							echo esc_html( sprintf( __( 'Earlier submissions are left out. Blank: from the day the dashboard was first used (%s).', 'troop_press' ), get_option( 'trp_ns_started' ) ? get_option( 'trp_ns_started' ) : __( 'not used yet', 'troop_press' ) ) );
+							?>
+						</p>
 					</td>
 				</tr>
 			</table>

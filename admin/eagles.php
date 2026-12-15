@@ -23,18 +23,47 @@ function trp_eagle_url( $args = array() ) {
 	return add_query_arg( $args, admin_url( 'admin.php?page=' . TRP_EAGLE_PAGE ) );
 }
 
+/**
+ * Under the TroopPress menu. Eagle Coordinators cannot open the other
+ * TroopPress pages, so WordPress shows them a TroopPress menu holding only
+ * this page.
+ */
 function trp_eagle_menu() {
-	add_menu_page(
+	// Was its own top-level menu:
+	// add_menu_page( __( 'Eagle Tracker', 'troop_press' ), __( 'Eagle Tracker', 'troop_press' ), TRP_EAGLE_CAP, TRP_EAGLE_PAGE, 'trp_eagle_render_page', 'dashicons-awards', 27 );
+	add_submenu_page(
+		'trp-' . key( trp_admin_entities() ),
 		__( 'Eagle Tracker', 'troop_press' ),
 		__( 'Eagle Tracker', 'troop_press' ),
 		TRP_EAGLE_CAP,
 		TRP_EAGLE_PAGE,
-		'trp_eagle_render_page',
-		'dashicons-awards',
-		27
+		'trp_eagle_render_page'
 	);
 }
-add_action( 'admin_menu', 'trp_eagle_menu' );
+add_action( 'admin_menu', 'trp_eagle_menu', 20 );
+
+/** Put "Eagle Tracker" directly under "Roster" in the TroopPress menu. */
+function trp_eagle_menu_order() {
+	global $submenu;
+	$parent = 'trp-' . key( trp_admin_entities() );
+	if ( empty( $submenu[ $parent ] ) ) {
+		return;
+	}
+	$items = array_values( $submenu[ $parent ] );
+	$slugs = wp_list_pluck( $items, 2 );
+	$from  = array_search( TRP_EAGLE_PAGE, $slugs, true );
+	$after = array_search( 'trp-roster', $slugs, true );
+	if ( false === $from || false === $after ) {
+		return;
+	}
+	$item = array_splice( $items, $from, 1 );
+	if ( $from < $after ) {
+		--$after;
+	}
+	array_splice( $items, $after + 1, 0, $item );
+	$submenu[ $parent ] = $items; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+}
+add_action( 'admin_menu', 'trp_eagle_menu_order', 100 );
 
 /** Short date for the table, or ''. */
 function trp_eagle_short_date( $date ) {
