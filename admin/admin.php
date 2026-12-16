@@ -36,6 +36,7 @@ require_once __DIR__ . '/import-por-history.php';
 require_once __DIR__ . '/import-aol.php';
 require_once __DIR__ . '/eagles.php';
 require_once __DIR__ . '/new-scouts.php';
+require_once __DIR__ . '/roster-expiring.php';
 
 /* ----- URLs and request helpers ----- */
 
@@ -509,6 +510,7 @@ function trp_admin_render_list( $key, $entity ) {
 	<?php endif; ?>
 	<?php if ( 'roster' === $key ) : ?>
 		<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-import' ) ); ?>" class="page-title-action"><?php esc_html_e( 'Import CSV', 'troop_press' ); ?></a>
+		<?php trp_rx_roster_button(); // Expiring members (admin/roster-expiring.php). ?>
 	<?php endif; ?>
 	<?php if ( 'events' === $key ) : ?>
 		<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-history-import' ) ); ?>" class="page-title-action"><?php esc_html_e( 'Import History', 'troop_press' ); ?></a>
@@ -642,6 +644,15 @@ function trp_admin_render_form( $key, $entity, $id ) {
 			echo '<p><a href="' . esc_url( trp_admin_url( $key ) ) . '">' . esc_html__( '← Back to list', 'troop_press' ) . '</a></p>';
 			return;
 		}
+	} elseif ( $copy_from = trp_admin_copy_source( $entity ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.Found
+		// Copy: the other record's values, except the fields the entity leaves blank ('copy_blank').
+		foreach ( $entity['fields'] as $name => $field ) {
+			if ( in_array( $name, $entity['copy_blank'], true ) ) {
+				$values[ $name ] = array_key_exists( 'default', $field ) ? $field['default'] : null;
+			} elseif ( array_key_exists( $name, $copy_from ) ) {
+				$values[ $name ] = $copy_from[ $name ];
+			}
+		}
 	} else {
 		foreach ( $entity['fields'] as $name => $field ) {
 			if ( isset( $_GET[ $name ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- pre-fill only.
@@ -665,6 +676,15 @@ function trp_admin_render_form( $key, $entity, $id ) {
 	$heading = sprintf( $id ? __( 'Edit %s', 'troop_press' ) : __( 'Add %s', 'troop_press' ), $entity['singular'] );
 	?>
 	<h1 class="wp-heading-inline"><?php echo esc_html( $heading ); ?></h1>
+	<?php if ( ! $id && ! empty( $copy_from ) ) : ?>
+		<span class="subtitle">
+			<?php
+			$copy_label = isset( $copy_from['title'] ) ? $copy_from['title'] : ( isset( $copy_from['name'] ) ? $copy_from['name'] : '#' . (int) $copy_from['id'] );
+			/* translators: %s: record being copied */
+			echo esc_html( sprintf( __( 'Copy of %s', 'troop_press' ), $copy_label ) );
+			?>
+		</span>
+	<?php endif; ?>
 	<?php if ( $id && trp_admin_can_add( $entity ) ) : ?>
 		<a href="<?php echo esc_url( trp_admin_url( $key, array( 'action' => 'new' ) ) ); ?>" class="page-title-action"><?php esc_html_e( 'Add New', 'troop_press' ); ?></a>
 	<?php endif; ?>
@@ -685,6 +705,9 @@ function trp_admin_render_form( $key, $entity, $id ) {
 		<input type="hidden" name="action" value="trp_save">
 		<input type="hidden" name="entity" value="<?php echo esc_attr( $key ); ?>">
 		<input type="hidden" name="id" value="<?php echo (int) $id; ?>">
+		<?php if ( ! $id && ! empty( $copy_from ) ) : ?>
+			<input type="hidden" name="trp_copy_of" value="<?php echo (int) $copy_from['id']; ?>">
+		<?php endif; ?>
 		<?php wp_nonce_field( 'trp_save_' . $key . '_' . $id ); ?>
 
 		<table class="form-table" role="presentation">
@@ -731,6 +754,21 @@ function trp_admin_render_form( $key, $entity, $id ) {
 }
 
 /**
+ * The record an Add form copies (?copy=ID), for entities with 'copy_blank'.
+ *
+ * @param array $entity Entity definition.
+ * @return array|null Row.
+ */
+function trp_admin_copy_source( $entity ) {
+	global $wpdb;
+	$from = isset( $_GET['copy'] ) ? absint( $_GET['copy'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- pre-fill only.
+	if ( ! $from || ! isset( $entity['copy_blank'] ) ) {
+		return null;
+	}
+	return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$entity['table']} WHERE id = %d", $from ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+}
+
+/**
  * Output one form control.
  *
  * @param string     $name  Field name.
@@ -774,7 +812,8 @@ function trp_admin_render_input( $name, $field, $value ) {
 	switch ( $field['type'] ) {
 		case 'textarea':
 			printf(
-				'<textarea class="large-text" rows="5" id="%s" name="%s"%s>%s</textarea>',
+				'<textarea class="large-text" rows="%d" id="%s" name="%s"%s>%s</textarea>',
+				isset( $field['rows'] ) ? (int) $field['rows'] : 5,
 				esc_attr( $id ),
 				esc_attr( $input ),
 				$required, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed string.
@@ -1365,6 +1404,11 @@ function trp_admin_handle_save() {
 		if ( $ok ) {
 			// 'redirect_cb' can send the user somewhere else after saving (e.g. a new election's setup screen).
 			$saved_id = $id ? $id : (int) $wpdb->insert_id;
+			// A copy (Add form opened with ?copy=ID): 'on_copy' brings over what the form doesn't hold.
+			$copy_of = isset( $_POST['trp_copy_of'] ) ? absint( $_POST['trp_copy_of'] ) : 0;
+			if ( ! $id && $copy_of && ! empty( $entity['on_copy'] ) && is_callable( $entity['on_copy'] ) ) {
+				call_user_func( $entity['on_copy'], $saved_id, $copy_of );
+			}
 			if ( ! empty( $entity['after_save'] ) && is_callable( $entity['after_save'] ) ) {
 				trp_admin_flash( (array) call_user_func( $entity['after_save'], $saved_id, $data, $old ) );
 			}
@@ -1403,6 +1447,9 @@ function trp_admin_handle_save() {
 	);
 
 	$args = $id ? array( 'action' => 'edit', 'id' => $id ) : array( 'action' => 'new' );
+	if ( ! $id && ! empty( $_POST['trp_copy_of'] ) ) {
+		$args['copy'] = absint( $_POST['trp_copy_of'] ); // Still a copy when the form comes back with errors.
+	}
 	wp_safe_redirect( trp_admin_url( $key, $args ) );
 	exit;
 }

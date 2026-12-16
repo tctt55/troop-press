@@ -90,6 +90,9 @@
 .trp-event-info .trp-camp-acts { justify-content: center; margin-top: .5rem; }
 .trp-event-register { width: 100%; margin: 0; }
 .trp-event-register .trp-camp-button { width: 100%; max-width: 220px; min-height: 2.6rem; font-size: 1.05rem; }
+.trp-event-desc { margin: 0 0 1.25rem; }
+.trp-event-desc > :last-child { margin-bottom: 0; }
+.trp-event-desc img { max-width: 100%; height: auto; }
 .trp-event-dirs { margin: 0 0 1.25rem; padding: .6rem .9rem; background: #f6f7f7; border-radius: 4px; color: var(--trp-ink-2); }
 .trp-event-dirs p:last-child { margin-bottom: 0; }
 

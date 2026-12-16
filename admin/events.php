@@ -28,6 +28,9 @@ function trp_ev_register_entity( $entities ) {
 		'validate'    => 'trp_ev_validate',
 		'redirect_cb' => 'trp_ev_after_save',
 		'on_delete'   => 'trp_ev_on_delete',
+		// Copy: Add form pre-filled from another event, these left blank (admin.php).
+		'copy_blank'  => array( 'start_date', 'end_date', 'reg_link', 'leader' ),
+		'on_copy'     => 'trp_ev_on_copy',
 		'fields'      => array(
 			'type'             => array(
 				'label'    => __( 'Type', 'troop_press' ),
@@ -85,6 +88,13 @@ function trp_ev_register_entity( $entities ) {
 				'label' => __( 'Activities', 'troop_press' ),
 				'type'  => 'text',
 				'max'   => 250,
+			),
+			'description'      => array(
+				'label'       => __( 'Description', 'troop_press' ),
+				'type'        => 'textarea',
+				'html'        => true,
+				'rows'        => 10,
+				'description' => __( 'Shown on the event page (logged-in visitors). HTML is allowed: links, lists, bold, headings. Blank lines start new paragraphs.', 'troop_press' ),
 			),
 			'reg_link'         => array(
 				'label' => __( 'Registration link', 'troop_press' ),
@@ -313,8 +323,40 @@ function trp_ev_row_actions( $actions, $item ) {
 	}
 	$out['edit']       = $actions['edit'];
 	$out['attendance'] = '<a href="' . esc_url( trp_admin_url( 'events', array( 'action' => 'view', 'id' => $id ) ) ) . '">' . esc_html__( 'Attendance', 'troop_press' ) . '</a>';
+	$out['copy']       = '<a href="' . esc_url( trp_ev_copy_url( $id ) ) . '">' . esc_html__( 'Copy', 'troop_press' ) . '</a>';
 	$out['delete']     = $actions['delete'];
 	return $out;
+}
+
+/**
+ * Add form pre-filled from an event (dates and registration link blank).
+ *
+ * @param int $id Event to copy.
+ * @return string
+ */
+function trp_ev_copy_url( $id ) {
+	return trp_admin_url(
+		'events',
+		array(
+			'action' => 'new',
+			'copy'   => (int) $id,
+		)
+	);
+}
+
+/**
+ * A copied event keeps the roles removed from the original (e.g. no
+ * Grubmaster at summer camp). Called after the copy is first saved.
+ *
+ * @param int $new_id  New event.
+ * @param int $from_id Event it was copied from.
+ */
+function trp_ev_on_copy( $new_id, $from_id ) {
+	global $wpdb;
+	$from = trp_event_get( $from_id );
+	if ( $from && ! empty( $from['hidden_roles'] ) ) {
+		$wpdb->update( trp_ev_table( 'events' ), array( 'hidden_roles' => $from['hidden_roles'] ), array( 'id' => (int) $new_id ) );
+	}
 }
 
 function trp_ev_row_class( $item ) {
@@ -534,6 +576,7 @@ function trp_ev_render_view( $key, $entity, $id ) {
 	<p class="trp-ev-back"><a href="<?php echo esc_url( trp_admin_url( $key ) ); ?>"><?php esc_html_e( '← Events', 'troop_press' ); ?></a></p>
 	<h1 class="wp-heading-inline"><?php echo esc_html( $event['title'] ); ?></h1>
 	<a href="<?php echo esc_url( trp_admin_url( $key, array( 'action' => 'edit', 'id' => $id, 'from' => 'view' ) ) ); ?>" class="page-title-action"><?php esc_html_e( 'Edit', 'troop_press' ); ?></a>
+	<a href="<?php echo esc_url( trp_ev_copy_url( $id ) ); ?>" class="page-title-action"><?php esc_html_e( 'Copy', 'troop_press' ); ?></a>
 	<?php $site_url = trp_campouts_event_page_url( $id ); ?>
 	<?php if ( $site_url ) : ?>
 		<a href="<?php echo esc_url( $site_url ); ?>" class="page-title-action"><?php esc_html_e( 'View on site', 'troop_press' ); ?></a>
@@ -582,6 +625,20 @@ function trp_ev_render_view( $key, $entity, $id ) {
 			<span class="trp-ev-flag"><?php echo esc_html( trim( __( 'Grand Slam', 'troop_press' ) . ' ' . $event['ha_base'] ) ); ?></span>
 		<?php endif; ?>
 	</p>
+	<?php if ( ! (int) $event['location_id'] && '' !== trim( (string) $event['location'] ) ) : ?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="trp-ev-saveloc">
+			<input type="hidden" name="action" value="trp_event_save_location">
+			<input type="hidden" name="event" value="<?php echo (int) $id; ?>">
+			<?php wp_nonce_field( 'trp_event_' . $id ); ?>
+			<button type="submit" class="button button-small">
+				<?php
+				/* translators: %s: location name */
+				echo esc_html( sprintf( __( 'Save "%s" as a location', 'troop_press' ), trim( $event['location'] ) ) );
+				?>
+			</button>
+			<span class="trp-ev-muted"><?php esc_html_e( 'Adds it to Events > Locations (or links the one with that name) so later events can reuse it.', 'troop_press' ); ?></span>
+		</form>
+	<?php endif; ?>
 
 	<?php if ( count( $nights ) > 1 ) : ?>
 		<details class="trp-ev-camping">
@@ -1209,6 +1266,93 @@ function trp_ev_handle_nights() {
 add_action( 'admin_post_trp_event_nights', 'trp_ev_handle_nights' );
 
 /**
+ * Make a saved location from an event's place, or link the location that
+ * already has that name (ignoring case, punctuation and a leading "the").
+ *
+ * @param array $event Event row.
+ * @return array|WP_Error array( id => location ID, created => bool, name => string )
+ */
+function trp_ev_location_from_event( $event ) {
+	global $wpdb;
+	$name = trim( (string) $event['location'] );
+	if ( '' === $name ) {
+		return new WP_Error( 'name', __( 'Fill in the event\'s Location first.', 'troop_press' ) );
+	}
+	$norm = function ( $s ) {
+		return preg_replace( '/^the/', '', preg_replace( '/[^a-z0-9]/', '', strtolower( remove_accents( (string) $s ) ) ) );
+	};
+	$lid     = 0;
+	$created = false;
+	foreach ( trp_locations( true ) as $id => $l ) {
+		if ( $norm( $l['name'] ) === $norm( $name ) ) {
+			$lid  = (int) $id;
+			$name = $l['name'];
+			break;
+		}
+	}
+	if ( ! $lid ) {
+		$now  = current_time( 'mysql', true );
+		$data = array(
+			'name'       => mb_substr( $name, 0, 100 ),
+			'city_state' => $event['city_state'] ? $event['city_state'] : null,
+			'coords'     => $event['coords'] ? $event['coords'] : null,
+			'activities' => $event['activities'] ? $event['activities'] : null,
+			'photo_id'   => (int) $event['photo_id'] ? (int) $event['photo_id'] : null,
+			'created_at' => $now,
+			'updated_at' => $now,
+		);
+		if ( ! $wpdb->insert( trp_locations_table(), $data ) ) {
+			return new WP_Error( 'db', __( 'The location could not be saved.', 'troop_press' ) );
+		}
+		$lid     = (int) $wpdb->insert_id;
+		$created = true;
+		trp_locations( true );
+	}
+	$wpdb->update( trp_ev_table( 'events' ), array( 'location_id' => $lid ), array( 'id' => (int) $event['id'] ) );
+	return array(
+		'id'      => $lid,
+		'created' => $created,
+		'name'    => $name,
+	);
+}
+
+/** "Save as a location" on the event page (admin-post: trp_event_save_location). */
+function trp_ev_handle_save_location() {
+	$id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
+	if ( ! current_user_can( trp_admin_capability() ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	check_admin_referer( 'trp_event_' . $id );
+	$event = trp_event_get( $id );
+	if ( ! $event ) {
+		wp_die( esc_html__( 'Event not found.', 'troop_press' ) );
+	}
+	$result = trp_ev_location_from_event( $event );
+	if ( is_wp_error( $result ) ) {
+		$notice = array(
+			'type' => 'error',
+			'html' => esc_html( $result->get_error_message() ),
+		);
+	} else {
+		$edit   = trp_admin_url( 'locations', array( 'action' => 'edit', 'id' => $result['id'] ) );
+		$notice = array(
+			'type' => 'success',
+			'html' => esc_html(
+				$result['created']
+					/* translators: %s: location name */
+					? sprintf( __( 'Saved "%s" as a location and linked this event to it.', 'troop_press' ), $result['name'] )
+					/* translators: %s: location name */
+					: sprintf( __( 'There was already a location called "%s"; this event is now linked to it.', 'troop_press' ), $result['name'] )
+			) . ' <a href="' . esc_url( $edit ) . '">' . esc_html__( 'Add its address, map link and directions', 'troop_press' ) . '</a>',
+		);
+	}
+	trp_admin_flash( array( $notice ) );
+	wp_safe_redirect( trp_admin_url( 'events', array( 'action' => 'view', 'id' => $id ) ) );
+	exit;
+}
+add_action( 'admin_post_trp_event_save_location', 'trp_ev_handle_save_location' );
+
+/**
  * Lock or unlock an event's attendance (admin-post: trp_event_lock).
  */
 function trp_ev_handle_lock() {
@@ -1251,6 +1395,7 @@ function trp_ev_styles() {
 	.trp-ev-back{margin:0 0 4px}
 	.trp-ev-sub{font-size:14px;margin:8px 0 4px}
 	.trp-ev-flags{margin:0 0 12px}
+	.trp-ev-saveloc{margin:-4px 0 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 	.trp-ev-flag{display:inline-block;background:#f0f0f1;border-radius:10px;padding:1px 8px;font-size:12px;margin-right:4px}
 	.trp-ev-head{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 	.trp-ev-head h2{margin:12px 0 8px}
@@ -1292,6 +1437,10 @@ function trp_ev_styles() {
 	.trp-er-person{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0}
 	.trp-er-person > a{min-width:150px}
 	.trp-er-remove{color:#b32d2e!important}
+	.trp-er-drop-cell{width:7em;text-align:right;vertical-align:middle}
+	.trp-er-drop-btn{color:#b32d2e!important;font-size:12px}
+	.trp-er-removed{margin:0 0 8px}
+	.trp-er-removed form{margin-right:10px}
 	.trp-er-assign{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
 	.trp-er-assign #trp-er-person{width:min(320px,100%)}
 	</style>

@@ -178,10 +178,42 @@ function trp_er_render_panel( $event ) {
 								</div>
 							<?php endforeach; ?>
 						</td>
+						<td class="trp-er-drop-cell">
+							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="trp-ev-inline trp-er-drop" data-people="<?php echo count( $slot['people'] ); ?>">
+								<input type="hidden" name="action" value="trp_event_role_drop">
+								<input type="hidden" name="event" value="<?php echo (int) $id; ?>">
+								<input type="hidden" name="role" value="<?php echo (int) $rid; ?>">
+								<?php wp_nonce_field( 'trp_event_' . $id ); ?>
+								<button type="submit" class="button-link trp-er-drop-btn" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: role name */ __( 'Remove the %s role from this event', 'troop_press' ), $slot['role']['name'] ) ); ?>"><?php esc_html_e( 'Remove role', 'troop_press' ); ?></button>
+							</form>
+						</td>
 					</tr>
 				<?php endforeach; ?>
 				</tbody>
 			</table>
+		<?php endif; ?>
+		<?php
+		$removed = array_filter(
+			trp_er_hidden( $event ),
+			function ( $rid ) use ( $roles, $board ) {
+				return isset( $roles[ $rid ] ) && (int) $roles[ $rid ]['show_default'] && ! isset( $board[ $rid ] );
+			}
+		);
+		?>
+		<?php if ( $removed && trp_er_event_uses_defaults( $event ) ) : ?>
+			<p class="trp-er-removed">
+				<span class="trp-ev-muted"><?php esc_html_e( 'Not used at this event:', 'troop_press' ); ?></span>
+				<?php foreach ( $removed as $rid ) : ?>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="trp-ev-inline">
+						<input type="hidden" name="action" value="trp_event_role_restore">
+						<input type="hidden" name="event" value="<?php echo (int) $id; ?>">
+						<input type="hidden" name="role" value="<?php echo (int) $rid; ?>">
+						<?php wp_nonce_field( 'trp_event_' . $id ); ?>
+						<?php echo esc_html( $roles[ $rid ]['name'] ); ?>
+						<button type="submit" class="button-link"><?php esc_html_e( '(put back)', 'troop_press' ); ?></button>
+					</form>
+				<?php endforeach; ?>
+			</p>
 		<?php endif; ?>
 
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="trp-er-assign">
@@ -231,6 +263,12 @@ function trp_er_render_panel( $event ) {
 		box.querySelectorAll( ".trp-er-remove" ).forEach( function ( b ) {
 			b.form.addEventListener( "submit", function ( e ) {
 				if ( ! confirm( <?php echo wp_json_encode( __( 'Remove this person from the role? Their check-in link stops working.', 'troop_press' ) ); ?> ) ) { e.preventDefault(); }
+			} );
+		} );
+		// Removing a role that has people takes them off it too.
+		box.querySelectorAll( ".trp-er-drop" ).forEach( function ( f ) {
+			f.addEventListener( "submit", function ( e ) {
+				if ( f.dataset.people !== "0" && ! confirm( <?php echo wp_json_encode( __( 'Remove this role from the event? The people in it are taken off it, and their check-in links stop working.', 'troop_press' ) ); ?> ) ) { e.preventDefault(); }
 			} );
 		} );
 		var form = box.querySelector( ".trp-er-assign" ), input = document.getElementById( "trp-er-person" );
@@ -319,6 +357,36 @@ function trp_er_handle_send() {
 	trp_er_back( $event['id'], 'success', __( 'Check-in link emailed.', 'troop_press' ) );
 }
 add_action( 'admin_post_trp_event_role_send', 'trp_er_handle_send' );
+
+/** Take a role off the event (admin-post: trp_event_role_drop). */
+function trp_er_handle_drop() {
+	$event = trp_er_request();
+	$role  = isset( $_POST['role'] ) ? absint( $_POST['role'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked in trp_er_request().
+	$roles = trp_event_roles();
+	if ( ! isset( $roles[ $role ] ) ) {
+		trp_er_back( $event['id'], 'error', __( 'That role no longer exists.', 'troop_press' ) );
+	}
+	$n = trp_er_drop_role( (int) $event['id'], $role );
+	trp_er_back(
+		$event['id'],
+		'success',
+		$n
+			/* translators: 1: role, 2: number of people */
+			? sprintf( _n( 'Removed %1$s from this event (and the %2$d person in it).', 'Removed %1$s from this event (and the %2$d people in it).', $n, 'troop_press' ), $roles[ $role ]['name'], $n )
+			/* translators: %s: role */
+			: sprintf( __( 'Removed %s from this event.', 'troop_press' ), $roles[ $role ]['name'] )
+	);
+}
+add_action( 'admin_post_trp_event_role_drop', 'trp_er_handle_drop' );
+
+/** Put a removed role back on the event (admin-post: trp_event_role_restore). */
+function trp_er_handle_restore() {
+	$event = trp_er_request();
+	$role  = isset( $_POST['role'] ) ? absint( $_POST['role'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked in trp_er_request().
+	trp_er_restore_role( (int) $event['id'], $role );
+	trp_er_back( $event['id'], 'success', __( 'Role put back on this event.', 'troop_press' ) );
+}
+add_action( 'admin_post_trp_event_role_restore', 'trp_er_handle_restore' );
 
 /** Deleting an event deletes its role assignments. */
 function trp_er_on_event_delete( $id ) {

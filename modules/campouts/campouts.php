@@ -408,6 +408,10 @@ function trp_event_shortcode( $atts ) {
 			<?php endif; ?>
 		</header>
 
+		<?php if ( '' !== trim( (string) $e['description'] ) ) : ?>
+			<div class="trp-event-desc"><?php echo wp_kses_post( wpautop( $e['description'] ) ); ?></div>
+		<?php endif; ?>
+
 		<?php if ( $dirs ) : ?>
 			<div class="trp-event-dirs"><?php echo wp_kses_post( wpautop( esc_html( $dirs ) ) ); ?></div>
 		<?php endif; ?>

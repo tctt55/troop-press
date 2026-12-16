@@ -166,9 +166,11 @@ function trp_er_assignments( $event_id ) {
 function trp_er_board( $e ) {
 	$roles    = trp_event_roles();
 	$assigned = trp_er_assignments( (int) $e['id'] );
+	$hidden   = trp_er_hidden( $e );
 	$board    = array();
 	foreach ( $roles as $id => $role ) {
-		if ( (int) $role['is_active'] && (int) $role['show_default'] && trp_er_event_uses_defaults( $e ) ) {
+		// if ( (int) $role['is_active'] && (int) $role['show_default'] && trp_er_event_uses_defaults( $e ) ) {
+		if ( (int) $role['is_active'] && (int) $role['show_default'] && trp_er_event_uses_defaults( $e ) && ! in_array( (int) $id, $hidden, true ) ) {
 			$board[ $id ] = array(
 				'role'   => $role,
 				'people' => array(),
@@ -196,6 +198,67 @@ function trp_er_board( $e ) {
 		}
 	}
 	return $ordered;
+}
+
+/**
+ * Default roles removed from an event (e.g. no Grubmaster at summer camp).
+ *
+ * @param array $e Event row.
+ * @return int[] Role IDs.
+ */
+function trp_er_hidden( $e ) {
+	return array_values( array_filter( array_map( 'intval', explode( ',', (string) ( isset( $e['hidden_roles'] ) ? $e['hidden_roles'] : '' ) ) ) ) );
+}
+
+/**
+ * Save which default roles an event leaves out.
+ *
+ * @param int   $event_id Event.
+ * @param int[] $ids      Role IDs.
+ */
+function trp_er_set_hidden( $event_id, $ids ) {
+	global $wpdb;
+	$ids = array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
+	sort( $ids );
+	$wpdb->update( trp_ev_table( 'events' ), array( 'hidden_roles' => $ids ? implode( ',', $ids ) : null ), array( 'id' => (int) $event_id ) );
+}
+
+/**
+ * Take a role off an event: its people are removed and, for a role shown on
+ * every event, it stays off this one until someone is assigned to it again.
+ *
+ * @param int $event_id Event.
+ * @param int $role_id  Role.
+ * @return int People removed.
+ */
+function trp_er_drop_role( $event_id, $role_id ) {
+	global $wpdb;
+	$removed = (int) $wpdb->delete(
+		trp_er_table( 'people' ),
+		array(
+			'event_id' => (int) $event_id,
+			'role_id'  => (int) $role_id,
+		)
+	);
+	$roles = trp_event_roles();
+	$e     = trp_event_get( $event_id );
+	if ( $e && isset( $roles[ $role_id ] ) && (int) $roles[ $role_id ]['show_default'] ) {
+		trp_er_set_hidden( $event_id, array_merge( trp_er_hidden( $e ), array( (int) $role_id ) ) );
+	}
+	return $removed;
+}
+
+/**
+ * Put a removed default role back on an event (open).
+ *
+ * @param int $event_id Event.
+ * @param int $role_id  Role.
+ */
+function trp_er_restore_role( $event_id, $role_id ) {
+	$e = trp_event_get( $event_id );
+	if ( $e ) {
+		trp_er_set_hidden( $event_id, array_diff( trp_er_hidden( $e ), array( (int) $role_id ) ) );
+	}
 }
 
 /**
@@ -265,7 +328,10 @@ function trp_er_assign( $event_id, $role_id, $roster_id ) {
 			'created_at' => current_time( 'mysql', true ),
 		)
 	);
-	return (int) $wpdb->insert_id;
+	$new_id = (int) $wpdb->insert_id;
+	// Assigning someone to a role removed from this event puts it back.
+	trp_er_restore_role( $event_id, $role_id );
+	return $new_id;
 }
 
 /** @return string A random link token. */

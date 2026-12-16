@@ -26,7 +26,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.16.0' ); // 1.16.0: event roles and check-in links.
 // define( 'TRP_DB_VERSION', '1.17.0' ); // 1.17.0: coordinates on locations and events (weather).
 // define( 'TRP_DB_VERSION', '1.18.0' ); // 1.18.0: trp_eagles (Eagle Tracker and Eagles' Nest).
-define( 'TRP_DB_VERSION', '1.19.0' ); // 1.19.0: trp_new_scouts (New Scouts dashboard).
+// define( 'TRP_DB_VERSION', '1.19.0' ); // 1.19.0: trp_new_scouts (New Scouts dashboard).
+define( 'TRP_DB_VERSION', '1.20.0' ); // 1.20.0: events.description, events.hidden_roles.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
