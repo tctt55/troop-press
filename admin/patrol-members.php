@@ -274,11 +274,25 @@ function trp_pm_assets() {
 jQuery( function ( $ ) {
 	var $status = $( ".trp-pm-status" ), term = $( ".trp-pm-board" ).data( "term" );
 
+	// Sort: by name, or by activity (green, yellow, red) then name. Remembered in this browser.
+	var $order = $( "#trp-pm-order" ), byActivity = false;
+	try { byActivity = window.localStorage.getItem( "trpPmOrder" ) === "activity"; } catch ( e ) {}
+	$order.val( byActivity ? "activity" : "name" );
 	function sortList( $list ) {
 		$list.children( ".trp-pm-card" ).sort( function ( a, b ) {
-			return $( a ).data( "sort" ).localeCompare( $( b ).data( "sort" ) );
+			var d = byActivity ? ( +$( a ).data( "level" ) ) - ( +$( b ).data( "level" ) ) : 0;
+			return d || String( $( a ).data( "sort" ) ).localeCompare( String( $( b ).data( "sort" ) ) );
 		} ).appendTo( $list );
 	}
+	function sortAll() {
+		$( ".trp-pm-list" ).each( function () { sortList( $( this ) ); } );
+	}
+	$order.on( "change", function () {
+		byActivity = this.value === "activity";
+		try { window.localStorage.setItem( "trpPmOrder", this.value ); } catch ( e ) {}
+		sortAll();
+	} );
+	if ( byActivity ) { sortAll(); }
 	function updateCounts() {
 		$( ".trp-pm-col" ).each( function () {
 			var n = $( this ).find( ".trp-pm-card" ).length;
@@ -379,10 +393,20 @@ function trp_pm_card( $person ) {
 	$first = ! empty( $person['goes_by'] ) ? $person['goes_by'] : $person['first_name'];
 	$age   = trp_pm_age( $person['dob'] );
 	$sort  = mb_strtolower( $person['last_name'] . ' ' . $person['first_name'] );
+	// printf(
+	// 	'<li class="trp-pm-card" data-id="%d" data-sort="%s"><span>%s</span>%s</li>',
+	// 	(int) $person['id'],
+	// 	esc_attr( $sort ),
+	// 	esc_html( $first . ' ' . $person['last_name'] ),
+	// 	null !== $age ? '<span class="trp-pm-age" title="' . esc_attr__( 'Age', 'troop_press' ) . '">' . (int) $age . '</span>' : ''
+	// );
+	// With an activity dot before the name (counts set by trp_pm_render_page()).
 	printf(
-		'<li class="trp-pm-card" data-id="%d" data-sort="%s"><span>%s</span>%s</li>',
+		'<li class="trp-pm-card" data-id="%d" data-sort="%s" data-level="%d"><span class="trp-pm-name">%s%s</span>%s</li>',
 		(int) $person['id'],
 		esc_attr( $sort ),
+		isset( $person['activity'] ) ? trp_activity_rank( trp_activity_level( $person['activity'] ) ) : 1,
+		isset( $person['activity'] ) ? trp_activity_dot( $person['activity'] ) . ' ' : '',
 		esc_html( $first . ' ' . $person['last_name'] ),
 		null !== $age ? '<span class="trp-pm-age" title="' . esc_attr__( 'Age', 'troop_press' ) . '">' . (int) $age . '</span>' : ''
 	);
@@ -478,6 +502,12 @@ function trp_pm_render_page() {
 	);
 	// phpcs:enable
 
+	// Activity dot per card: campouts and meetings over the last few months.
+	$activity = trp_activity_counts( wp_list_pluck( $people, 'id' ) );
+	foreach ( $people as $i => $person ) {
+		$people[ $i ]['activity'] = $activity[ (int) $person['id'] ];
+	}
+
 	$by_patrol = array( 0 => array() );
 	foreach ( $patrols as $patrol ) {
 		$by_patrol[ (int) $patrol['id'] ] = array();
@@ -532,6 +562,12 @@ function trp_pm_render_page() {
 		<label for="trp-pm-filter" class="screen-reader-text"><?php esc_html_e( 'Filter by name', 'troop_press' ); ?></label>
 		<input type="search" id="trp-pm-filter" placeholder="<?php esc_attr_e( 'Filter by name…', 'troop_press' ); ?>">
 
+		<label for="trp-pm-order"><?php esc_html_e( 'Sort by', 'troop_press' ); ?></label>
+		<select id="trp-pm-order">
+			<option value="name"><?php esc_html_e( 'Last name', 'troop_press' ); ?></option>
+			<option value="activity"><?php esc_html_e( 'Activity (green, yellow, red), then last name', 'troop_press' ); ?></option>
+		</select>
+
 		<span class="trp-pm-status" role="status" aria-live="polite"></span>
 	</div>
 
@@ -544,7 +580,19 @@ function trp_pm_render_page() {
 
 	<?php trp_term_lock_notice( $term_id ); ?>
 
-	<p class="description"><?php esc_html_e( 'Drag scouts between columns. Each move is saved straight away. Numbers on the cards are ages.', 'troop_press' ); ?></p>
+	<?php /* <p class="description"><?php esc_html_e( 'Drag scouts between columns. Each move is saved straight away. Numbers on the cards are ages.', 'troop_press' ); ?></p> */ ?>
+	<?php trp_activity_styles(); ?>
+	<p class="description">
+		<?php esc_html_e( 'Drag scouts between columns. Each move is saved straight away. Numbers on the cards are ages.', 'troop_press' ); ?>
+		<?php
+		/* translators: %d: months */
+		echo esc_html( sprintf( __( 'Dots show activity over the last %d months (hover for counts):', 'troop_press' ), max( 1, (int) trp_get_setting( 'activity_months' ) ) ) );
+		?>
+		<span class="trp-act-dot is-green"></span> <?php esc_html_e( 'active', 'troop_press' ); ?>
+		<span class="trp-act-dot is-yellow"></span> <?php esc_html_e( 'somewhat', 'troop_press' ); ?>
+		<span class="trp-act-dot is-red"></span> <?php esc_html_e( 'not active', 'troop_press' ); ?>
+		<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-settings#activity' ) ); ?>"><?php esc_html_e( 'Change in Settings', 'troop_press' ); ?></a>
+	</p>
 
 	<div class="trp-pm-board<?php echo $locked ? ' is-locked' : ''; ?>" data-term="<?php echo esc_attr( $term_id ); ?>">
 		<div class="trp-pm-unassigned">

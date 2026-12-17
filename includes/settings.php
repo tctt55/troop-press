@@ -67,6 +67,14 @@ function trp_settings_defaults() {
 		// Notification emails (includes/emails.php; wording is in the trp_email_templates option).
 		'email_from_name'     => '', // '' = the unit name.
 		'email_reply_to'      => '', // '' = whoever sends the email.
+
+		// Activity dots on Patrol Assignments (includes/activity.php). Counts over
+		// the last activity_months; '' = that count is not used.
+		'activity_months'          => 12,
+		'activity_green_campouts'  => 4, // Green: at least this many campouts...
+		'activity_green_meetings'  => '', // ...and at least this many meetings.
+		'activity_red_campouts'    => 0, // Red: at most this many campouts...
+		'activity_red_meetings'    => '', // ...and at most this many meetings.
 	);
 }
 
