@@ -47,6 +47,8 @@ function trp_admin_entities() {
 			'timestamps' => true,
 			'view_cb'    => 'trp_profile_render', // Profile page (admin/profile.php); names link here.
 			'on_delete'  => 'trp_roster_on_delete',
+			'form_rows'  => 'trp_unit_email_form_row', // Unit email (includes/unit-email.php), kept in trp_contacts.
+			'after_save' => 'trp_unit_email_after_save',
 			'in_use'     => array(
 				array(
 					'table'  => $assignments,

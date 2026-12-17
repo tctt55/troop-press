@@ -69,7 +69,8 @@ function trp_email_templates() {
 			'reg_youth' => array(
 				'label'       => __( 'Registration expiring: scouts', 'troop_press' ),
 				'description' => __( 'Sent from Roster > Expiring Members.', 'troop_press' ),
-				'to'          => __( 'The scout and their parents (every email address on the scout\'s roster record).', 'troop_press' ),
+				// 'to'          => __( 'The scout and their parents (every email address on the scout\'s roster record).', 'troop_press' ),
+				'to'          => __( 'The scout\'s unit email (forwards to the scout and parents). Scouts without one get it at every email address on their roster record.', 'troop_press' ),
 				'subject'     => __( '{unit} registration renewal for {name}', 'troop_press' ),
 				'body'        => __( "Hello,\n\nOur records show that {name}'s Scouting America registration with {unit} {expires_phrase} ({when}).\n\nTo keep {first_name} registered, please renew online at https://my.scouting.org. If you have questions, or {first_name} will not be continuing, just reply to this email and let us know.\n\nThank you,\n{sender}\n{unit}", 'troop_press' ),
 				'tags'        => $person + $expiry + array( 'patrol' => __( 'Their patrol', 'troop_press' ) ),

@@ -689,6 +689,13 @@ function trp_ns_save_roster( $id, $overwrite = array() ) {
 	// Old: only the scout's own email went in Contacts; parents' stayed on the dashboard.
 	// if ( $row['scout_email'] && is_email( $row['scout_email'] ) ) { … insert label 'Scout' … }
 	trp_ns_save_contacts( $rid, $row );
+	// Their unit address from the Settings pattern, unless one is saved already.
+	if ( function_exists( 'trp_unit_email_saved' ) && '' === trp_unit_email_saved( $rid ) ) {
+		$unit = trp_unit_email_suggest( array( 'first_name' => $row['first_name'], 'last_name' => $row['last_name'] ) );
+		if ( '' !== $unit ) {
+			trp_unit_email_set( $rid, $unit );
+		}
+	}
 
 	if ( $row['patrol_id'] ) {
 		trp_ns_set_patrol( $rid, (int) $row['patrol_id'] );

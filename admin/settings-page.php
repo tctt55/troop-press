@@ -348,6 +348,15 @@ function trp_settings_render_page() {
 				?>
 			</p></div>
 		<?php endif; ?>
+		<?php if ( isset( $_GET['trp_unit_filled'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
+			<div class="notice notice-success is-dismissible"><p>
+				<?php
+				$filled = absint( $_GET['trp_unit_filled'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				/* translators: %d: number of scouts */
+				echo esc_html( sprintf( _n( 'Unit email saved for %d scout.', 'Unit emails saved for %d scouts.', $filled, 'troop_press' ), $filled ) );
+				?>
+			</p></div>
+		<?php endif; ?>
 		<?php // phpcs:enable ?>
 
 		<form method="post" action="options.php">
@@ -679,7 +688,21 @@ function trp_settings_render_page() {
 					<th scope="row"><label for="trp-scout-email"><?php esc_html_e( 'Scout email pattern', 'troop_press' ); ?></label></th>
 					<td>
 						<input type="text" id="trp-scout-email" name="trp_settings[scout_email]" value="<?php echo esc_attr( $s['scout_email'] ); ?>" class="regular-text" placeholder="e.g. {first}.{last}@troop55htx.com">
-						<p class="description"><?php esc_html_e( 'Optional. Each scout\'s unit email address, shown on the roster. {first} and {last} are their first and last name in lower case, letters, digits and hyphens only.', 'troop_press' ); ?></p>
+						<?php /* <p class="description"><?php esc_html_e( 'Optional. Each scout\'s unit email address, shown on the roster. {first} and {last} are their first and last name in lower case, letters, digits and hyphens only.', 'troop_press' ); ?></p> */ ?>
+						<p class="description"><?php esc_html_e( 'Optional. Each scout\'s unit email address (a group that forwards to the scout and parents). {first} and {last} are their first and last name in lower case, letters, digits and hyphens only. It fills in a scout\'s Unit email when their roster record is saved with it blank; a different address can be typed on the record.', 'troop_press' ); ?></p>
+						<?php
+						$missing = trp_unit_email_missing_count();
+						if ( $s['scout_email'] && $missing ) :
+							?>
+							<p>
+								<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=trp_unit_email_fill' ), 'trp_unit_email_fill' ) ); ?>" onclick="return confirm('<?php echo esc_js( __( 'Save the pattern address for every active scout who has no unit email yet? (Uses the pattern as saved, so save any change to it first.)', 'troop_press' ) ); ?>');">
+									<?php
+									/* translators: %d: number of scouts */
+									echo esc_html( sprintf( _n( 'Save unit email for %d active scout without one', 'Save unit emails for %d active scouts without one', $missing, 'troop_press' ), $missing ) );
+									?>
+								</a>
+							</p>
+						<?php endif; ?>
 					</td>
 				</tr>
 				<tr>

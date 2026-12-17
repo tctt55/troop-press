@@ -735,6 +735,12 @@ function trp_admin_render_form( $key, $entity, $id ) {
 						</td>
 					</tr>
 				<?php endforeach; ?>
+				<?php
+				// 'form_rows': extra rows saved somewhere other than the entity's table (by 'after_save').
+				if ( ! empty( $entity['form_rows'] ) && is_callable( $entity['form_rows'] ) ) {
+					call_user_func( $entity['form_rows'], $id, $values );
+				}
+				?>
 			</tbody>
 		</table>
 

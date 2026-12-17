@@ -101,6 +101,10 @@ function trp_rx_emails( $ids ) {
  */
 function trp_rx_recipients( $r, $emails ) {
 	$rid = (int) $r['id'];
+	// A scout's unit address forwards to the scout and parents: send there alone.
+	if ( 'youth' === $r['member_type'] && '' !== trp_unit_email_saved( $rid ) ) {
+		return array( trp_unit_email_saved( $rid ) );
+	}
 	if ( ! empty( $emails[ $rid ] ) ) {
 		return $emails[ $rid ];
 	}

@@ -197,7 +197,9 @@ function trp_profile_render( $key, $entity, $id ) {
 					foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT type, value, label FROM {$P}trp_contacts WHERE roster_id = %d ORDER BY COALESCE(label, '') LIKE 'Parent%%', label, type, id", $id ), ARRAY_A ) as $c ) {
 						// Parents' contacts on a scout's record are shown under their label ("Parent 1 email").
 						$k = 'email' === $c['type'] ? __( 'Email', 'troop_press' ) : __( 'Phone', 'troop_press' );
-						if ( $c['label'] && 0 === strpos( $c['label'], 'Parent' ) ) {
+						if ( 'Unit' === $c['label'] ) {
+							$k = __( 'Unit email (scout + parents)', 'troop_press' );
+						} elseif ( $c['label'] && 0 === strpos( $c['label'], 'Parent' ) ) {
 							$k = $c['label'] . ' ' . ( 'email' === $c['type'] ? __( 'email', 'troop_press' ) : __( 'phone', 'troop_press' ) );
 						}
 						$items[ $k ] = isset( $items[ $k ] ) ? $items[ $k ] . ', ' . $c['value'] : $c['value'];

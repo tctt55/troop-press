@@ -395,7 +395,10 @@ function trp_er_email( $roster_id ) {
 	// $email = $wpdb->get_var( $wpdb->prepare( "SELECT value FROM {$wpdb->prefix}trp_contacts WHERE roster_id = %d AND type = 'email' ORDER BY (source = 'bsa'), id LIMIT 1", $roster_id ) );
 	// The person's own email: a scout's record also holds parents' contacts (label "Parent …").
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	$email = $wpdb->get_var( $wpdb->prepare( "SELECT value FROM {$wpdb->prefix}trp_contacts WHERE roster_id = %d AND type = 'email' AND COALESCE(label, '') NOT LIKE 'Parent%%' ORDER BY (source = 'bsa'), id LIMIT 1", $roster_id ) );
+	// $email = $wpdb->get_var( $wpdb->prepare( "SELECT value FROM {$wpdb->prefix}trp_contacts WHERE roster_id = %d AND type = 'email' AND COALESCE(label, '') NOT LIKE 'Parent%%' ORDER BY (source = 'bsa'), id LIMIT 1", $roster_id ) );
+	// A scout's unit address (label 'Unit', forwards to scout and parents) comes first.
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$email = $wpdb->get_var( $wpdb->prepare( "SELECT value FROM {$wpdb->prefix}trp_contacts WHERE roster_id = %d AND type = 'email' AND COALESCE(label, '') NOT LIKE 'Parent%%' ORDER BY (label = 'Unit') DESC, (source = 'bsa'), id LIMIT 1", $roster_id ) );
 	if ( ! $email ) {
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$uid  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT wp_user_id FROM {$wpdb->prefix}trp_roster WHERE id = %d", $roster_id ) );

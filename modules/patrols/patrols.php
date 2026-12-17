@@ -73,6 +73,11 @@ function trp_patrol_emails( $patrol ) {
  * @return string
  */
 function trp_scout_unit_email( $person ) {
+	// A saved address (roster Edit > Unit email) wins over the pattern.
+	$rid = isset( $person['roster_id'] ) ? (int) $person['roster_id'] : ( isset( $person['id'] ) ? (int) $person['id'] : 0 );
+	if ( $rid && function_exists( 'trp_unit_email_saved' ) && '' !== trp_unit_email_saved( $rid ) ) {
+		return trp_unit_email_saved( $rid );
+	}
 	$pattern = (string) trp_get_setting( 'scout_email' );
 	if ( '' === $pattern ) {
 		return '';
