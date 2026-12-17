@@ -27,7 +27,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.17.0' ); // 1.17.0: coordinates on locations and events (weather).
 // define( 'TRP_DB_VERSION', '1.18.0' ); // 1.18.0: trp_eagles (Eagle Tracker and Eagles' Nest).
 // define( 'TRP_DB_VERSION', '1.19.0' ); // 1.19.0: trp_new_scouts (New Scouts dashboard).
-define( 'TRP_DB_VERSION', '1.20.0' ); // 1.20.0: events.description, events.hidden_roles.
+// define( 'TRP_DB_VERSION', '1.20.0' ); // 1.20.0: events.description, events.hidden_roles.
+define( 'TRP_DB_VERSION', '1.21.0' ); // 1.21.0: trp_email_log (notification emails).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -218,6 +219,7 @@ function trp_create_tables() {
 	trp_seed_event_roles(); // Only when the roles table is empty.
 	trp_create_eagle_tables( $charset ); // includes/eagles.php (1.18.0).
 	trp_create_new_scout_tables( $charset ); // includes/new-scouts.php (1.19.0).
+	trp_create_email_tables( $charset ); // includes/emails.php (1.21.0).
 }
 
 /**

@@ -1137,6 +1137,10 @@ function trp_admin_roster_assets() {
 .wp-list-table tr.trp-row-inactive td:not(.column-active),.wp-list-table tr.trp-row-inactive td:not(.column-active) a{color:#a7aaad}
 .wp-list-table tr.trp-row-inactive td.column-primary .row-actions a{color:#a7aaad}
 .trp-mobile-only{display:none}
+.trp-eagle-ask{border:1px solid #c3c4c7;border-radius:6px;padding:16px 20px;max-width:420px;box-shadow:0 4px 20px rgba(0,0,0,.25)}
+.trp-eagle-ask::backdrop{background:rgba(0,0,0,.35)}
+.trp-eagle-ask p{margin:0 0 12px;font-size:14px}
+.trp-eagle-ask-buttons{display:flex;gap:8px;align-items:center;margin:0!important}
 @media screen and (max-width:782px){
 .trp-mobile-only{display:inline}
 .wp-list-table tr:not(.inline-edit-row):not(.no-items) td.column-active::before{display:none}
@@ -1150,19 +1154,60 @@ function trp_admin_roster_assets() {
 		'trp-roster-list',
 		'var trpRoster = ' . wp_json_encode(
 			array(
-				'nonce' => wp_create_nonce( 'trp_toggle_active' ),
-				'error' => __( 'The change could not be saved. Please try again.', 'troop_press' ),
+				'nonce'   => wp_create_nonce( 'trp_toggle_active' ),
+				'error'   => __( 'The change could not be saved. Please try again.', 'troop_press' ),
+				/* translators: %s: name */
+				'eagle'   => __( '%s has earned Eagle. Mark them as Alumni instead of Inactive?', 'troop_press' ),
+				'alumni'  => __( 'Alumni', 'troop_press' ),
+				'inactive' => __( 'Inactive', 'troop_press' ),
+				'cancel'  => __( 'Cancel', 'troop_press' ),
 			)
 		) . ';
+/* An Eagle being switched off: Alumni, Inactive or Cancel. Calls done( "alumni" | "inactive" | null ). */
+function trpAskEagle( name, done ) {
+	var d = document.createElement( "dialog" );
+	d.className = "trp-eagle-ask";
+	var p = document.createElement( "p" );
+	p.textContent = trpRoster.eagle.replace( "%s", name );
+	d.appendChild( p );
+	var bar = document.createElement( "p" );
+	bar.className = "trp-eagle-ask-buttons";
+	[ [ "alumni", "button button-primary" ], [ "inactive", "button" ], [ "", "button-link" ] ].forEach( function ( b ) {
+		var btn = document.createElement( "button" );
+		btn.type = "button";
+		btn.className = b[1];
+		btn.textContent = b[0] ? trpRoster[ b[0] ] : trpRoster.cancel;
+		btn.addEventListener( "click", function () { d.close( b[0] ); } );
+		bar.appendChild( btn );
+	} );
+	d.appendChild( bar );
+	d.addEventListener( "close", function () { var v = d.returnValue; d.remove(); done( v ? v : null ); } );
+	document.body.appendChild( d );
+	d.showModal();
+	d.querySelector( ".button-primary" ).focus();
+}
 document.addEventListener( "change", function ( e ) {
 	var box = e.target;
 	if ( ! box.classList || ! box.classList.contains( "trp-active-toggle" ) ) {
 		return;
 	}
+	if ( ! box.checked && box.dataset.eagle === "1" && typeof HTMLDialogElement !== "undefined" ) {
+		box.disabled = true;
+		trpAskEagle( box.dataset.name || "", function ( choice ) {
+			box.disabled = false;
+			if ( ! choice ) { box.checked = true; return; } // Cancel: still active.
+			trpSaveActive( box, choice );
+		} );
+		return;
+	}
+	trpSaveActive( box, box.checked ? "" : "inactive" );
+} );
+function trpSaveActive( box, offStatus ) {
 	box.disabled = true;
 	var row = box.closest( "tr" );
 	if ( row ) { row.classList.toggle( "trp-row-inactive", ! box.checked ); }
-	var body = new URLSearchParams( { action: "trp_toggle_active", nonce: trpRoster.nonce, id: box.dataset.id, active: box.checked ? "1" : "0" } );
+	// var body = new URLSearchParams( { action: "trp_toggle_active", nonce: trpRoster.nonce, id: box.dataset.id, active: box.checked ? "1" : "0" } );
+	var body = new URLSearchParams( { action: "trp_toggle_active", nonce: trpRoster.nonce, id: box.dataset.id, active: box.checked ? "1" : "0", off_status: offStatus } );
 	fetch( ajaxurl, { method: "POST", credentials: "same-origin", body: body } )
 		.then( function ( r ) { return r.json(); } )
 		.then( function ( res ) {
@@ -1176,7 +1221,7 @@ document.addEventListener( "change", function ( e ) {
 			alert( trpRoster.error );
 		} )
 		.finally( function () { box.disabled = false; } );
-} );'
+}'
 	);
 }
 add_action( 'admin_enqueue_scripts', 'trp_admin_roster_assets' );
@@ -1193,7 +1238,10 @@ function trp_admin_ajax_toggle_active() {
 	}
 
 	$id     = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
-	$status = isset( $_POST['active'] ) && '1' === $_POST['active'] ? 'active' : 'inactive';
+	// $status = isset( $_POST['active'] ) && '1' === $_POST['active'] ? 'active' : 'inactive';
+	// Switched off: inactive, or alumni when chosen (an Eagle; the page asks).
+	$off    = isset( $_POST['off_status'] ) && 'alumni' === $_POST['off_status'] ? 'alumni' : 'inactive';
+	$status = isset( $_POST['active'] ) && '1' === $_POST['active'] ? 'active' : $off;
 
 	$updated = $wpdb->update(
 		$wpdb->prefix . 'trp_roster',

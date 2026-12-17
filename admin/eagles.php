@@ -176,6 +176,38 @@ function trp_eagle_dob_cell( $e ) {
 	return '<span class="trp-eg-dob ' . esc_attr( $class ) . '" title="' . esc_attr( $tip ) . '">' . esc_html( trp_eagle_short_date( $e['dob'] ) ) . ( $age >= 0 && $age < 30 ? ' <small>' . esc_html( $age ) . '</small>' : '' ) . '</span>';
 }
 
+/**
+ * Life BOR cell: orange while it is less than the time required as a Life
+ * Scout (6 months) before the Eagle board, for scouts still working on Eagle.
+ *
+ * @param array      $e    Row.
+ * @param array|null $prog From trp_eagle_progress() (roster scouts), or null.
+ * @return string HTML.
+ */
+function trp_eagle_life_cell( $e, $prog ) {
+	if ( ! $e['life_bor'] ) {
+		return '';
+	}
+	$date = esc_html( trp_eagle_short_date( $e['life_bor'] ) );
+	if ( $e['is_archived'] || $e['status'] < 0 || $e['status'] >= 5 ) {
+		return $date; // Eagle board passed (or Life for Life / archived): no longer counting.
+	}
+	if ( $prog ) {
+		$months = (float) $prog['months'];
+		$need   = (int) $prog['months_need'];
+	} else {
+		$months = ( strtotime( trp_eagle_today() ) - strtotime( $e['life_bor'] ) ) / ( 30.436875 * DAY_IN_SECONDS );
+		$need   = 6;
+	}
+	if ( $months >= $need ) {
+		return $date;
+	}
+	$six = gmdate( 'Y-m-d', strtotime( $e['life_bor'] . ' +' . $need . ' months UTC' ) );
+	/* translators: 1: months as Life, 2: months needed, 3: date */
+	$tip = sprintf( __( '%1$s of %2$d months as a Life Scout. The Eagle board can be on or after %3$s.', 'troop_press' ), number_format_i18n( max( 0, $months ), 1 ), $need, date_i18n( 'M j, Y', strtotime( $six ) ) );
+	return '<span class="trp-eg-life is-new" title="' . esc_attr( $tip ) . '">' . $date . ' <small>' . esc_html( sprintf( /* translators: %s: months */ __( '%s mo', 'troop_press' ), number_format_i18n( max( 0, $months ), 1 ) ) ) . '</small></span>';
+}
+
 /** Page router. */
 function trp_eagle_render_page() {
 	if ( ! trp_can_eagles() ) {
@@ -313,25 +345,33 @@ function trp_eagle_render_list() {
 		</select>
 		<input type="search" name="s" value="<?php echo esc_attr( $q ); ?>" placeholder="<?php esc_attr_e( 'Name, school, class, BSA ID…', 'troop_press' ); ?>">
 		<?php submit_button( __( 'Search', 'troop_press' ), '', '', false ); ?>
+		<button type="button" class="button-link trp-eg-more-all" aria-expanded="false"><?php esc_html_e( 'Show details for everyone', 'troop_press' ); ?></button>
 	</form>
 
+	<div class="trp-eg-scrollbox">
 	<div class="trp-eg-scroll">
-	<table class="widefat striped trp-eg-table">
+	<?php // <table class="widefat striped trp-eg-table"> Striped by hand: each person is two rows (the second is the details). ?>
+	<table class="widefat trp-eg-table">
 		<thead>
 			<tr>
 				<th class="c-status"><?php esc_html_e( 'Status', 'troop_press' ); ?></th>
 				<th class="c-name"><?php esc_html_e( 'Name', 'troop_press' ); ?></th>
-				<th><?php esc_html_e( 'BSA ID', 'troop_press' ); ?></th>
+				<?php /* <th><?php esc_html_e( 'BSA ID', 'troop_press' ); ?></th> Moved to the details row. */ ?>
 				<th><?php esc_html_e( 'DOB', 'troop_press' ); ?></th>
 				<th><?php esc_html_e( 'Class', 'troop_press' ); ?></th>
 				<th><?php esc_html_e( 'Life BOR', 'troop_press' ); ?></th>
 				<th title="<?php esc_attr_e( 'Campouts since the Life board (Eagle req. 1, active participation), from attendance', 'troop_press' ); ?>"><?php esc_html_e( 'Active', 'troop_press' ); ?></th>
 				<th title="<?php esc_attr_e( 'Months in a position of responsibility since the Life board, from POR records', 'troop_press' ); ?>"><?php esc_html_e( 'POR', 'troop_press' ); ?></th>
+				<?php
+				/*
+				Moved to the details row under each person:
 				<th title="<?php esc_attr_e( 'Project approved by T55', 'troop_press' ); ?>"><?php esc_html_e( 'Proj. T55', 'troop_press' ); ?></th>
 				<th title="<?php esc_attr_e( 'Project approved by District', 'troop_press' ); ?>"><?php esc_html_e( 'Proj. Dist.', 'troop_press' ); ?></th>
 				<th><?php esc_html_e( 'SMC', 'troop_press' ); ?></th>
 				<th title="<?php esc_attr_e( 'Application received by the T55 Eagle Coordinator', 'troop_press' ); ?>"><?php esc_html_e( 'App rcvd', 'troop_press' ); ?></th>
 				<th title="<?php esc_attr_e( 'Application submitted', 'troop_press' ); ?>"><?php esc_html_e( 'App sub.', 'troop_press' ); ?></th>
+				*/
+				?>
 				<th><?php esc_html_e( 'Eagle BOR', 'troop_press' ); ?></th>
 				<th><?php esc_html_e( 'COH', 'troop_press' ); ?></th>
 				<th><?php esc_html_e( 'Email', 'troop_press' ); ?></th>
@@ -339,10 +379,12 @@ function trp_eagle_render_list() {
 		</thead>
 		<tbody>
 		<?php if ( ! $rows ) : ?>
-			<tr><td colspan="16"><?php esc_html_e( 'No one here yet. Scouts appear once the rank history shows Life.', 'troop_press' ); ?></td></tr>
+			<tr><td colspan="10"><?php esc_html_e( 'No one here yet. Scouts appear once the rank history shows Life.', 'troop_press' ); ?></td></tr>
 		<?php endif; ?>
 		<?php
+		$stripe = 0;
 		foreach ( $rows as $e ) :
+			++$stripe;
 			$edit  = trp_eagle_url( array( 'action' => 'edit', 'id' => (int) $e['id'] ) );
 			$link  = $admin && $e['roster_id'] ? trp_profile_url( (int) $e['roster_id'] ) : $edit;
 			$photo = trp_eagle_photo( $e );
@@ -353,7 +395,8 @@ function trp_eagle_render_list() {
 			}
 			$email = trp_eagle_email( $e );
 			?>
-			<tr class="st-<?php echo esc_attr( (int) $e['status'] ); ?>">
+			<?php /* <tr class="st-<?php echo esc_attr( (int) $e['status'] ); ?>"> */ ?>
+			<tr class="st-<?php echo esc_attr( (int) $e['status'] ); ?><?php echo $stripe % 2 ? ' is-odd' : ''; ?>">
 				<td class="c-status"><span class="trp-eg-st st-<?php echo esc_attr( (int) $e['status'] ); ?>" title="<?php echo esc_attr( $statuses[ $e['status'] ] ); ?>"><b><?php echo esc_html( $e['status'] ); ?></b> <?php echo esc_html( $statuses[ $e['status'] ] ); ?></span></td>
 				<td class="c-name">
 					<span class="trp-eg-who">
@@ -369,6 +412,7 @@ function trp_eagle_render_list() {
 							<?php endif; ?>
 							<span class="trp-eg-acts">
 								<a href="<?php echo esc_url( $edit ); ?>"><?php esc_html_e( 'Edit', 'troop_press' ); ?></a>
+								· <button type="button" class="button-link trp-eg-more-btn" aria-expanded="false" aria-controls="trp-eg-more-<?php echo (int) $e['id']; ?>"><?php esc_html_e( 'Details', 'troop_press' ); ?></button>
 								<?php if ( ! $e['roster_id'] ) : ?>
 									· <span class="trp-eg-muted"><?php echo esc_html( $e['unit'] ? $e['unit'] : __( 'not on roster', 'troop_press' ) ); ?></span>
 								<?php endif; ?>
@@ -376,10 +420,11 @@ function trp_eagle_render_list() {
 						</span>
 					</span>
 				</td>
-				<td><?php echo esc_html( $e['bsa_id'] ); ?></td>
+				<?php /* <td><?php echo esc_html( $e['bsa_id'] ); ?></td> Moved to the details row. */ ?>
 				<td><?php echo trp_eagle_dob_cell( $e ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
 				<td><?php echo esc_html( $e['hs_class'] ); ?><?php echo $e['high_school'] ? '<br><small class="trp-eg-muted">' . esc_html( $e['high_school'] ) . '</small>' : ''; ?></td>
-				<td><?php echo esc_html( trp_eagle_short_date( $e['life_bor'] ) ); ?></td>
+				<?php /* <td><?php echo esc_html( trp_eagle_short_date( $e['life_bor'] ) ); ?></td> */ ?>
+				<td><?php echo trp_eagle_life_cell( $e, $prog ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
 				<?php if ( $prog ) : ?>
 					<?php
 					$c_ok = $prog['camps'] >= $prog['camps_need'];
@@ -403,16 +448,45 @@ function trp_eagle_render_list() {
 				<?php else : ?>
 					<td></td><td></td>
 				<?php endif; ?>
+				<?php
+				/*
+				Moved to the details row:
 				<?php foreach ( array( 'project_t55', 'project_district', 'smc_date', 'app_received', 'app_submitted' ) as $f ) : ?>
 					<td><?php echo esc_html( trp_eagle_short_date( $e[ $f ] ) ); ?></td>
 				<?php endforeach; ?>
+				*/
+				?>
 				<td><?php echo esc_html( $e['eagle_bor'] ? trp_eagle_short_date( $e['eagle_bor'] ) : ( $e['eagle_year'] ? $e['eagle_year'] : '' ) ); ?></td>
 				<td><?php echo $e['skip_coh'] ? '<span class="trp-eg-muted">' . esc_html__( 'skipped', 'troop_press' ) . '</span>' : esc_html( trp_eagle_short_date( $e['coh_date'] ) ); ?></td>
 				<td class="c-email"><?php echo $email ? '<a href="mailto:' . esc_attr( $email ) . '">' . esc_html( $email ) . '</a>' : ''; ?></td>
 			</tr>
+			<?php // Details: the columns nobody sorts by, shown with the person's Details link. ?>
+			<tr class="trp-eg-more<?php echo $stripe % 2 ? ' is-odd' : ''; ?>" id="trp-eg-more-<?php echo (int) $e['id']; ?>" hidden>
+				<td></td>
+				<td colspan="9">
+					<dl class="trp-eg-details">
+						<?php
+						$details = array(
+							__( 'BSA ID', 'troop_press' )                        => (string) $e['bsa_id'],
+							__( 'Project approved by T55', 'troop_press' )       => trp_eagle_short_date( $e['project_t55'] ),
+							__( 'Project approved by District', 'troop_press' )  => trp_eagle_short_date( $e['project_district'] ),
+							__( 'SMC', 'troop_press' )                           => trp_eagle_short_date( $e['smc_date'] ),
+							__( 'Application received', 'troop_press' )          => trp_eagle_short_date( $e['app_received'] ),
+							__( 'Application submitted', 'troop_press' )         => trp_eagle_short_date( $e['app_submitted'] ),
+						);
+						foreach ( $details as $label => $value ) :
+							?>
+							<div><dt><?php echo esc_html( $label ); ?></dt><dd><?php echo '' !== $value ? esc_html( $value ) : '<span class="trp-eg-muted">—</span>'; ?></dd></div>
+						<?php endforeach; ?>
+					</dl>
+				</td>
+			</tr>
 		<?php endforeach; ?>
 		</tbody>
 	</table>
+	</div>
+	<?php // Copy of the horizontal scrollbar pinned to the bottom of the window, so it is reachable without scrolling to the end of the list. ?>
+	<div class="trp-eg-hbar" aria-hidden="true"><div></div></div>
 	</div>
 	<?php if ( $pages > 1 ) : ?>
 		<p class="trp-eg-pages">
@@ -424,7 +498,51 @@ function trp_eagle_render_list() {
 			?>
 		</p>
 	<?php endif; ?>
+	<script>
+	( function () {
+		var table = document.querySelector( ".trp-eg-table" ), all = document.querySelector( ".trp-eg-more-all" );
+		if ( ! table ) { return; }
+		function set( btn, open ) {
+			var row = document.getElementById( btn.getAttribute( "aria-controls" ) );
+			if ( row ) { row.hidden = ! open; }
+			btn.setAttribute( "aria-expanded", open ? "true" : "false" );
+			btn.classList.toggle( "is-open", open );
+		}
+		table.addEventListener( "click", function ( e ) {
+			var btn = e.target.closest( ".trp-eg-more-btn" );
+			if ( btn ) { set( btn, btn.getAttribute( "aria-expanded" ) !== "true" ); }
+		} );
+		if ( all ) {
+			all.addEventListener( "click", function () {
+				var open = all.getAttribute( "aria-expanded" ) !== "true";
+				table.querySelectorAll( ".trp-eg-more-btn" ).forEach( function ( b ) { set( b, open ); } );
+				all.setAttribute( "aria-expanded", open ? "true" : "false" );
+				all.textContent = open ? <?php echo wp_json_encode( __( 'Hide details', 'troop_press' ) ); ?> : <?php echo wp_json_encode( __( 'Show details for everyone', 'troop_press' ) ); ?>;
+			} );
+		}
+		// Pinned horizontal scrollbar, kept in step with the table.
+		var box = document.querySelector( ".trp-eg-scroll" ), bar = document.querySelector( ".trp-eg-hbar" );
+		if ( box && bar ) {
+			var size = function () {
+				bar.firstElementChild.style.width = box.scrollWidth + "px";
+				bar.classList.toggle( "is-needed", box.scrollWidth > box.clientWidth + 1 );
+				bar.scrollLeft = box.scrollLeft;
+			};
+			var follow = function ( from, to ) {
+				from.addEventListener( "scroll", function () {
+					if ( Math.abs( to.scrollLeft - from.scrollLeft ) > 1 ) { to.scrollLeft = from.scrollLeft; }
+				} );
+			};
+			follow( box, bar );
+			follow( bar, box );
+			window.addEventListener( "resize", size );
+			if ( window.ResizeObserver ) { new ResizeObserver( size ).observe( table ); }
+			size();
+		}
+	} )();
+	</script>
 	<p class="trp-eg-legend">
+		<span class="trp-eg-life is-new">&nbsp;</span> <?php esc_html_e( 'Life BOR under 6 months ago', 'troop_press' ); ?> ·
 		<span class="trp-eg-dob is-red">&nbsp;</span> <?php esc_html_e( 'turns 18 within 6 months', 'troop_press' ); ?>
 		<span class="trp-eg-dob is-orange">&nbsp;</span> <?php esc_html_e( 'within a year', 'troop_press' ); ?>
 		<span class="trp-eg-dob is-yellow">&nbsp;</span> <?php esc_html_e( 'within 2 years', 'troop_press' ); ?>
@@ -1162,6 +1280,12 @@ function trp_eagle_styles() {
 	<style>
 		.trp-eg-tools { margin: 8px 0 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; clear: both; }
 		.trp-eg-scroll { overflow-x: auto; }
+		/* The table's own scrollbar is hidden; .trp-eg-hbar stands in for it at the bottom of the window. */
+		.trp-eg-scrollbox .trp-eg-scroll { scrollbar-width: none; }
+		.trp-eg-scrollbox .trp-eg-scroll::-webkit-scrollbar { display: none; }
+		.trp-eg-hbar { position: sticky; bottom: 0; z-index: 5; overflow-x: auto; overflow-y: hidden; height: 0; background: #f0f0f1; }
+		.trp-eg-hbar.is-needed { height: 17px; border-top: 1px solid #c3c4c7; }
+		.trp-eg-hbar > div { height: 1px; }
 		.trp-eg-table { font-size: 12px; }
 		.trp-eg-table th, .trp-eg-table td { padding: 6px 7px; white-space: nowrap; vertical-align: middle; }
 		.trp-eg-table th { font-size: 12px; }
@@ -1191,6 +1315,18 @@ function trp_eagle_styles() {
 		.trp-eg-legend .trp-eg-dob { display: inline-block; width: 14px; margin-left: 8px; }
 		.trp-eg-photo { max-width: 160px; height: auto; border-radius: 4px; margin-bottom: 6px; }
 		.trp-eg-pages { margin-top: 10px; }
+		.trp-eg-table > tbody > tr.is-odd { background: #f6f7f7; }
+		.trp-eg-table > tbody > tr.trp-eg-more > td { border-top: 0; padding-top: 0; }
+		.trp-eg-more-btn { font-size: 11px; }
+		.trp-eg-more-btn::after { content: " ▸"; }
+		.trp-eg-more-btn.is-open::after { content: " ▾"; }
+		.trp-eg-details { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0; }
+		.trp-eg-details div { display: flex; gap: 6px; }
+		.trp-eg-details dt { color: #646970; }
+		.trp-eg-details dd { margin: 0; font-weight: 600; }
+		.trp-eg-life.is-new { background: #f0a050; color: #241200; padding: 1px 5px; border-radius: 3px; }
+		.trp-eg-life small { color: inherit; opacity: .75; }
+		.trp-eg-legend .trp-eg-life { display: inline-block; width: 14px; margin-left: 8px; }
 	</style>
 	<?php
 }

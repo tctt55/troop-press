@@ -150,7 +150,9 @@ function trp_admin_entities() {
 			'list'       => array(
 				'bulk_actions' => array( 'merge' => __( 'Merge (select 2)', 'troop_press' ) ), // admin/roster-merge.php.
 				// Patrol is the scout's patrol in the current term (Patrol Assignments page).
-				'select'   => 'r.*, cp.name AS patrol',
+				// 'select'   => 'r.*, cp.name AS patrol',
+				// is_eagle: turning an Eagle "inactive" asks whether they are alumni instead.
+				'select'   => 'r.*, cp.name AS patrol, ' . trp_roster_eagle_sql( 'r' ) . ' AS is_eagle',
 				'from'     => "{$roster} r
 					LEFT JOIN {$members} cm ON cm.roster_id = r.id AND cm.term_start = '" . esc_sql( $current['start'] ) . "'
 					LEFT JOIN {$patrols} cp ON cp.id = cm.patrol_id",
@@ -814,9 +816,23 @@ function trp_admin_render_last_name( $item ) {
 }
 
 /** Switch that turns the person active or inactive (saved by AJAX). */
+/**
+ * SQL that is 1 when a roster person has earned Eagle: an Eagle Tracker
+ * record with a board date or year, or Eagle (rank 7+) in their ranks.
+ *
+ * @param string $alias Roster table alias.
+ * @return string
+ */
+function trp_roster_eagle_sql( $alias = 'r' ) {
+	global $wpdb;
+	return "( EXISTS ( SELECT 1 FROM {$wpdb->prefix}trp_eagles eg WHERE eg.roster_id = {$alias}.id AND ( eg.eagle_bor IS NOT NULL OR eg.eagle_year IS NOT NULL ) )
+		OR EXISTS ( SELECT 1 FROM {$wpdb->prefix}trp_scout_ranks sr WHERE sr.bsa_id = {$alias}.bsa_id AND sr.rank_level >= 7 ) )";
+}
+
 function trp_admin_render_active_toggle( $item ) {
 	return sprintf(
-		'<label class="trp-switch"><input type="checkbox" role="switch" class="trp-active-toggle" data-id="%d"%s aria-label="%s"><span class="trp-switch-track" aria-hidden="true"></span></label>',
+		// '<label class="trp-switch"><input type="checkbox" role="switch" class="trp-active-toggle" data-id="%d"%s aria-label="%s"><span class="trp-switch-track" aria-hidden="true"></span></label>',
+		'<label class="trp-switch"><input type="checkbox" role="switch" class="trp-active-toggle" data-id="%d"%s' . ( ! empty( $item['is_eagle'] ) ? ' data-eagle="1" data-name="' . esc_attr( trim( ( $item['goes_by'] ? $item['goes_by'] : $item['first_name'] ) . ' ' . $item['last_name'] ) ) . '"' : '' ) . ' aria-label="%s"><span class="trp-switch-track" aria-hidden="true"></span></label>',
 		(int) $item['id'],
 		checked( 'active', $item['status'], false ),
 		/* translators: %s: person's name */

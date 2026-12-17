@@ -63,6 +63,10 @@ function trp_settings_defaults() {
 		'ns_form_register'    => 33, // WS Form "Registering Scout (Integrated)" (New Scouts dashboard).
 		'ns_form_transfer'    => 40, // WS Form "Transferring Scout (Integrated)".
 		'ns_since'            => '', // Y-m-d: bring in submissions from this day on ('' = the day it was first used).
+
+		// Notification emails (includes/emails.php; wording is in the trp_email_templates option).
+		'email_from_name'     => '', // '' = the unit name.
+		'email_reply_to'      => '', // '' = whoever sends the email.
 	);
 }
 

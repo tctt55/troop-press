@@ -30,8 +30,90 @@ function trp_settings_register() {
 			'default'           => trp_settings_defaults(),
 		)
 	);
+	// Email wording (Emails tab), saved with the same form.
+	register_setting(
+		'trp_settings_group',
+		'trp_email_templates',
+		array(
+			'type'              => 'array',
+			'sanitize_callback' => 'trp_email_templates_sanitize',
+			'default'           => array(),
+		)
+	);
 }
 add_action( 'admin_init', 'trp_settings_register' );
+
+/**
+ * Email wording: plain text. Wording left the same as the default is stored
+ * blank, so later improvements to the default wording still reach it.
+ *
+ * @param mixed $input key => array( subject, body ).
+ * @return array
+ */
+function trp_email_templates_sanitize( $input ) {
+	$input = is_array( $input ) ? $input : array();
+	$clean = array();
+	foreach ( trp_email_templates() as $key => $t ) {
+		// options.php has already unslashed the input.
+		$subject = isset( $input[ $key ]['subject'] ) ? mb_substr( sanitize_text_field( (string) $input[ $key ]['subject'] ), 0, 200 ) : '';
+		$body    = isset( $input[ $key ]['body'] ) ? mb_substr( sanitize_textarea_field( (string) $input[ $key ]['body'] ), 0, 5000 ) : '';
+		$body    = str_replace( "\r\n", "\n", $body );
+		$clean[ $key ] = array(
+			'subject' => $subject === $t['subject'] ? '' : $subject,
+			'body'    => trim( $body ) === trim( $t['body'] ) ? '' : $body,
+		);
+	}
+	return $clean;
+}
+
+/**
+ * "Send me a test" on the Emails tab: the wording as typed (not yet saved),
+ * filled in with sample values, to the current user (admin-post: trp_email_test).
+ */
+function trp_email_handle_test() {
+	if ( ! current_user_can( trp_admin_capability() ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	check_admin_referer( 'trp_email_test' );
+	$key  = isset( $_POST['template'] ) ? sanitize_key( wp_unslash( $_POST['template'] ) ) : '';
+	$all  = trp_email_templates();
+	$user = wp_get_current_user();
+	$ok   = false;
+	if ( isset( $all[ $key ] ) && is_email( $user->user_email ) ) {
+		$subject = isset( $_POST['subject'] ) ? sanitize_text_field( wp_unslash( $_POST['subject'] ) ) : '';
+		$body    = isset( $_POST['body'] ) ? sanitize_textarea_field( wp_unslash( $_POST['body'] ) ) : '';
+		$ok      = trp_email_send(
+			$key,
+			array( $user->user_email ),
+			trp_email_sample_vars(),
+			0,
+			array(
+				'subject' => '[' . __( 'TEST', 'troop_press' ) . '] ' . ( '' !== trim( $subject ) ? $subject : $all[ $key ]['subject'] ),
+				'body'    => '' !== trim( $body ) ? $body : $all[ $key ]['body'],
+			)
+		);
+	}
+	wp_safe_redirect( admin_url( 'admin.php?page=trp-settings&trp_test=' . ( $ok ? 'sent' : 'failed' ) . '#emails' ) );
+	exit;
+}
+add_action( 'admin_post_trp_email_test', 'trp_email_handle_test' );
+
+/**
+ * Made-up values for tests and the Settings preview.
+ *
+ * @return array
+ */
+function trp_email_sample_vars() {
+	$date = gmdate( 'Y-m-d', strtotime( current_time( 'Y-m-d' ) . ' +20 days UTC' ) );
+	return array(
+		'first_name'     => 'Alex',
+		'name'           => 'Alex Sample',
+		'patrol'         => 'Flaming Arrows',
+		'expires'        => mysql2date( get_option( 'date_format' ), $date ),
+		'expires_phrase' => sprintf( /* translators: %s: date */ __( 'expires on %s', 'troop_press' ), mysql2date( get_option( 'date_format' ), $date ) ),
+		'when'           => sprintf( /* translators: %d: days */ _n( 'in %d day', 'in %d days', 20, 'troop_press' ), 20 ),
+	);
+}
 
 /**
  * Let whoever can use TroopPress save these settings (options.php checks
@@ -172,6 +254,28 @@ function trp_settings_sanitize( $input ) {
 	$since_date                = '' !== $since ? DateTime::createFromFormat( '!Y-m-d', $since ) : false;
 	$clean['ns_since']         = $since_date && $since_date->format( 'Y-m-d' ) === $since ? $since : '';
 
+	// Emails: From name, and Reply-To (an address, or "Name <address>").
+	$clean['email_from_name'] = $text( 'email_from_name', 100 );
+	// $reply                    = $text( 'email_reply_to', 150 );
+	// $reply_addr               = preg_match( '/<([^>]+)>\s*$/', $reply, $m ) ? $m[1] : $reply;
+	// The "Name <address>" form is taken apart first: sanitize_text_field() would strip <address> as a tag.
+	$raw_reply = isset( $input['email_reply_to'] ) ? trim( (string) $input['email_reply_to'] ) : '';
+	if ( preg_match( '/^(.*)<([^<>]+)>\s*$/', $raw_reply, $m ) ) {
+		$reply_name = trim( str_replace( array( '"', ',' ), '', sanitize_text_field( $m[1] ) ) );
+		$reply_addr = sanitize_email( $m[2] );
+		$reply      = '' !== $reply_name ? $reply_name . ' <' . $reply_addr . '>' : $reply_addr;
+	} else {
+		$reply_addr = sanitize_text_field( $raw_reply );
+		$reply      = $reply_addr;
+	}
+	$reply = mb_substr( $reply, 0, 150 );
+	if ( '' === $raw_reply || is_email( trim( $reply_addr ) ) ) {
+		$clean['email_reply_to'] = $reply;
+	} else {
+		/* translators: %s: what was entered */
+		add_settings_error( 'trp_settings', 'trp_email_reply_to', sprintf( __( '"%s" is not a valid reply-to address, so it was not saved.', 'troop_press' ), $reply ) );
+	}
+
 	if ( $clean['elections_anonymous'] && 'troop_pool' === $clean['elections_pl'] ) {
 		add_settings_error( 'trp_settings', 'trp_elections_anon', __( 'Anonymous ballots are on, but patrol leaders are chosen from one list with scouts joining their top choice\'s patrol. That needs each scout\'s name on their ballot, so scouts will have to be placed in patrols by hand.', 'troop_press' ), 'warning' );
 	}
@@ -222,6 +326,20 @@ function trp_settings_render_page() {
 	<div class="wrap">
 		<h1><?php esc_html_e( 'TroopPress Settings', 'troop_press' ); ?></h1>
 		<?php settings_errors(); ?>
+		<?php // phpcs:disable WordPress.Security.NonceVerification.Recommended -- display only. ?>
+		<?php if ( isset( $_GET['trp_test'] ) ) : ?>
+			<div class="notice notice-<?php echo 'sent' === $_GET['trp_test'] ? 'success' : 'error'; ?> is-dismissible"><p>
+				<?php
+				echo esc_html(
+					'sent' === $_GET['trp_test']
+						/* translators: %s: email address */
+						? sprintf( __( 'Test email sent to %s. Your changes on the Emails tab are not saved until you click Save Changes.', 'troop_press' ), wp_get_current_user()->user_email )
+						: __( 'The test email could not be sent. Check that your WordPress account has an email address and that this site can send mail.', 'troop_press' )
+				);
+				?>
+			</p></div>
+		<?php endif; ?>
+		<?php // phpcs:enable ?>
 
 		<form method="post" action="options.php">
 			<?php settings_fields( 'trp_settings_group' ); ?>
@@ -237,6 +355,7 @@ function trp_settings_render_page() {
 				'patrols'      => __( 'Patrol roster', 'troop_press' ),
 				'eagles'       => __( 'Eagle Tracker', 'troop_press' ),
 				'new-scouts'   => __( 'New Scouts', 'troop_press' ),
+				'emails'       => __( 'Emails', 'troop_press' ),
 			);
 			?>
 			<nav class="nav-tab-wrapper trp-settings-nav" aria-label="<?php esc_attr_e( 'Settings sections', 'troop_press' ); ?>" hidden>
@@ -601,9 +720,97 @@ function trp_settings_render_page() {
 			</table>
 			</div>
 
+			<div class="trp-settings-panel" data-tab="emails">
+			<h2 id="emails"><?php esc_html_e( 'Emails', 'troop_press' ); ?></h2>
+			<p><?php esc_html_e( 'The wording of emails TroopPress sends. Words in {braces} are filled in for each person; the list under each email shows which ones it can use. Emails are plain text. Clear a box to go back to the default wording.', 'troop_press' ); ?></p>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><label for="trp-email-from-name"><?php esc_html_e( 'From name', 'troop_press' ); ?></label></th>
+					<td>
+						<input type="text" id="trp-email-from-name" name="trp_settings[email_from_name]" value="<?php echo esc_attr( $s['email_from_name'] ); ?>" class="regular-text" maxlength="100" placeholder="<?php echo esc_attr( trp_unit_name() ); ?>">
+						<p class="description"><?php esc_html_e( 'Who the emails appear to come from. Blank: your unit name. The address is the site\'s own, so the emails are less likely to be marked as spam.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-email-reply-to"><?php esc_html_e( 'Replies go to', 'troop_press' ); ?></label></th>
+					<td>
+						<input type="text" id="trp-email-reply-to" name="trp_settings[email_reply_to]" value="<?php echo esc_attr( $s['email_reply_to'] ); ?>" class="regular-text" maxlength="150" placeholder="<?php esc_attr_e( 'e.g. membership@troop55htx.com', 'troop_press' ); ?>">
+						<p class="description"><?php esc_html_e( 'Blank: replies go to whoever sent the email.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+			</table>
+			<?php
+			$saved_emails = trp_email_saved();
+			foreach ( trp_email_templates() as $ekey => $et ) :
+				$cur = trp_email_template( $ekey );
+				?>
+				<div class="trp-email-tpl" data-template="<?php echo esc_attr( $ekey ); ?>">
+					<h3><?php echo esc_html( $et['label'] ); ?></h3>
+					<p class="description"><?php echo esc_html( $et['description'] . ' ' . __( 'Goes to:', 'troop_press' ) . ' ' . $et['to'] ); ?></p>
+					<p>
+						<label for="trp-email-<?php echo esc_attr( $ekey ); ?>-subject"><strong><?php esc_html_e( 'Subject', 'troop_press' ); ?></strong></label><br>
+						<input type="text" class="large-text trp-email-subject" id="trp-email-<?php echo esc_attr( $ekey ); ?>-subject" name="trp_email_templates[<?php echo esc_attr( $ekey ); ?>][subject]" value="<?php echo esc_attr( $cur['subject'] ); ?>" maxlength="200" data-default="<?php echo esc_attr( $et['subject'] ); ?>">
+					</p>
+					<p>
+						<label for="trp-email-<?php echo esc_attr( $ekey ); ?>-body"><strong><?php esc_html_e( 'Message', 'troop_press' ); ?></strong></label><br>
+						<textarea class="large-text trp-email-body" rows="12" id="trp-email-<?php echo esc_attr( $ekey ); ?>-body" name="trp_email_templates[<?php echo esc_attr( $ekey ); ?>][body]" data-default="<?php echo esc_attr( $et['body'] ); ?>"><?php echo esc_textarea( $cur['body'] ); ?></textarea>
+					</p>
+					<details class="trp-email-tags">
+						<summary><?php esc_html_e( 'Words you can use', 'troop_press' ); ?></summary>
+						<ul>
+							<?php foreach ( $et['tags'] as $tag => $meaning ) : ?>
+								<li><code>{<?php echo esc_html( $tag ); ?>}</code> <?php echo esc_html( $meaning ); ?></li>
+							<?php endforeach; ?>
+						</ul>
+					</details>
+					<p class="trp-email-actions">
+						<button type="button" class="button trp-email-test"><?php esc_html_e( 'Send me a test', 'troop_press' ); ?></button>
+						<button type="button" class="button-link trp-email-reset"><?php esc_html_e( 'Restore the default wording', 'troop_press' ); ?></button>
+						<?php if ( ! empty( $saved_emails[ $ekey ]['subject'] ) || ! empty( $saved_emails[ $ekey ]['body'] ) ) : ?>
+							<span class="trp-email-custom"><?php esc_html_e( 'Customized', 'troop_press' ); ?></span>
+						<?php endif; ?>
+					</p>
+				</div>
+			<?php endforeach; ?>
+			</div>
+
 			<?php submit_button(); ?>
 		</form>
+		<?php // "Send me a test" posts this form, filled from the template's boxes (they may not be saved yet). ?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" id="trp-email-test-form" hidden>
+			<input type="hidden" name="action" value="trp_email_test">
+			<input type="hidden" name="template" value="">
+			<input type="hidden" name="subject" value="">
+			<input type="hidden" name="body" value="">
+			<?php wp_nonce_field( 'trp_email_test' ); ?>
+		</form>
 	</div>
+	<style>
+		.trp-email-tpl{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:4px 16px 8px;margin:0 0 16px;max-width:900px}
+		.trp-email-tpl h3{margin:12px 0 4px}
+		.trp-email-tags summary{cursor:pointer;color:#2271b1}
+		.trp-email-tags ul{margin:6px 0 0 1em}
+		.trp-email-actions{display:flex;gap:12px;align-items:center}
+		.trp-email-custom{font-size:12px;background:#f0f6fc;color:#0a4b78;border-radius:10px;padding:1px 8px}
+	</style>
+	<script>
+	( function () {
+		var testForm = document.getElementById( 'trp-email-test-form' );
+		document.querySelectorAll( '.trp-email-tpl' ).forEach( function ( box ) {
+			var subject = box.querySelector( '.trp-email-subject' ), body = box.querySelector( '.trp-email-body' );
+			box.querySelector( '.trp-email-reset' ).addEventListener( 'click', function () {
+				subject.value = subject.dataset.default;
+				body.value = body.dataset.default;
+			} );
+			box.querySelector( '.trp-email-test' ).addEventListener( 'click', function () {
+				testForm.elements.template.value = box.dataset.template;
+				testForm.elements.subject.value = subject.value;
+				testForm.elements.body.value = body.value;
+				testForm.submit();
+			} );
+		} );
+	} )();
+	</script>
 	<style>
 		.trp-settings-tabs-on .trp-settings-panel { display: none; }
 		.trp-settings-tabs-on .trp-settings-panel.is-active { display: block; }

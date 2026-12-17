@@ -422,7 +422,12 @@ function trp_msr_build_plan( $people ) {
 			++$plan['unchanged'];
 		}
 		if ( 'active' !== $match['status'] ) {
-			$plan['reactivate'][ $id ] = $match;
+			// $plan['reactivate'][ $id ] = $match;
+			// TroopPress's status wins: shown for review, changed only if ticked. Keep the report's registration details to show.
+			$plan['reactivate'][ $id ] = $match + array(
+				'report_reg_status'  => $row['reg_status'],
+				'report_reg_expires' => $row['reg_expires'],
+			);
 		}
 		if ( $match['member_type'] !== $row['member_type'] && 'parent' !== $match['member_type'] ) {
 			$plan['type'][ $id ] = array(
@@ -782,6 +787,7 @@ function trp_msr_render_upload() {
 	<ul style="list-style:disc;padding-left:1.5em;">
 		<li><?php esc_html_e( 'People are matched by Member ID (BSA ID). New members can be added; names only fill in blank fields.', 'troop_press' ); ?></li>
 		<li><?php esc_html_e( 'Registration expiry and status, Safeguarding Youth Training status and expiry, and the auto-renewal opt-out are updated from the report.', 'troop_press' ); ?></li>
+		<li><?php esc_html_e( 'TroopPress\'s Active / Inactive / Alumni status is kept. Where the report disagrees, the difference is shown and you choose whether to change it.', 'troop_press' ); ?></li>
 		<li><?php esc_html_e( "Adults' primary email and phone are saved as contacts. Youth contact details are not imported here.", 'troop_press' ); ?></li>
 		<li><?php esc_html_e( "Adults' BSA positions become TroopPress adult positions for the current term, using the mapping below.", 'troop_press' ); ?></li>
 	</ul>
@@ -965,7 +971,7 @@ function trp_msr_render_preview() {
 			echo esc_html( sprintf( __( 'Adult positions to add / remove (%s)', 'troop_press' ), trp_term_label( $plan['term'] ) ) );
 			?>
 		</td><td><strong><?php echo count( $plan['assign'] ) . ' / ' . count( $plan['unassign'] ); ?></strong></td></tr>
-		<tr><td><?php esc_html_e( 'Not active here but in the report', 'troop_press' ); ?></td><td><strong><?php echo count( $plan['reactivate'] ); ?></strong></td></tr>
+		<tr><td><?php esc_html_e( 'Not active here but in the report (kept unless ticked)', 'troop_press' ); ?></td><td><strong><?php echo count( $plan['reactivate'] ); ?></strong></td></tr>
 		<tr><td><?php esc_html_e( 'Active here but not in the report', 'troop_press' ); ?></td><td><strong><?php echo count( $plan['missing'] ); ?></strong></td></tr>
 		<tr><td><?php esc_html_e( 'Already up to date', 'troop_press' ); ?></td><td><strong><?php echo (int) $plan['unchanged']; ?></strong></td></tr>
 	</tbody></table>
@@ -1005,6 +1011,7 @@ function trp_msr_render_preview() {
 
 		<?php if ( $plan['missing'] ) : ?>
 			<h2><?php esc_html_e( 'Active here but not in the report', 'troop_press' ); ?></h2>
+			<p class="description"><?php esc_html_e( 'TroopPress\'s status is kept: they stay active unless you choose otherwise.', 'troop_press' ); ?></p>
 			<p>
 				<label for="trp-msr-missing-all"><?php esc_html_e( 'Set all to:', 'troop_press' ); ?></label>
 				<select id="trp-msr-missing-all" onchange="if(this.value){document.querySelectorAll('.trp-msr-missing').forEach(function(s){s.value=this.value;},this);}">
@@ -1035,17 +1042,34 @@ function trp_msr_render_preview() {
 
 		<?php if ( $plan['reactivate'] || $plan['type'] ) : ?>
 			<h2><?php esc_html_e( 'Status and member type', 'troop_press' ); ?></h2>
+			<?php if ( $plan['reactivate'] ) : ?>
+				<p class="description"><?php esc_html_e( 'Status differences: these people are in the report but not active in TroopPress. TroopPress\'s status is kept unless you tick them to mark them active.', 'troop_press' ); ?></p>
+			<?php endif; ?>
 			<table class="widefat striped">
 				<thead><tr><th class="check-column"></th><th><?php esc_html_e( 'Name', 'troop_press' ); ?></th><th><?php esc_html_e( 'Change', 'troop_press' ); ?></th></tr></thead>
 				<tbody>
 				<?php foreach ( $plan['reactivate'] as $id => $p ) : ?>
 					<tr>
-						<th scope="row" class="check-column"><input type="checkbox" name="reactivate[]" value="<?php echo (int) $id; ?>" checked aria-label="<?php echo esc_attr( trp_msr_name( $p ) ); ?>"></th>
+						<?php /* <th scope="row" class="check-column"><input type="checkbox" name="reactivate[]" value="<?php echo (int) $id; ?>" checked aria-label="<?php echo esc_attr( trp_msr_name( $p ) ); ?>"></th> */ ?>
+						<th scope="row" class="check-column"><input type="checkbox" name="reactivate[]" value="<?php echo (int) $id; ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: name */ __( 'Mark %s active', 'troop_press' ), trp_msr_name( $p ) ) ); ?>"></th>
 						<td><?php echo esc_html( trp_msr_name( $p ) ); ?></td>
 						<td>
 							<?php
-							/* translators: %s: current status */
-							echo esc_html( sprintf( __( 'Mark active (now %s)', 'troop_press' ), $p['status'] ) );
+							$statuses = trp_admin_entities()['roster']['fields']['status']['options'];
+							$report   = array_filter(
+								array(
+									! empty( $p['report_reg_status'] ) ? $p['report_reg_status'] : '',
+									! empty( $p['report_reg_expires'] ) ? sprintf( /* translators: %s: date */ __( 'expires %s', 'troop_press' ), trp_msr_value( 'reg_expires', $p['report_reg_expires'] ) ) : '',
+								)
+							);
+							echo esc_html(
+								sprintf(
+									/* translators: 1: TroopPress status, 2: registration details from the report */
+									__( 'TroopPress: %1$s · Report: registered%2$s. Tick to mark active.', 'troop_press' ),
+									isset( $statuses[ $p['status'] ] ) ? $statuses[ $p['status'] ] : $p['status'],
+									$report ? ' (' . implode( ', ', $report ) . ')' : ''
+								)
+							);
 							?>
 						</td>
 					</tr>
