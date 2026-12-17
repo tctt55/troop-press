@@ -54,6 +54,7 @@ function trp_email_templates() {
 	$person = array(
 		'first_name' => __( 'Their first name (or the name they go by)', 'troop_press' ),
 		'name'       => __( 'Their full name', 'troop_press' ),
+		'bsa_id'     => __( 'Their BSA member ID', 'troop_press' ),
 		'unit'       => __( 'Your unit, e.g. Troop 55', 'troop_press' ),
 		'sender'     => __( 'Name of the person sending it', 'troop_press' ),
 	);

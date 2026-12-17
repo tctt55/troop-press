@@ -37,7 +37,7 @@ function trp_rx_rows( $what, $days ) {
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	return $wpdb->get_results(
 		$wpdb->prepare(
-			"SELECT r.id, r.first_name, r.last_name, r.goes_by, r.member_type, r.reg_expires, r.ypt_expires, r.renew_opt_out,
+			"SELECT r.id, r.bsa_id, r.first_name, r.last_name, r.goes_by, r.member_type, r.reg_expires, r.ypt_expires, r.renew_opt_out,
 				r.{$col} AS expires, p.name AS patrol
 			FROM {$roster} r
 			LEFT JOIN {$members} m ON m.roster_id = r.id AND m.term_start = %s
@@ -134,6 +134,7 @@ function trp_rx_vars( $r ) {
 	return array(
 		'first_name'     => $r['goes_by'] ? $r['goes_by'] : $r['first_name'],
 		'name'           => trim( ( $r['goes_by'] ? $r['goes_by'] : $r['first_name'] ) . ' ' . $r['last_name'] ),
+		'bsa_id'         => ! empty( $r['bsa_id'] ) ? (string) $r['bsa_id'] : '',
 		'patrol'         => (string) $r['patrol'],
 		'expires'        => $date,
 		/* translators: %s: date */
@@ -153,8 +154,16 @@ function trp_rx_handle_send() {
 	$what = isset( $_POST['what'] ) && 'ypt' === $_POST['what'] ? 'ypt' : 'reg';
 	$days = isset( $_POST['days'] ) ? absint( $_POST['days'] ) : TRP_RX_DAYS;
 	$ids  = isset( $_POST['rid'] ) ? array_map( 'absint', (array) wp_unslash( $_POST['rid'] ) ) : array();
+	// Emails typed in for people who had none: saved to their roster record first.
+	$new    = isset( $_POST['new_email'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['new_email'] ) ) : array();
+	$labels = isset( $_POST['new_label'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['new_label'] ) ) : array();
+	$saved  = trp_rx_save_emails( $what, $ids, $new, $labels );
 	$result = trp_rx_send( $what, $ids );
 	$parts  = array();
+	if ( $saved ) {
+		/* translators: %d: number of people */
+		$parts[] = sprintf( _n( 'Email address saved to %d person\'s roster record.', 'Email addresses saved to %d people\'s roster records.', $saved, 'troop_press' ), $saved );
+	}
 	if ( $result['sent'] ) {
 		/* translators: %d: number of people */
 		$parts[] = sprintf( _n( 'Reminder emailed to %d person.', 'Reminders emailed to %d people.', $result['sent'], 'troop_press' ), $result['sent'] );
@@ -179,6 +188,53 @@ function trp_rx_handle_send() {
 	exit;
 }
 add_action( 'admin_post_trp_rx_send', 'trp_rx_handle_send' );
+
+/**
+ * Save emails typed on the Expiring page for ticked people who had none.
+ * Only people on the list with no address yet; a scout's is saved as a
+ * parent's unless marked as the scout's own. Kept by roster report imports
+ * (source 'reminder', not 'bsa').
+ *
+ * @param string $what   reg or ypt.
+ * @param int[]  $ids    Ticked roster IDs.
+ * @param array  $new    roster ID => email typed.
+ * @param array  $labels roster ID => parent|scout (scouts only).
+ * @return int How many were saved.
+ */
+function trp_rx_save_emails( $what, $ids, $new, $labels = array() ) {
+	global $wpdb;
+	$want = array_flip( array_filter( array_map( 'intval', (array) $ids ) ) );
+	if ( ! $want || ! $new ) {
+		return 0;
+	}
+	$rows   = trp_rx_rows( $what, 120 );
+	$emails = trp_rx_emails( wp_list_pluck( $rows, 'id' ) );
+	$saved  = 0;
+	foreach ( $rows as $r ) {
+		$rid   = (int) $r['id'];
+		$email = isset( $new[ $rid ] ) ? strtolower( trim( $new[ $rid ] ) ) : '';
+		if ( ! isset( $want[ $rid ] ) || '' === $email || ! is_email( $email ) || trp_rx_recipients( $r, $emails ) ) {
+			continue;
+		}
+		$label = null;
+		if ( 'youth' === $r['member_type'] ) {
+			$label = isset( $labels[ $rid ] ) && 'scout' === $labels[ $rid ] ? null : 'Parent';
+		}
+		$wpdb->insert(
+			$wpdb->prefix . 'trp_contacts',
+			array(
+				'roster_id'  => $rid,
+				'type'       => 'email',
+				'value'      => $email,
+				'label'      => $label,
+				'source'     => 'reminder',
+				'created_at' => current_time( 'mysql' ),
+			)
+		);
+		++$saved;
+	}
+	return $saved;
+}
 
 /**
  * Send reminders. Only people who are on the list (expiring within the
@@ -344,19 +400,44 @@ function trp_rx_render_page() {
 	<script>
 	( function () {
 		document.querySelectorAll( ".trp-rx-form" ).forEach( function ( form ) {
-			var all = form.querySelector( ".trp-rx-all" ), boxes = form.querySelectorAll( ".trp-rx-pick:not(:disabled)" );
+			var all = form.querySelector( ".trp-rx-all" ), boxes = form.querySelectorAll( ".trp-rx-pick" );
 			var button = form.querySelector( ".trp-rx-send" );
+			var field = function ( b ) { return b.closest( "tr" ).querySelector( ".trp-rx-new" ); };
 			function update() {
 				var n = form.querySelectorAll( ".trp-rx-pick:checked" ).length;
 				button.disabled = ! n;
 				button.textContent = button.dataset.label.replace( "%d", n );
 			}
 			if ( all ) {
-				all.addEventListener( "change", function () { boxes.forEach( function ( b ) { b.checked = all.checked; } ); update(); } );
+				// Select all: everyone with an email, or one typed in.
+				all.addEventListener( "change", function () {
+					boxes.forEach( function ( b ) { var f = field( b ); b.checked = all.checked && ( b.dataset.hasEmail || ( f && f.value.trim() ) ) ? true : false; } );
+					update();
+				} );
 			}
-			boxes.forEach( function ( b ) { b.addEventListener( "change", update ); } );
+			boxes.forEach( function ( b ) {
+				b.addEventListener( "change", function () {
+					var f = field( b );
+					if ( b.checked && f && ! f.value.trim() ) { f.focus(); } // No email yet: ask for one.
+					update();
+				} );
+				var f = field( b );
+				if ( f ) {
+					f.addEventListener( "input", function () { b.checked = f.value.trim() !== ""; update(); } );
+				}
+			} );
 			form.addEventListener( "submit", function ( e ) {
-				var n = form.querySelectorAll( ".trp-rx-pick:checked" ).length;
+				var n = form.querySelectorAll( ".trp-rx-pick:checked" ).length, missing = null;
+				form.querySelectorAll( ".trp-rx-pick:checked" ).forEach( function ( b ) {
+					var f = field( b );
+					if ( ! missing && f && ( ! f.value.trim() || ! f.checkValidity() ) ) { missing = { box: b, input: f }; }
+				} );
+				if ( missing ) {
+					e.preventDefault();
+					alert( form.dataset.missing.replace( "%s", missing.box.dataset.name ) );
+					missing.input.focus();
+					return;
+				}
 				if ( ! n || ! confirm( form.dataset.confirm.replace( "%d", n ) ) ) { e.preventDefault(); }
 			} );
 			update();
@@ -376,6 +457,10 @@ function trp_rx_render_page() {
 	.trp-rx-table .is-expired{color:#b32d2e;font-weight:600}
 	.trp-rx-table .is-soon{color:#996800;font-weight:600}
 	.trp-rx-emails{font-size:12px;color:#50575e;word-break:break-all}
+	.trp-rx-none{display:block;color:#996800;word-break:normal}
+	.trp-rx-add{display:flex;gap:4px;margin-top:3px}
+	.trp-rx-add input{min-width:0;width:200px;font-size:12px}
+	.trp-rx-add select{font-size:12px;min-height:28px}
 	</style>
 	<?php
 }
@@ -400,7 +485,8 @@ function trp_rx_table( $rows, $emails, $types, $patrol, $what = 'reg', $days = T
 	$all  = trp_email_templates();
 	?>
 	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="trp-rx-form"
-		data-confirm="<?php echo esc_attr( __( 'Email a reminder to %d people now?', 'troop_press' ) ); ?>">
+		data-confirm="<?php echo esc_attr( __( 'Email a reminder to %d people now?', 'troop_press' ) ); ?>"
+		data-missing="<?php echo esc_attr( __( '%s has no email address on the roster. Type one in to send them a reminder (it will be saved to their roster record), or untick them.', 'troop_press' ) ); ?>">
 		<input type="hidden" name="action" value="trp_rx_send">
 		<input type="hidden" name="what" value="<?php echo esc_attr( $what ); ?>">
 		<input type="hidden" name="days" value="<?php echo (int) $days; ?>">
@@ -441,7 +527,8 @@ function trp_rx_table( $rows, $emails, $types, $patrol, $what = 'reg', $days = T
 			?>
 			<tr>
 				<th scope="row" class="check-column">
-					<input type="checkbox" class="trp-rx-pick" name="rid[]" value="<?php echo (int) $rid; ?>"<?php disabled( ! $to ); ?> aria-label="<?php echo esc_attr( trim( $r['first_name'] . ' ' . $r['last_name'] ) ); ?>">
+					<?php /* <input type="checkbox" class="trp-rx-pick" name="rid[]" value="<?php echo (int) $rid; ?>"<?php disabled( ! $to ); ?> aria-label="<?php echo esc_attr( trim( $r['first_name'] . ' ' . $r['last_name'] ) ); ?>"> */ ?>
+					<input type="checkbox" class="trp-rx-pick" name="rid[]" value="<?php echo (int) $rid; ?>"<?php echo $to ? ' data-has-email="1"' : ''; ?> data-name="<?php echo esc_attr( trim( ( $r['goes_by'] ? $r['goes_by'] : $r['first_name'] ) . ' ' . $r['last_name'] ) ); ?>" aria-label="<?php echo esc_attr( trim( $r['first_name'] . ' ' . $r['last_name'] ) ); ?>">
 				</th>
 				<td><a href="<?php echo esc_url( trp_admin_url( 'roster', array( 'action' => 'view', 'id' => $rid ) ) ); ?>"><?php echo esc_html( trim( ( $r['goes_by'] ? $r['goes_by'] : $r['first_name'] ) . ' ' . $r['last_name'] ) ); ?></a></td>
 				<td><?php echo esc_html( isset( $types[ $r['member_type'] ] ) ? $types[ $r['member_type'] ] : $r['member_type'] ); ?></td>
@@ -454,7 +541,23 @@ function trp_rx_table( $rows, $emails, $types, $patrol, $what = 'reg', $days = T
 				</td>
 				<td><?php echo esc_html( null === $r['renew_opt_out'] ? __( 'Unknown', 'troop_press' ) : __( 'On', 'troop_press' ) ); ?></td>
 				<?php /* <td class="trp-rx-emails"><?php echo esc_html( isset( $emails[ $rid ] ) ? implode( ', ', $emails[ $rid ] ) : '—' ); ?></td> */ ?>
-				<td class="trp-rx-emails"><?php echo esc_html( $to ? implode( ', ', $to ) : __( 'No email on the roster', 'troop_press' ) ); ?></td>
+				<?php /* <td class="trp-rx-emails"><?php echo esc_html( $to ? implode( ', ', $to ) : __( 'No email on the roster', 'troop_press' ) ); ?></td> */ ?>
+				<td class="trp-rx-emails">
+					<?php if ( $to ) : ?>
+						<?php echo esc_html( implode( ', ', $to ) ); ?>
+					<?php else : ?>
+						<span class="trp-rx-none"><?php esc_html_e( 'No email on the roster. Add one to send:', 'troop_press' ); ?></span>
+						<span class="trp-rx-add">
+							<input type="email" class="trp-rx-new" name="new_email[<?php echo (int) $rid; ?>]" placeholder="<?php esc_attr_e( 'name@example.com', 'troop_press' ); ?>" aria-label="<?php esc_attr_e( 'Email address', 'troop_press' ); ?>">
+							<?php if ( 'youth' === $r['member_type'] ) : ?>
+								<select name="new_label[<?php echo (int) $rid; ?>]" aria-label="<?php esc_attr_e( 'Whose email', 'troop_press' ); ?>">
+									<option value="parent"><?php esc_html_e( 'Parent', 'troop_press' ); ?></option>
+									<option value="scout"><?php esc_html_e( 'Scout', 'troop_press' ); ?></option>
+								</select>
+							<?php endif; ?>
+						</span>
+					<?php endif; ?>
+				</td>
 				<td class="trp-rx-last">
 					<?php
 					if ( isset( $last[ $rid ] ) ) {

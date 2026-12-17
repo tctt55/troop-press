@@ -372,7 +372,9 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 	$list = array_keys( $earned );
 	foreach ( $list as $i => $level ) {
 		$next  = isset( $list[ $i + 1 ] ) ? $earned[ $list[ $i + 1 ] ] : null;
-		$to    = $next ? $next : ( $project || 'active' === $p['status'] ? $today : $earned[ $level ] );
+		// $to    = $next ? $next : ( $project || 'active' === $p['status'] ? $today : $earned[ $level ] );
+		// The top rank (Eagle) is held for life: it runs to today whatever the status.
+		$to    = $next ? $next : ( $project || 'active' === $p['status'] || max( $levels ) === $level ? $today : $earned[ $level ] );
 		$days  = (int) round( ( strtotime( $to ) - strtotime( $earned[ $level ] ) ) / DAY_IN_SECONDS );
 		$tip   = $next
 			/* translators: 1: rank, 2: date, 3: days, 4: next rank */

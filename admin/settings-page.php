@@ -108,6 +108,7 @@ function trp_email_sample_vars() {
 	return array(
 		'first_name'     => 'Alex',
 		'name'           => 'Alex Sample',
+		'bsa_id'         => '123456789',
 		'patrol'         => 'Flaming Arrows',
 		'expires'        => mysql2date( get_option( 'date_format' ), $date ),
 		'expires_phrase' => sprintf( /* translators: %s: date */ __( 'expires on %s', 'troop_press' ), mysql2date( get_option( 'date_format' ), $date ) ),
