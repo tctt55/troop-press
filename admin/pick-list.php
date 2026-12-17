@@ -20,7 +20,8 @@ add_filter( 'trp_admin_extra_tabs', 'trp_pick_tab' );
 
 function trp_pick_menu() {
 	$hook = add_submenu_page(
-		'trp-' . key( trp_admin_entities() ),
+		// 'trp-' . key( trp_admin_entities() ),
+		'', // Not in the menu: reached from POR > Reports.
 		__( 'SPL Pick List', 'troop_press' ),
 		__( 'Pick List', 'troop_press' ),
 		trp_admin_capability(),
@@ -42,7 +43,8 @@ function trp_pick_parent_file( $parent_file ) {
 	global $submenu_file;
 	$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	if ( TRP_PICK_SLUG === $page ) {
-		$group = trp_admin_group_of( 'pick-list' );
+		// $group = trp_admin_group_of( 'pick-list' );
+		$group = trp_admin_group_of( 'por-reports' );
 		if ( $group ) {
 			$submenu_file = 'trp-' . $group['keys'][0]; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		}
@@ -98,7 +100,9 @@ function trp_pick_render_page() {
 	$ranks = trp_ranks();
 	?>
 	<div class="wrap trp-pick">
-		<?php trp_admin_render_group_tabs( 'pick-list' ); ?>
+		<?php // trp_admin_render_group_tabs( 'pick-list' ); ?>
+		<?php trp_admin_render_group_tabs( 'por-reports' ); // Now one of the POR reports. ?>
+		<?php trp_porr_subnav( 'pick_list' ); ?>
 		<h1 class="wp-heading-inline">
 			<?php
 			/* translators: %s: term label */

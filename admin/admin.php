@@ -23,6 +23,7 @@ require_once __DIR__ . '/assignment-board.php';
 require_once __DIR__ . '/elections.php';
 require_once __DIR__ . '/ballots-pdf.php';
 require_once __DIR__ . '/pick-list.php';
+require_once __DIR__ . '/por-reports.php';
 require_once __DIR__ . '/profile.php';
 require_once __DIR__ . '/grad-year.php';
 require_once __DIR__ . '/events.php';
@@ -129,7 +130,9 @@ function trp_admin_groups() {
 		array(
 			'por' => array(
 				'label' => __( 'POR', 'troop_press' ),
-				'keys'  => array( 'positions', 'assignments', 'assignment-board', 'applications', 'pick-list', 'elections' ), // Elections only when turned on in Settings.
+				// 'keys'  => array( 'positions', 'assignments', 'assignment-board', 'applications', 'pick-list', 'elections' ),
+				// Pick List is under Reports (admin/por-reports.php).
+				'keys'  => array( 'positions', 'assignments', 'assignment-board', 'applications', 'elections', 'por-reports' ), // Elections only when turned on in Settings.
 			),
 			'events' => array(
 				'label' => __( 'Events', 'troop_press' ),

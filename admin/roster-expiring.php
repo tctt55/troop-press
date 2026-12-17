@@ -102,8 +102,15 @@ function trp_rx_emails( $ids ) {
 function trp_rx_recipients( $r, $emails ) {
 	$rid = (int) $r['id'];
 	// A scout's unit address forwards to the scout and parents: send there alone.
-	if ( 'youth' === $r['member_type'] && '' !== trp_unit_email_saved( $rid ) ) {
-		return array( trp_unit_email_saved( $rid ) );
+	// if ( 'youth' === $r['member_type'] && '' !== trp_unit_email_saved( $rid ) ) {
+	// 	return array( trp_unit_email_saved( $rid ) );
+	// }
+	// Saved on their record, else from the pattern in Settings > Patrol roster.
+	if ( 'youth' === $r['member_type'] ) {
+		$unit = trp_scout_unit_email( $r );
+		if ( '' !== $unit ) {
+			return array( strtolower( $unit ) );
+		}
 	}
 	if ( ! empty( $emails[ $rid ] ) ) {
 		return $emails[ $rid ];
@@ -462,6 +469,7 @@ function trp_rx_render_page() {
 	.trp-rx-table .is-soon{color:#996800;font-weight:600}
 	.trp-rx-emails{font-size:12px;color:#50575e;word-break:break-all}
 	.trp-rx-none{display:block;color:#996800;word-break:normal}
+	.trp-rx-unit{color:#646970;font-style:italic;word-break:normal}
 	.trp-rx-add{display:flex;gap:4px;margin-top:3px}
 	.trp-rx-add input{min-width:0;width:200px;font-size:12px}
 	.trp-rx-add select{font-size:12px;min-height:28px}
@@ -549,6 +557,9 @@ function trp_rx_table( $rows, $emails, $types, $patrol, $what = 'reg', $days = T
 				<td class="trp-rx-emails">
 					<?php if ( $to ) : ?>
 						<?php echo esc_html( implode( ', ', $to ) ); ?>
+						<?php if ( 'youth' === $r['member_type'] && 1 === count( $to ) && trp_scout_unit_email( $r ) === $to[0] ) : ?>
+							<br><span class="trp-rx-unit"><?php echo esc_html( '' !== trp_unit_email_saved( $rid ) ? __( 'Unit group (scout + parents)', 'troop_press' ) : __( 'Unit group from the pattern, not saved on the record yet', 'troop_press' ) ); ?></span>
+						<?php endif; ?>
 					<?php else : ?>
 						<span class="trp-rx-none"><?php esc_html_e( 'No email on the roster. Add one to send:', 'troop_press' ); ?></span>
 						<span class="trp-rx-add">
