@@ -196,7 +196,8 @@ function trp_eagle_life_cell( $e, $prog ) {
 		$months = (float) $prog['months'];
 		$need   = (int) $prog['months_need'];
 	} else {
-		$months = ( strtotime( trp_eagle_today() ) - strtotime( $e['life_bor'] ) ) / ( 30.436875 * DAY_IN_SECONDS );
+		// $months = ( strtotime( trp_eagle_today() ) - strtotime( $e['life_bor'] ) ) / ( 30.436875 * DAY_IN_SECONDS );
+		$months = trp_timeline_months( $e['life_bor'], trp_eagle_today() ); // Calendar months.
 		$need   = 6;
 	}
 	if ( $months >= $need ) {

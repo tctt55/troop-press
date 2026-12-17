@@ -179,7 +179,8 @@ function trp_porr_needs_por_data() {
 		$start = $a['start_date'] ? $a['start_date'] : $a['term_start'];
 		$end   = $a['end_date'] ? $a['end_date'] : trp_term_for_date( $a['term_start'] )['end'];
 		$title = $a['title'] . ( $a['patrol'] ? ' – ' . $a['patrol'] : '' );
-		$spans[ $rid ][] = array( $start, $end );
+		// $spans[ $rid ][] = array( $start, $end );
+		$spans[ $rid ][] = array( $start, trp_timeline_next_day( $end ) ); // The end date is the last day held.
 		if ( $a['term_start'] === $current['start'] && $end >= $today ) {
 			$now_t[ $rid ][] = $title;
 		}
@@ -203,8 +204,11 @@ function trp_porr_needs_por_data() {
 		$rid    = (int) $p['id'];
 		$need   = (int) $rules[ $goal ]['por'];
 		$mine   = isset( $spans[ $rid ] ) ? $spans[ $rid ] : array();
-		$now    = trp_porr_months( $mine, $since, $today );
-		$by_end = trp_porr_months( $mine, $since, $current['end'] );
+		// $now    = trp_porr_months( $mine, $since, $today );
+		// $by_end = trp_porr_months( $mine, $since, $current['end'] );
+		// Through today, and through the term's last day.
+		$now    = trp_porr_months( $mine, $since, trp_timeline_next_day( $today ) );
+		$by_end = trp_porr_months( $mine, $since, trp_timeline_next_day( $current['end'] ) );
 		if ( $now >= $need ) {
 			$status = 'met';
 		} elseif ( $by_end >= $need ) {

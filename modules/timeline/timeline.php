@@ -219,8 +219,61 @@ function trp_timeline_add_days( $date, $days ) {
 	return gmdate( 'Y-m-d', strtotime( $date . ' UTC' ) + (int) $days * DAY_IN_SECONDS );
 }
 
+// function trp_timeline_months( $from, $to ) {
+// 	return max( 0, ( strtotime( $to ) - strtotime( $from ) ) / DAY_IN_SECONDS / 30.44 );
+// }
+// Average-length months undercounted (Jan 1 to Jul 1 came to 5.95): now calendar months.
+
+/**
+ * Calendar months from one date to another (the end not included), with
+ * the part month as a fraction of that month: Jan 1 to Jul 1 = 6.0,
+ * Jan 15 to Feb 15 = 1.0, Jan 31 to Feb 28 = 1.0 (month ends clamp).
+ *
+ * @param string $from Y-m-d.
+ * @param string $to   Y-m-d (exclusive).
+ * @return float
+ */
 function trp_timeline_months( $from, $to ) {
-	return max( 0, ( strtotime( $to ) - strtotime( $from ) ) / DAY_IN_SECONDS / 30.44 );
+	$from = substr( (string) $from, 0, 10 );
+	$to   = substr( (string) $to, 0, 10 );
+	if ( $to <= $from ) {
+		return 0;
+	}
+	list( $y, $m ) = array_map( 'intval', explode( '-', $from ) );
+	list( $y2, $m2 ) = array_map( 'intval', explode( '-', $to ) );
+	$months = ( $y2 - $y ) * 12 + ( $m2 - $m );
+	while ( $months > 0 && trp_timeline_add_months( $from, $months ) > $to ) {
+		--$months;
+	}
+	$a = strtotime( trp_timeline_add_months( $from, $months ) . ' UTC' );
+	$b = strtotime( trp_timeline_add_months( $from, $months + 1 ) . ' UTC' );
+	return $months + ( strtotime( $to . ' UTC' ) - $a ) / max( 1, $b - $a );
+}
+
+/**
+ * A date plus whole months, the day kept within the month (Jan 31 + 1 = Feb 28).
+ *
+ * @param string $date   Y-m-d.
+ * @param int    $months Months to add.
+ * @return string Y-m-d.
+ */
+function trp_timeline_add_months( $date, $months ) {
+	list( $y, $m, $d ) = array_map( 'intval', explode( '-', substr( $date, 0, 10 ) ) );
+	$total = $y * 12 + ( $m - 1 ) + $months;
+	$y     = intdiv( $total, 12 );
+	$m     = $total % 12 + 1;
+	return sprintf( '%04d-%02d-%02d', $y, $m, min( $d, (int) gmdate( 't', gmmktime( 0, 0, 0, $m, 1, $y ) ) ) );
+}
+
+/**
+ * The day after a date: position end dates are the last day held, so time
+ * held runs up to the next day.
+ *
+ * @param string $date Y-m-d.
+ * @return string
+ */
+function trp_timeline_next_day( $date ) {
+	return gmdate( 'Y-m-d', strtotime( substr( $date, 0, 10 ) . ' +1 day UTC' ) );
 }
 
 function trp_timeline_day( $date ) {
@@ -529,7 +582,8 @@ function trp_timeline_next_rank( $d, $top, $next_level, $project ) {
 		$spans = array();
 		foreach ( $d['positions'] as $po ) {
 			$a = max( $po['start'], $since );
-			$b = min( $po['end'], $today );
+			// $b = min( $po['end'], $today );
+			$b = min( trp_timeline_next_day( $po['end'] ), trp_timeline_next_day( $today ) ); // End dates are the last day held.
 			if ( $b > $a ) {
 				$spans[] = array( $a, $b );
 			}

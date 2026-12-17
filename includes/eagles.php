@@ -544,7 +544,8 @@ function trp_eagle_progress( $roster_id, $from, $to ) {
 		$start = $row['start_date'] ? $row['start_date'] : $row['term_start'];
 		$end   = $row['end_date'] ? $row['end_date'] : trp_term_for_date( $row['term_start'] )['end'];
 		$a     = max( $start, $from );
-		$b     = min( $end, $to );
+		// $b     = min( $end, $to );
+		$b     = min( trp_timeline_next_day( $end ), trp_timeline_next_day( $to ) ); // End dates are the last day held.
 		if ( $b > $a ) {
 			$spans[] = array( $a, $b );
 		}
