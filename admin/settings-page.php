@@ -706,7 +706,7 @@ function trp_settings_render_page() {
 
 			<div class="trp-settings-panel" data-tab="activity">
 			<h2 id="activity"><?php esc_html_e( 'Scout activity', 'troop_press' ); ?></h2>
-			<p class="description" style="max-width:760px"><?php esc_html_e( 'Each scout\'s card on Patrol Assignments gets a green, yellow or red dot showing how active they have been. Campouts are overnight events they were marked present at; meetings are Troop Meetings they attended. Leave a count blank to not use it.', 'troop_press' ); ?></p>
+			<p class="description" style="max-width:760px"><?php esc_html_e( 'Each scout\'s card on Patrol Assignments gets a green, yellow, red or grey dot showing how active they have been. Campouts are overnight events they were marked present at; meetings are Troop Meetings they attended. Leave a count blank to not use it.', 'troop_press' ); ?></p>
 			<?php
 			$act_num = function ( $key ) use ( $s ) {
 				printf( '<input type="number" min="0" max="999" step="1" class="small-text" id="trp-%1$s" name="trp_settings[%2$s]" value="%3$s">', esc_attr( str_replace( '_', '-', $key ) ), esc_attr( $key ), esc_attr( (string) $s[ $key ] ) );
@@ -733,8 +733,13 @@ function trp_settings_render_page() {
 					<td>
 						<?php esc_html_e( 'At most', 'troop_press' ); ?> <?php $act_num( 'activity_red_campouts' ); ?> <label for="trp-activity-red-campouts"><?php esc_html_e( 'campouts', 'troop_press' ); ?></label>
 						&nbsp;<?php esc_html_e( 'and at most', 'troop_press' ); ?> <?php $act_num( 'activity_red_meetings' ); ?> <label for="trp-activity-red-meetings"><?php esc_html_e( 'meetings', 'troop_press' ); ?></label>
-						<p class="description"><?php esc_html_e( 'e.g. 0 campouts and 0 meetings: red only for scouts who have come to neither.', 'troop_press' ); ?></p>
+						<?php /* <p class="description"><?php esc_html_e( 'e.g. 0 campouts and 0 meetings: red only for scouts who have come to neither.', 'troop_press' ); ?></p> */ ?>
+						<p class="description"><?php esc_html_e( 'e.g. 1 campout: red for scouts who have been on just one.', 'troop_press' ); ?></p>
 					</td>
+				</tr>
+				<tr>
+					<th scope="row"><span class="trp-act-dot is-grey"></span> <?php esc_html_e( 'Grey', 'troop_press' ); ?></th>
+					<td><?php esc_html_e( 'No campouts and no meetings at all in that time.', 'troop_press' ); ?></td>
 				</tr>
 			</table>
 			<p class="trp-act-preview" aria-live="polite"></p>
@@ -743,7 +748,7 @@ function trp_settings_render_page() {
 			( function () {
 				var people = <?php echo wp_json_encode( trp_activity_preview_data() ); ?>;
 				var today = <?php echo wp_json_encode( current_time( 'Y-m-d' ) ); ?>;
-				var words = <?php echo wp_json_encode( array( 'green' => __( 'Green', 'troop_press' ), 'yellow' => __( 'Yellow', 'troop_press' ), 'red' => __( 'Red', 'troop_press' ), /* translators: %d: number of scouts */ 'of' => __( 'of %d active scouts, with these numbers (counted now, before saving).', 'troop_press' ) ) ); ?>;
+				var words = <?php echo wp_json_encode( array( 'green' => __( 'Green', 'troop_press' ), 'yellow' => __( 'Yellow', 'troop_press' ), 'red' => __( 'Red', 'troop_press' ), 'grey' => __( 'Grey', 'troop_press' ), /* translators: %d: number of scouts */ 'of' => __( 'of %d active scouts, with these numbers (counted now, before saving).', 'troop_press' ) ) ); ?>;
 				var out = document.querySelector( ".trp-act-preview" );
 				if ( ! out ) { return; }
 				var val = function ( id ) { var el = document.getElementById( id ); return el && el.value.trim() !== "" ? parseInt( el.value, 10 ) : null; };
@@ -752,11 +757,12 @@ function trp_settings_render_page() {
 					return d.toISOString().slice( 0, 10 );
 				}
 				function update() {
-					var months = Math.max( 1, val( "trp-activity-months" ) || 12 ), from = cutoff( months ), n = { green: 0, yellow: 0, red: 0 };
+					var months = Math.max( 1, val( "trp-activity-months" ) || 12 ), from = cutoff( months ), n = { green: 0, yellow: 0, red: 0, grey: 0 };
 					var rule = { green: { campouts: val( "trp-activity-green-campouts" ), meetings: val( "trp-activity-green-meetings" ) }, red: { campouts: val( "trp-activity-red-campouts" ), meetings: val( "trp-activity-red-meetings" ) } };
 					people.forEach( function ( p ) {
 						var c = { campouts: p.c.filter( function ( d ) { return d >= from; } ).length, meetings: p.m.filter( function ( d ) { return d >= from; } ).length };
-						var g = null, r = null;
+						if ( ! c.campouts && ! c.meetings ) { n.grey++; return; }
+					var g = null, r = null;
 						[ "campouts", "meetings" ].forEach( function ( k ) {
 							if ( rule.green[ k ] !== null ) { g = ( g === null ? true : g ) && c[ k ] >= rule.green[ k ]; }
 							if ( rule.red[ k ] !== null ) { r = ( r === null ? true : r ) && c[ k ] <= rule.red[ k ]; }
@@ -764,7 +770,7 @@ function trp_settings_render_page() {
 						n[ g ? "green" : ( r ? "red" : "yellow" ) ]++;
 					} );
 					out.innerHTML = "";
-					[ "green", "yellow", "red" ].forEach( function ( k ) {
+					[ "green", "yellow", "red", "grey" ].forEach( function ( k ) {
 						var s = document.createElement( "span" );
 						s.className = "trp-act-count";
 						s.innerHTML = '<span class="trp-act-dot is-' + k + '"></span> ';

@@ -565,7 +565,7 @@ function trp_pm_render_page() {
 		<label for="trp-pm-order"><?php esc_html_e( 'Sort by', 'troop_press' ); ?></label>
 		<select id="trp-pm-order">
 			<option value="name"><?php esc_html_e( 'Last name', 'troop_press' ); ?></option>
-			<option value="activity"><?php esc_html_e( 'Activity (green, yellow, red), then last name', 'troop_press' ); ?></option>
+			<option value="activity"><?php esc_html_e( 'Activity (green, yellow, red, grey), then last name', 'troop_press' ); ?></option>
 		</select>
 
 		<span class="trp-pm-status" role="status" aria-live="polite"></span>
@@ -591,6 +591,7 @@ function trp_pm_render_page() {
 		<span class="trp-act-dot is-green"></span> <?php esc_html_e( 'active', 'troop_press' ); ?>
 		<span class="trp-act-dot is-yellow"></span> <?php esc_html_e( 'somewhat', 'troop_press' ); ?>
 		<span class="trp-act-dot is-red"></span> <?php esc_html_e( 'not active', 'troop_press' ); ?>
+		<span class="trp-act-dot is-grey"></span> <?php esc_html_e( 'nothing recorded', 'troop_press' ); ?>
 		<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-settings#activity' ) ); ?>"><?php esc_html_e( 'Change in Settings', 'troop_press' ); ?></a>
 	</p>
 

@@ -1,7 +1,8 @@
 <?php
 /**
  * Scout activity: campouts and meetings attended over the last few months,
- * rated green / yellow / red by the thresholds in Settings > Scout activity.
+ * rated green / yellow / red by the thresholds in Settings > Scout activity,
+ * or grey when there is nothing at all.
  * Shown as a dot on each card on Patrol Assignments.
  *
  *   Campouts: overnight events (end date after start date, not a Troop
@@ -75,13 +76,17 @@ function trp_activity_from() {
 }
 
 /**
- * Green, yellow or red. Green needs every green count that is set; red is
- * at or under every red count that is set; anything else is yellow.
+ * Grey, green, yellow or red. Grey: no campouts and no meetings at all.
+ * Green needs every green count that is set; red is at or under every red
+ * count that is set; anything else is yellow.
  *
  * @param array $c { campouts, meetings }.
- * @return string green|yellow|red
+ * @return string grey|green|yellow|red
  */
 function trp_activity_level( $c ) {
+	if ( 0 === (int) $c['campouts'] && 0 === (int) $c['meetings'] ) {
+		return 'grey';
+	}
 	$s     = trp_get_settings();
 	$green = null;
 	$red   = null;
@@ -116,6 +121,7 @@ function trp_activity_dot( $c ) {
 		'green'  => __( 'Active', 'troop_press' ),
 		'yellow' => __( 'Somewhat active', 'troop_press' ),
 		'red'    => __( 'Not active', 'troop_press' ),
+		'grey'   => __( 'Nothing recorded', 'troop_press' ),
 	);
 	$months = max( 1, (int) trp_get_setting( 'activity_months' ) );
 	/* translators: 1: Active / Somewhat active / Not active, 2: campouts, 3: meetings, 4: months */
@@ -134,6 +140,7 @@ function trp_activity_rank( $level ) {
 		'green'  => 0,
 		'yellow' => 1,
 		'red'    => 2,
+		'grey'   => 3,
 	);
 	return isset( $order[ $level ] ) ? $order[ $level ] : 1;
 }
@@ -184,5 +191,5 @@ function trp_activity_preview_data() {
 
 /** Dot styles. */
 function trp_activity_styles() {
-	echo '<style>.trp-act-dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;vertical-align:middle;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}.trp-act-dot.is-green{background:#00a32a}.trp-act-dot.is-yellow{background:#dba617}.trp-act-dot.is-red{background:#d63638}</style>';
+	echo '<style>.trp-act-dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;vertical-align:middle;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}.trp-act-dot.is-green{background:#00a32a}.trp-act-dot.is-yellow{background:#dba617}.trp-act-dot.is-red{background:#d63638}.trp-act-dot.is-grey{background:#a7aaad}</style>';
 }

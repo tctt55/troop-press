@@ -73,7 +73,8 @@ function trp_settings_defaults() {
 		'activity_months'          => 12,
 		'activity_green_campouts'  => 4, // Green: at least this many campouts...
 		'activity_green_meetings'  => '', // ...and at least this many meetings.
-		'activity_red_campouts'    => 0, // Red: at most this many campouts...
+		// 'activity_red_campouts'    => 0,
+		'activity_red_campouts'    => 1, // Red: at most this many campouts (none at all is grey)...
 		'activity_red_meetings'    => '', // ...and at most this many meetings.
 	);
 }
