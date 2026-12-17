@@ -285,6 +285,17 @@ function trp_settings_sanitize( $input ) {
 		$clean[ $key ] = '' === $raw ? '' : min( 999, absint( $raw ) );
 	}
 
+	// Expenses: WS Form IDs and the grub allowance per person.
+	foreach ( array( 'expense_form_scout', 'expense_form_adult' ) as $key ) {
+		if ( isset( $input[ $key ] ) ) {
+			$clean[ $key ] = absint( $input[ $key ] );
+		}
+	}
+	if ( isset( $input['expense_grub_rate'] ) ) {
+		$rate                       = round( (float) preg_replace( '/[^0-9.]/', '', (string) $input['expense_grub_rate'] ), 2 );
+		$clean['expense_grub_rate'] = $rate > 0 && $rate < 1000 ? $rate : 20;
+	}
+
 	if ( $clean['elections_anonymous'] && 'troop_pool' === $clean['elections_pl'] ) {
 		add_settings_error( 'trp_settings', 'trp_elections_anon', __( 'Anonymous ballots are on, but patrol leaders are chosen from one list with scouts joining their top choice\'s patrol. That needs each scout\'s name on their ballot, so scouts will have to be placed in patrols by hand.', 'troop_press' ), 'warning' );
 	}
@@ -374,6 +385,7 @@ function trp_settings_render_page() {
 				'eagles'       => __( 'Eagle Tracker', 'troop_press' ),
 				'activity'     => __( 'Scout activity', 'troop_press' ),
 				'new-scouts'   => __( 'New Scouts', 'troop_press' ),
+				'expenses'     => __( 'Expenses', 'troop_press' ),
 				'emails'       => __( 'Emails', 'troop_press' ),
 			);
 			?>
@@ -834,6 +846,28 @@ function trp_settings_render_page() {
 							?>
 						</p>
 					</td>
+				</tr>
+			</table>
+			</div>
+
+			<div class="trp-settings-panel" data-tab="expenses">
+			<h2><?php esc_html_e( 'Expenses', 'troop_press' ); ?></h2>
+			<p class="description" style="max-width:760px"><?php esc_html_e( 'The Expenses dashboard reads reimbursement requests from these two WS Form forms. Its field IDs are set for the current forms; if a form is rebuilt from scratch, the field IDs change too.', 'troop_press' ); ?></p>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><label for="trp-expense-form-scout"><?php esc_html_e( 'Scout expense form ID', 'troop_press' ); ?></label></th>
+					<td><input type="number" min="0" step="1" class="small-text" id="trp-expense-form-scout" name="trp_settings[expense_form_scout]" value="<?php echo (int) $s['expense_form_scout']; ?>">
+						<p class="description"><?php esc_html_e( 'Grubmaster / Quartermaster / Other Expense Submission. 0 = not used.', 'troop_press' ); ?></p></td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-expense-form-adult"><?php esc_html_e( 'Adult expense form ID', 'troop_press' ); ?></label></th>
+					<td><input type="number" min="0" step="1" class="small-text" id="trp-expense-form-adult" name="trp_settings[expense_form_adult]" value="<?php echo (int) $s['expense_form_adult']; ?>">
+						<p class="description"><?php esc_html_e( 'Expense Reimbursement Request. 0 = not used.', 'troop_press' ); ?></p></td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-expense-grub-rate"><?php esc_html_e( 'Grub allowance', 'troop_press' ); ?></label></th>
+					<td>$<input type="number" min="1" max="999" step="0.01" class="small-text" id="trp-expense-grub-rate" name="trp_settings[expense_grub_rate]" value="<?php echo esc_attr( (string) $s['expense_grub_rate'] ); ?>"> <?php esc_html_e( 'per person', 'troop_press' ); ?>
+						<p class="description"><?php esc_html_e( 'Used for the grubmaster check: patrol members marked present at the campout times this amount.', 'troop_press' ); ?></p></td>
 				</tr>
 			</table>
 			</div>

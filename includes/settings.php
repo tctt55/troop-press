@@ -76,6 +76,11 @@ function trp_settings_defaults() {
 		// 'activity_red_campouts'    => 0,
 		'activity_red_campouts'    => 1, // Red: at most this many campouts (none at all is grey)...
 		'activity_red_meetings'    => '', // ...and at most this many meetings.
+
+		// Expenses dashboard (includes/expenses.php).
+		'expense_form_scout'       => 39, // WS Form "Grubmaster / Quartermaster / Other Expense Submission".
+		'expense_form_adult'       => 25, // WS Form "Expense Reimbursement Request".
+		'expense_grub_rate'        => 20, // Grub allowance per person, in dollars.
 	);
 }
 

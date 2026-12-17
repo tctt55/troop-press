@@ -601,7 +601,9 @@ function trp_eagle_render_form( $id ) {
 			<?php echo $e['is_archived'] ? ' <span class="trp-eg-muted">' . esc_html__( '(archived)', 'troop_press' ) . '</span>' : ''; ?></p>
 	<?php endif; ?>
 
-	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data" class="trp-eg-form">
+	<?php // <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ? >" enctype="multipart/form-data" class="trp-eg-form"> ?>
+	<?php // action and id in the URL too: a post over the server's limit arrives with no fields, and this still finds the handler. ?>
+	<form method="post" action="<?php echo esc_url( add_query_arg( array( 'action' => 'trp_eagle_save', 'id' => (int) $id ), admin_url( 'admin-post.php' ) ) ); ?>" enctype="multipart/form-data" class="trp-eg-form">
 		<input type="hidden" name="action" value="trp_eagle_save">
 		<input type="hidden" name="id" value="<?php echo esc_attr( (int) $id ); ?>">
 		<?php wp_nonce_field( 'trp_eagle_save_' . (int) $id ); ?>
@@ -699,13 +701,70 @@ function trp_eagle_render_form( $id ) {
 					<img src="<?php echo esc_url( $photo ); ?>" alt="" class="trp-eg-photo"><br>
 					<label><input type="checkbox" name="remove_photo" value="1"> <?php esc_html_e( 'Remove photo', 'troop_press' ); ?></label><br>
 				<?php endif; ?>
-				<input type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/gif">
+				<input type="file" name="photo" id="trp-eg-photo-file" accept="image/jpeg,image/png,image/webp,image/gif" data-max="<?php echo (int) wp_max_upload_size(); ?>">
+				<?php // Smaller copies made in the browser (1200px and 300px), so the server never resizes the full photo. ?>
+				<input type="file" name="photo_preview" id="trp-eg-photo-preview" hidden>
+				<input type="file" name="photo_thumb" id="trp-eg-photo-thumb" hidden>
+				<span class="trp-eg-photo-status" aria-live="polite"></span>
 				<p class="description">
 					<?php
 					/* translators: %s: folder */
 					echo esc_html( sprintf( __( 'Saved in %s, named by Eagle date and name.', 'troop_press' ), 'uploads/' . trp_eagle_photo_folder() . '/' ) );
+					echo ' ';
+					/* translators: %s: size */
+					echo esc_html( sprintf( __( 'The full-resolution original is kept as uploaded. Largest this server accepts: %s.', 'troop_press' ), size_format( wp_max_upload_size() ) ) );
 					?>
 				</p>
+				<script>
+				( function () {
+					var input = document.getElementById( "trp-eg-photo-file" ), status = document.querySelector( ".trp-eg-photo-status" );
+					var prev = document.getElementById( "trp-eg-photo-preview" ), thumb = document.getElementById( "trp-eg-photo-thumb" );
+					var form = input && input.form, button = form && form.querySelector( "[type=submit]" ), busy = false;
+					var text = <?php echo wp_json_encode( array( 'big' => __( 'This photo is %1$s; this server accepts up to %2$s. Please use a smaller copy.', 'troop_press' ), 'busy' => __( 'Preparing preview…', 'troop_press' ), 'ready' => __( 'Ready to save (original kept full size).', 'troop_press' ), 'wait' => __( 'The photo preview is still being prepared. Try again in a moment.', 'troop_press' ) ) ); ?>;
+					if ( ! input || ! window.DataTransfer || ! window.HTMLCanvasElement ) { return; }
+					function mb( n ) { return ( n / 1048576 ).toFixed( 1 ) + " MB"; }
+					function clear() { prev.value = ""; thumb.value = ""; }
+					// Decode once (scaled if the browser can), draw at a smaller size, as a JPEG file.
+					function copyAt( source, w, h, px, name ) {
+						var s = Math.min( 1, px / Math.max( w, h ) ), c = document.createElement( "canvas" );
+						c.width = Math.max( 1, Math.round( w * s ) );
+						c.height = Math.max( 1, Math.round( h * s ) );
+						var g = c.getContext( "2d" );
+						g.imageSmoothingQuality = "high";
+						g.drawImage( source, 0, 0, c.width, c.height );
+						return new Promise( function ( ok ) { c.toBlob( function ( b ) { ok( new File( [ b ], name, { type: "image/jpeg" } ) ); }, "image/jpeg", 0.9 ); } );
+					}
+					function put( el, file ) { var dt = new DataTransfer(); dt.items.add( file ); el.files = dt.files; }
+					input.addEventListener( "change", function () {
+						clear();
+						var f = input.files && input.files[0];
+						status.textContent = "";
+						if ( ! f ) { return; }
+						if ( +input.dataset.max && f.size > +input.dataset.max ) {
+							alert( text.big.replace( "%1$s", mb( f.size ) ).replace( "%2$s", mb( +input.dataset.max ) ) );
+							input.value = "";
+							return;
+						}
+						if ( ! window.createImageBitmap ) { return; } // The server will make the copies if it can.
+						busy = true;
+						status.textContent = " " + text.busy;
+						createImageBitmap( f ).then( function ( bmp ) {
+							return Promise.all( [ copyAt( bmp, bmp.width, bmp.height, 1200, "preview.jpg" ), copyAt( bmp, bmp.width, bmp.height, 300, "thumb.jpg" ) ] ).then( function ( files ) {
+								if ( bmp.close ) { bmp.close(); }
+								put( prev, files[0] );
+								put( thumb, files[1] );
+								status.textContent = " " + text.ready;
+							} );
+						} ).catch( function () {
+							clear(); // Could not read it here (e.g. an unusual format): the server decides.
+							status.textContent = "";
+						} ).then( function () { busy = false; } );
+					} );
+					form.addEventListener( "submit", function ( e ) {
+						if ( busy ) { e.preventDefault(); alert( text.wait ); }
+					} );
+				} )();
+				</script>
 				<label><input type="checkbox" name="have_portrait" value="1" <?php checked( (int) $e['have_portrait'], 1 ); ?>> <?php esc_html_e( 'Portrait taken (framed portrait for the wall)', 'troop_press' ); ?></label>
 			</td></tr>
 			<?php $text( 'deceased', __( 'Deceased', 'troop_press' ), 'maxlength="10" placeholder="YYYY, YYYY-MM or YYYY-MM-DD"' ); ?>
@@ -756,6 +815,23 @@ function trp_eagle_parse_date( $v ) {
 /** Save the add / edit form. */
 function trp_eagle_handle_save() {
 	global $wpdb;
+	// Bigger than the server's post_max_size: PHP drops the whole form, nonce and
+	// all. (The form's URL carries action and id, so we still get here.)
+	if ( empty( $_POST ) && ! empty( $_SERVER['CONTENT_LENGTH'] ) ) {
+		$back = isset( $_GET['id'] ) && absint( $_GET['id'] ) ? trp_eagle_url( array( 'action' => 'edit', 'id' => absint( $_GET['id'] ) ) ) : trp_eagle_url(); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		wp_die(
+			'<p>' . esc_html(
+				sprintf(
+					/* translators: 1: size sent, 2: largest the server accepts */
+					__( 'That was too big for the server to accept (%1$s sent; this server takes up to %2$s per save), so nothing was saved. Use a smaller copy of the photo, or ask your host to raise upload_max_filesize and post_max_size.', 'troop_press' ),
+					size_format( (int) $_SERVER['CONTENT_LENGTH'] ),
+					size_format( wp_max_upload_size() )
+				)
+			) . '</p><p><a href="' . esc_url( $back ) . '">' . esc_html__( '← Back to the record', 'troop_press' ) . '</a></p>',
+			esc_html__( 'Photo too large', 'troop_press' ),
+			array( 'response' => 413 )
+		);
+	}
 	$id = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
 	if ( ! trp_can_eagles() || ! check_admin_referer( 'trp_eagle_save_' . $id ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ) );
@@ -868,7 +944,15 @@ function trp_eagle_handle_save() {
 
 	$msg = 'saved';
 	if ( ! empty( $_FILES['photo']['name'] ) ) {
-		$result = trp_eagle_save_photo( $id, $_FILES['photo'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- checked by wp_handle_upload().
+		// $result = trp_eagle_save_photo( $id, $_FILES['photo'] );
+		// With the smaller copies the browser made (see the edit form), so the server need not resize a huge photo.
+		$previews = array();
+		foreach ( array( 'large' => 'photo_preview', 'thumbnail' => 'photo_thumb' ) as $size => $field ) {
+			if ( ! empty( $_FILES[ $field ]['name'] ) && empty( $_FILES[ $field ]['error'] ) ) {
+				$previews[ $size ] = $_FILES[ $field ]; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- checked by wp_handle_upload().
+			}
+		}
+		$result = trp_eagle_save_photo( $id, $_FILES['photo'], $previews ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- checked by wp_handle_upload().
 		if ( is_wp_error( $result ) ) {
 			set_transient( 'trp_eagle_msg_' . get_current_user_id(), $result->get_error_message(), 120 );
 			$msg = 'photo';
@@ -882,14 +966,44 @@ function trp_eagle_handle_save() {
 add_action( 'admin_post_trp_eagle_save', 'trp_eagle_handle_save' );
 
 /**
- * Upload a portrait into uploads/{folder}/, named "YYYYMMDD-First-Last",
- * as a media attachment (so sizes are made), and attach it to the row.
+ * Can the server's image library resize a photo this big without running
+ * out of memory? GD holds the whole picture uncompressed (about 5 bytes a
+ * pixel) plus the copy being made.
  *
- * @param int   $id   Row ID.
- * @param array $file Entry of $_FILES.
+ * @param int $width  Pixels.
+ * @param int $height Pixels.
+ * @return bool
+ */
+function trp_eagle_can_resize( $width, $height ) {
+	if ( ! $width || ! $height ) {
+		return false;
+	}
+	wp_raise_memory_limit( 'image' );
+	$limit = wp_convert_hr_to_bytes( ini_get( 'memory_limit' ) );
+	if ( $limit < 0 ) {
+		return true; // No limit.
+	}
+	$need  = $width * $height * 5 * 1.3;
+	$avail = $limit - memory_get_usage( true );
+	if ( 'WP_Image_Editor_Imagick' === _wp_image_editor_choose( array( 'mime_type' => 'image/jpeg' ) ) ) {
+		$need /= 2; // Imagick is leaner (and can page to disk).
+	}
+	return $need < $avail;
+}
+
+/**
+ * Upload a portrait into uploads/{folder}/, named "YYYYMMDD-First-Last",
+ * as a media attachment, and attach it to the row. The original is kept as
+ * uploaded (full resolution, no 2560px "-scaled" copy). The smaller copies
+ * come from the browser when it sent them; else the server makes them if it
+ * safely can; else there are none (the original is shown).
+ *
+ * @param int     $id       Row ID.
+ * @param array   $file     Entry of $_FILES.
+ * @param array[] $previews Optional: 'large' and 'thumbnail' $_FILES entries (JPEGs made in the browser).
  * @return int|WP_Error Attachment ID.
  */
-function trp_eagle_save_photo( $id, $file ) {
+function trp_eagle_save_photo( $id, $file, $previews = array() ) {
 	global $wpdb;
 	require_once ABSPATH . 'wp-admin/includes/file.php';
 	require_once ABSPATH . 'wp-admin/includes/image.php';
@@ -943,7 +1057,9 @@ function trp_eagle_save_photo( $id, $file ) {
 		remove_filter( 'upload_dir', $dir_filter );
 		return is_wp_error( $att ) ? $att : new WP_Error( 'trp_eagle', __( 'The photo could not be saved.', 'troop_press' ) );
 	}
-	wp_update_attachment_metadata( $att, wp_generate_attachment_metadata( $att, $up['file'] ) );
+	// wp_update_attachment_metadata( $att, wp_generate_attachment_metadata( $att, $up['file'] ) );
+	// That resized the full photo on the server: a 45-megapixel photo ran out of memory (critical error).
+	wp_update_attachment_metadata( $att, trp_eagle_photo_metadata( $att, $up['file'], $base, $previews ) );
 	remove_filter( 'upload_dir', $dir_filter );
 	$wpdb->update(
 		trp_eagles_table(),
@@ -955,6 +1071,91 @@ function trp_eagle_save_photo( $id, $file ) {
 		array( 'id' => (int) $id )
 	);
 	return $att;
+}
+
+/**
+ * Attachment metadata for a portrait, without the server touching the
+ * full-size pixels unless that is safe. Runs with the eagles folder as the
+ * upload folder.
+ *
+ * @param int     $att      Attachment ID.
+ * @param string  $path     Original's path.
+ * @param string  $base     File name base (no extension).
+ * @param array[] $previews 'large' / 'thumbnail' $_FILES entries from the browser.
+ * @return array
+ */
+function trp_eagle_photo_metadata( $att, $path, $base, $previews ) {
+	$dims = wp_getimagesize( $path );
+	$w    = $dims ? (int) $dims[0] : 0;
+	$h    = $dims ? (int) $dims[1] : 0;
+	$meta = array(
+		'width'    => $w,
+		'height'   => $h,
+		'file'     => _wp_relative_upload_path( $path ),
+		'filesize' => (int) filesize( $path ),
+		'sizes'    => array(),
+	);
+	$exif = wp_read_image_metadata( $path ); // Header only: cheap.
+	if ( $exif ) {
+		$meta['image_meta'] = $exif;
+	}
+
+	// 1. Copies the browser made: saved next to the original as its sizes.
+	foreach ( array( 'large' => 1200, 'thumbnail' => 300 ) as $size => $px ) {
+		if ( empty( $previews[ $size ] ) ) {
+			continue;
+		}
+		$p         = $previews[ $size ];
+		$p['name'] = $base . '-' . $px . '.jpg';
+		$up        = wp_handle_upload(
+			$p,
+			apply_filters(
+				'trp_eagle_upload_overrides',
+				array(
+					'test_form' => false,
+					'mimes'     => array( 'jpg|jpeg|jpe' => 'image/jpeg' ),
+				)
+			)
+		);
+		$pd = isset( $up['file'] ) ? wp_getimagesize( $up['file'] ) : false;
+		if ( ! $pd || $pd[0] > 2000 || $pd[1] > 2000 ) {
+			if ( isset( $up['file'] ) ) {
+				wp_delete_file( $up['file'] );
+			}
+			continue; // Not a small JPEG: ignore it.
+		}
+		$meta['sizes'][ $size ] = array(
+			'file'      => wp_basename( $up['file'] ),
+			'width'     => (int) $pd[0],
+			'height'    => (int) $pd[1],
+			'mime-type' => 'image/jpeg',
+			'filesize'  => (int) filesize( $up['file'] ),
+		);
+	}
+	if ( isset( $meta['sizes']['large'] ) ) {
+		$meta['sizes']['medium'] = $meta['sizes']['large'];
+		if ( ! isset( $meta['sizes']['thumbnail'] ) ) {
+			$meta['sizes']['thumbnail'] = $meta['sizes']['large'];
+		}
+		return $meta;
+	}
+
+	// 2. No browser copies: let WordPress make the few sizes used here, if it
+	// can do so without running out of memory, and keep the original as is.
+	if ( trp_eagle_can_resize( $w, $h ) ) {
+		$only = function ( $sizes ) {
+			return array_intersect_key( $sizes, array_flip( array( 'thumbnail', 'medium', 'large' ) ) );
+		};
+		add_filter( 'big_image_size_threshold', '__return_false' );
+		add_filter( 'intermediate_image_sizes_advanced', $only );
+		$made = wp_generate_attachment_metadata( $att, $path );
+		remove_filter( 'intermediate_image_sizes_advanced', $only );
+		remove_filter( 'big_image_size_threshold', '__return_false' );
+		return $made ? $made : $meta;
+	}
+
+	// 3. Too big to resize here: the original alone.
+	return $meta;
 }
 
 /**

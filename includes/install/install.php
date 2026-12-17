@@ -28,7 +28,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.18.0' ); // 1.18.0: trp_eagles (Eagle Tracker and Eagles' Nest).
 // define( 'TRP_DB_VERSION', '1.19.0' ); // 1.19.0: trp_new_scouts (New Scouts dashboard).
 // define( 'TRP_DB_VERSION', '1.20.0' ); // 1.20.0: events.description, events.hidden_roles.
-define( 'TRP_DB_VERSION', '1.21.0' ); // 1.21.0: trp_email_log (notification emails).
+// define( 'TRP_DB_VERSION', '1.21.0' ); // 1.21.0: trp_email_log (notification emails).
+define( 'TRP_DB_VERSION', '1.22.0' ); // 1.22.0: trp_expenses (expense reviews).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -220,6 +221,7 @@ function trp_create_tables() {
 	trp_create_eagle_tables( $charset ); // includes/eagles.php (1.18.0).
 	trp_create_new_scout_tables( $charset ); // includes/new-scouts.php (1.19.0).
 	trp_create_email_tables( $charset ); // includes/emails.php (1.21.0).
+	trp_create_expense_tables( $charset ); // includes/expenses.php (1.22.0).
 }
 
 /**

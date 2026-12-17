@@ -38,6 +38,7 @@ require_once __DIR__ . '/import-aol.php';
 require_once __DIR__ . '/eagles.php';
 require_once __DIR__ . '/new-scouts.php';
 require_once __DIR__ . '/roster-expiring.php';
+require_once __DIR__ . '/expenses.php';
 
 /* ----- URLs and request helpers ----- */
 
