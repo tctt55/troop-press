@@ -187,7 +187,8 @@ function trp_email_headers() {
 	if ( '' !== $reply ) {
 		$headers[] = 'Reply-To: ' . $reply;
 	}
-	return $headers;
+	// return $headers;
+	return apply_filters( 'trp_email_headers', $headers ); // e.g. the Join page replies to its contact (includes/join.php).
 }
 
 /**

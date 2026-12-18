@@ -32,7 +32,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.22.0' ); // 1.22.0: trp_expenses (expense reviews).
 // define( 'TRP_DB_VERSION', '1.23.0' ); // 1.23.0: Eagle "done, no date" flags; every Eagle linked to the roster.
 // define( 'TRP_DB_VERSION', '1.24.0' ); // 1.24.0: permissions by position (trp_position_access, positions.hide_personal, trp_invites).
-define( 'TRP_DB_VERSION', '1.25.0' ); // 1.25.0: positions.ongoing (not limited to terms); adult assignments become runs.
+// define( 'TRP_DB_VERSION', '1.25.0' ); // 1.25.0: positions.ongoing (not limited to terms); adult assignments become runs.
+define( 'TRP_DB_VERSION', '1.26.0' ); // 1.26.0: trp_join_plans (Join page: emailed plans).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -229,6 +230,7 @@ function trp_create_tables() {
 	trp_create_email_tables( $charset ); // includes/emails.php (1.21.0).
 	trp_create_expense_tables( $charset ); // includes/expenses.php (1.22.0).
 	trp_create_access_tables( $charset ); // includes/permissions.php (1.24.0).
+	trp_create_join_tables( $charset ); // includes/join.php (1.26.0).
 }
 
 /**
