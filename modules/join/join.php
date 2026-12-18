@@ -30,6 +30,25 @@ function trp_join_enqueue_early() {
 add_action( 'wp_enqueue_scripts', 'trp_join_enqueue_early', 20 );
 
 /**
+ * Body classes on a page with [trp_join]: trp-join-page, and trp-join-notitle
+ * when the theme's title band is hidden (join.css).
+ *
+ * @param string[] $classes Body classes.
+ * @return string[]
+ */
+function trp_join_body_class( $classes ) {
+	$post = get_post();
+	if ( is_singular() && $post && has_shortcode( $post->post_content, 'trp_join' ) ) {
+		$classes[] = 'trp-join-page';
+		if ( ! empty( trp_join_settings()['hide_title'] ) ) {
+			$classes[] = 'trp-join-notitle';
+		}
+	}
+	return $classes;
+}
+add_filter( 'body_class', 'trp_join_body_class' );
+
+/**
  * A video link as an embed (YouTube, Vimeo, …), cached with the page.
  *
  * @param string $url Link.

@@ -38,6 +38,7 @@ function trp_join_fields() {
 	$pairs = __( 'One per line: Title | text', 'troop_press' );
 	return array(
 		__( 'Top of the page', 'troop_press' )     => array(
+			'hide_title' => array( __( 'Hide the page title', 'troop_press' ), 'check', __( 'Hides the theme\'s title band (the page name) so the page starts with the headline below. The site header and menu stay.', 'troop_press' ) ),
 			'eyebrow'    => array( __( 'Small heading', 'troop_press' ), 'text', __( 'Blank: "Scouts BSA · Troop 55 · Houston" from the Unit settings.', 'troop_press' ) ),
 			'hero_title' => array( __( 'Headline', 'troop_press' ), 'text', '' ),
 			'hero_text'  => array( __( 'Intro', 'troop_press' ), 'textarea', '' ),
@@ -65,6 +66,8 @@ function trp_join_fields() {
 			'events_title'   => array( __( 'Heading', 'troop_press' ), 'text', '' ),
 			'events_types'   => array( __( 'Show these event types', 'troop_press' ), 'types', __( 'Upcoming events of these types, from TroopPress Events. An event\'s Activities show under its title. Weekly troop meetings are usually left out.', 'troop_press' ) ),
 			'events_months'  => array( __( 'How far ahead (months)', 'troop_press' ), 'number', '' ),
+			'gcal_url'       => array( __( 'Google Calendar', 'troop_press' ), 'url', __( 'The calendar\'s "Public address in iCal format" (Google Calendar > Settings > the calendar > Integrate calendar). Its events are read every hour; pick the ones for new scouts on the Calendar tab. Events with the highlight or crossover word in the title show on their own. A Google event on the same day as a TroopPress event is left out (campouts come from TroopPress).', 'troop_press' ) ),
+			'gcal_strip'     => array( __( 'Take off Google titles', 'troop_press' ), 'text', __( 'e.g. T55 (so "T55 AOL Crossover" shows as "AOL Crossover").', 'troop_press' ) ),
 			'events_hot'     => array( __( 'Highlight events with this word', 'troop_press' ), 'text', __( 'e.g. orientation. The first one is also a step in every plan.', 'troop_press' ) ),
 			'crossover_word' => array( __( 'Crossover events have this word', 'troop_press' ), 'text', __( 'The first one is a step in the Crossing over plan.', 'troop_press' ) ),
 			'cross_step'     => array( __( 'Crossover step: extra text', 'troop_press' ), 'text', '' ),
@@ -157,11 +160,53 @@ function trp_join_handle_save() {
 			$out['paths'][ $path ][ $key ] = trp_join_clean( $f[1], isset( $in['paths'][ $path ][ $key ] ) ? $in['paths'][ $path ][ $key ] : '' );
 		}
 	}
+	$old = trp_join_settings()['gcal_url'];
 	update_option( 'trp_join', $out, false );
+	if ( $old !== $out['gcal_url'] ) {
+		trp_ical_forget( $old );
+		trp_ical_forget( $out['gcal_url'] );
+	}
 	wp_safe_redirect( admin_url( 'admin.php?page=' . TRP_JOIN_PAGE . '&saved=1' ) );
 	exit;
 }
 add_action( 'admin_post_trp_join_save', 'trp_join_handle_save' );
+
+/** Calendar tab: save which Google events are for new scouts (admin-post: trp_join_gcal_save). */
+function trp_join_handle_gcal_save() {
+	if ( ! trp_can( 'join', 'edit' ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	check_admin_referer( 'trp_join_gcal_save' );
+	// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- IDs cleaned below.
+	$shown = isset( $_POST['shown'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['shown'] ) ) : array();
+	$on    = isset( $_POST['flag'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['flag'] ) ) : array();
+	// phpcs:enable
+	$flags = trp_join_gcal_flags();
+	foreach ( $shown as $uid ) {
+		unset( $flags[ $uid ] ); // Only the events listed on the screen change.
+	}
+	foreach ( $on as $uid ) {
+		if ( in_array( $uid, $shown, true ) ) {
+			$flags[ $uid ] = true;
+		}
+	}
+	update_option( 'trp_join_gcal', $flags, false );
+	wp_safe_redirect( admin_url( 'admin.php?page=' . TRP_JOIN_PAGE . '&tab=calendar&saved=1' ) );
+	exit;
+}
+add_action( 'admin_post_trp_join_gcal_save', 'trp_join_handle_gcal_save' );
+
+/** Calendar tab: read the Google Calendar again now (admin-post: trp_join_gcal_refresh). */
+function trp_join_handle_gcal_refresh() {
+	if ( ! trp_can( 'join', 'view' ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	check_admin_referer( 'trp_join_gcal_refresh' );
+	trp_ical_feed( trp_join_settings()['gcal_url'], true );
+	wp_safe_redirect( admin_url( 'admin.php?page=' . TRP_JOIN_PAGE . '&tab=calendar&refreshed=1' ) );
+	exit;
+}
+add_action( 'admin_post_trp_join_gcal_refresh', 'trp_join_handle_gcal_refresh' );
 
 /** Delete one emailed plan (admin-post: trp_join_delete). */
 function trp_join_handle_delete() {
@@ -226,7 +271,8 @@ function trp_join_render_page() {
 		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'troop_press' ), 403 );
 	}
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- display only.
-	$tab = isset( $_GET['tab'] ) && 'plans' === $_GET['tab'] ? 'plans' : 'content';
+	// $tab = isset( $_GET['tab'] ) && 'plans' === $_GET['tab'] ? 'plans' : 'content';
+	$tab = isset( $_GET['tab'] ) && in_array( $_GET['tab'], array( 'plans', 'calendar' ), true ) ? sanitize_key( $_GET['tab'] ) : 'content';
 	$url = admin_url( 'admin.php?page=' . TRP_JOIN_PAGE );
 	?>
 	<div class="wrap">
@@ -235,15 +281,20 @@ function trp_join_render_page() {
 			<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Saved.', 'troop_press' ); ?></p></div>
 		<?php elseif ( isset( $_GET['deleted'] ) ) : ?>
 			<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Deleted.', 'troop_press' ); ?></p></div>
+		<?php elseif ( isset( $_GET['refreshed'] ) ) : ?>
+			<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'The calendar was read again.', 'troop_press' ); ?></p></div>
 		<?php endif; ?>
 		<?php // phpcs:enable ?>
 		<nav class="nav-tab-wrapper">
 			<a href="<?php echo esc_url( $url ); ?>" class="nav-tab<?php echo 'content' === $tab ? ' nav-tab-active' : ''; ?>"><?php esc_html_e( 'Content', 'troop_press' ); ?></a>
+			<a href="<?php echo esc_url( $url . '&tab=calendar' ); ?>" class="nav-tab<?php echo 'calendar' === $tab ? ' nav-tab-active' : ''; ?>"><?php esc_html_e( 'Calendar', 'troop_press' ); ?></a>
 			<a href="<?php echo esc_url( $url . '&tab=plans' ); ?>" class="nav-tab<?php echo 'plans' === $tab ? ' nav-tab-active' : ''; ?>"><?php esc_html_e( 'Emailed plans', 'troop_press' ); ?></a>
 		</nav>
 		<?php
 		if ( 'plans' === $tab ) {
 			trp_join_render_plans();
+		} elseif ( 'calendar' === $tab ) {
+			trp_join_render_calendar();
 		} else {
 			trp_join_render_content();
 		}
@@ -302,6 +353,94 @@ function trp_join_render_content() {
 		.trp-join-path summary{cursor:pointer;font-weight:600;font-size:14px;padding:12px 0}
 		.trp-join-lines{font-family:inherit}
 	</style>
+	<?php
+}
+
+/** Calendar tab: the Google events coming up, each with a "New scouts" tick. */
+function trp_join_render_calendar() {
+	$s = trp_join_settings();
+	if ( '' === trim( $s['gcal_url'] ) ) {
+		echo '<p>' . esc_html__( 'Add your Google Calendar\'s iCal address on the Content tab (Dates and the plan) first.', 'troop_press' ) . '</p>';
+		return;
+	}
+	$feed   = trp_ical_feed( $s['gcal_url'] );
+	$today  = current_time( 'Y-m-d' );
+	$until  = gmdate( 'Y-m-d', strtotime( $today . ' +' . max( 1, min( 24, (int) $s['events_months'] ) ) . ' months UTC' ) );
+	$events = trp_join_gcal_events( $today, $until );
+	$hot    = strtolower( trim( (string) $s['events_hot'] ) );
+	$cross  = strtolower( trim( (string) $s['crossover_word'] ) );
+	$edit   = trp_can( 'join', 'edit' );
+
+	// One row per event; a repeating event once, with how many dates it has.
+	$rows = array();
+	foreach ( $events as $e ) {
+		if ( isset( $rows[ $e['uid'] ] ) ) {
+			$rows[ $e['uid'] ]['count']++;
+			continue;
+		}
+		$rows[ $e['uid'] ] = $e + array( 'count' => 1 );
+	}
+	?>
+	<p style="max-width:860px">
+		<?php
+		if ( $feed['fetched'] ) {
+			/* translators: 1: date and time, 2: number of events */
+			echo esc_html( sprintf( __( 'Read from Google on %1$s. %2$d events in the next few months.', 'troop_press' ), get_date_from_gmt( $feed['fetched'], get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) ), count( $rows ) ) ) . ' ';
+		}
+		esc_html_e( 'Tick the events that belong on the Join page. Ticking a repeating event ticks all its dates. Typing #newscouts in an event\'s description in Google does the same.', 'troop_press' );
+		?>
+	</p>
+	<?php if ( '' !== $feed['error'] ) : ?>
+		<div class="notice notice-warning inline"><p><?php echo esc_html( __( 'The calendar could not be read just now:', 'troop_press' ) . ' ' . $feed['error'] . ( $feed['fetched'] ? ' ' . __( 'The last copy read is used until it can.', 'troop_press' ) : '' ) ); ?></p></div>
+	<?php endif; ?>
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin:0 0 12px">
+		<input type="hidden" name="action" value="trp_join_gcal_refresh">
+		<?php wp_nonce_field( 'trp_join_gcal_refresh' ); ?>
+		<button type="submit" class="button"><?php esc_html_e( 'Read the calendar again now', 'troop_press' ); ?></button>
+	</form>
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<input type="hidden" name="action" value="trp_join_gcal_save">
+		<?php wp_nonce_field( 'trp_join_gcal_save' ); ?>
+		<table class="widefat striped" style="max-width:1100px">
+			<thead><tr>
+				<th style="width:7em"><?php esc_html_e( 'New scouts', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Date', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Event', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Where', 'troop_press' ); ?></th>
+			</tr></thead>
+			<tbody>
+			<?php if ( ! $rows ) : ?>
+				<tr><td colspan="4"><?php esc_html_e( 'No events coming up.', 'troop_press' ); ?></td></tr>
+			<?php endif; ?>
+			<?php foreach ( $rows as $uid => $e ) : ?>
+				<?php
+				$lower = strtolower( $e['title'] );
+				$auto  = ( '' !== $hot && false !== strpos( $lower, $hot ) ) || ( '' !== $cross && false !== strpos( $lower, $cross ) );
+				$tick  = isset( trp_join_gcal_flags()[ $uid ] );
+				?>
+				<tr>
+					<td>
+						<input type="hidden" name="shown[]" value="<?php echo esc_attr( $uid ); ?>">
+						<label><input type="checkbox" name="flag[]" value="<?php echo esc_attr( $uid ); ?>"<?php checked( $tick || ( $e['flagged'] && ! $tick ) ); ?><?php disabled( ! $edit || ( $e['flagged'] && ! $tick ) ); ?>><span class="screen-reader-text"><?php echo esc_html( $e['title'] ); ?></span></label>
+						<?php if ( $e['flagged'] && ! $tick ) : ?><br><span class="description">#newscouts</span><?php elseif ( $auto ) : ?><br><span class="description"><?php esc_html_e( 'shown (title)', 'troop_press' ); ?></span><?php endif; ?>
+					</td>
+					<td><?php echo esc_html( trp_join_when( $e['start'], $e['end'] ) . ( '' !== $e['time'] ? ', ' . $e['time'] : '' ) ); ?></td>
+					<td>
+						<?php echo esc_html( $e['title'] ); ?>
+						<?php if ( $e['repeats'] ) : ?>
+							<?php /* translators: %d: number of dates */ ?>
+							<br><span class="description"><?php echo esc_html( sprintf( _n( 'Repeats: %d date in this time', 'Repeats: %d dates in this time', $e['count'], 'troop_press' ), $e['count'] ) ); ?></span>
+						<?php endif; ?>
+					</td>
+					<td><?php echo esc_html( $e['place'] ); ?></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+		<?php if ( $edit && $rows ) : ?>
+			<?php submit_button( __( 'Save', 'troop_press' ) ); ?>
+		<?php endif; ?>
+	</form>
 	<?php
 }
 

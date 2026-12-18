@@ -93,6 +93,7 @@ function trp_join_defaults() {
 	);
 
 	return array(
+		'hide_title'     => 1, // Hide the theme's page title band, so the page starts with the hero.
 		'eyebrow'        => '', // Blank: "SCOUTS BSA · TROOP 55 · HOUSTON" from the Unit settings.
 		'hero_title'     => 'Find your scout’s path to {unit}.',
 		'hero_text'      => 'Crossing over from Cub Scouts, brand new to Scouting, or still a little young? See what {unit} is about, then build a plan for your scout with real dates.',
@@ -165,6 +166,8 @@ function trp_join_defaults() {
 		'events_title'   => 'Coming up',
 		'events_types'   => array( 'campout', 'summer_camp', 'court_of_honor', 'fct_activity', 'outdoor_activity', 'service_project', 'other' ),
 		'events_months'  => 6,
+		'gcal_url'       => '', // Google Calendar "address in iCal format" (includes/ical.php).
+		'gcal_strip'     => '', // Taken off the start of Google titles, e.g. "T55 ".
 		'events_hot'     => 'orientation', // Events with this word in the title are highlighted (and are the orientation step).
 		'crossover_word' => 'crossover',
 		'cross_step'     => 'From another pack? Cross over with your pack, then come see us.',
@@ -308,12 +311,12 @@ function trp_join_events( $today = null ) {
 	$s     = trp_join_settings();
 	$today = $today ? $today : current_time( 'Y-m-d' );
 	$types = array_values( array_intersect( (array) $s['events_types'], array_keys( trp_event_types() ) ) );
-	if ( ! $types ) {
-		return array();
-	}
+	// if ( ! $types ) {
+	// 	return array();
+	// }
 	$months = max( 1, min( 24, (int) $s['events_months'] ) );
 	$until  = gmdate( 'Y-m-d', strtotime( $today . ' +' . $months . ' months UTC' ) );
-	$in     = "'" . implode( "','", array_map( 'esc_sql', $types ) ) . "'";
+	$in     = $types ? "'" . implode( "','", array_map( 'esc_sql', $types ) ) . "'" : "''"; // None ticked: only Google events.
 	$events = trp_ev_table( 'events' );
 	$locs   = function_exists( 'trp_locations_table' ) ? trp_locations_table() : '';
 	$join   = $locs ? "LEFT JOIN {$locs} l ON l.id = e.location_id" : '';
@@ -324,7 +327,9 @@ function trp_join_events( $today = null ) {
 	$hot   = strtolower( trim( (string) $s['events_hot'] ) );
 	$cross = strtolower( trim( (string) $s['crossover_word'] ) );
 	$out   = array();
+	$days  = array(); // Start dates of TroopPress events (a Google event that day is the same one).
 	foreach ( (array) $rows as $r ) {
+		$days[ $r['start_date'] ] = true;
 		$title = (string) $r['title'];
 		$lower = strtolower( $title );
 		$text  = strtolower( $title . ' ' . $r['activities'] . ' ' . $r['description'] );
@@ -341,7 +346,108 @@ function trp_join_events( $today = null ) {
 			'new_scout' => false !== strpos( $text, 'new scout' ) || false !== strpos( $text, 'new-scout' ),
 		);
 	}
+
+	// Google Calendar: events ticked for new scouts on Join Page > Calendar,
+	// "#newscouts" in the description, or the highlight / crossover word in the title.
+	foreach ( trp_join_gcal_events( $today, $until ) as $g ) {
+		$lower = strtolower( $g['title'] );
+		$show  = $g['flagged'] || ( '' !== $hot && false !== strpos( $lower, $hot ) ) || ( '' !== $cross && false !== strpos( $lower, $cross ) );
+		if ( ! $show || isset( $days[ $g['start'] ] ) ) {
+			continue;
+		}
+		$out[] = array(
+			'start'     => $g['start'],
+			'end'       => $g['end'],
+			'title'     => $g['title'],
+			'place'     => $g['place'],
+			'sub'       => $g['time'],
+			'when'      => trp_join_when( $g['start'], $g['end'] ),
+			'hot'       => '' !== $hot && false !== strpos( $lower, $hot ),
+			'crossover' => '' !== $cross && false !== strpos( $lower, $cross ),
+			'camp'      => false, // Campouts come from TroopPress Events.
+			'new_scout' => false,
+			'sort'      => $g['start'] . ' ' . $g['sort_time'],
+		);
+	}
+	usort(
+		$out,
+		function ( $a, $b ) {
+			$x = isset( $a['sort'] ) ? $a['sort'] : $a['start'] . ' 00:00';
+			$y = isset( $b['sort'] ) ? $b['sort'] : $b['start'] . ' 00:00';
+			return strcmp( $x, $y );
+		}
+	);
 	return $out;
+}
+
+/**
+ * Google events ticked for new scouts (Join Page > Calendar), by event ID.
+ * Ticking a repeating event ticks every date of it.
+ *
+ * @return array uid => true
+ */
+function trp_join_gcal_flags() {
+	$flags = get_option( 'trp_join_gcal', array() );
+	return is_array( $flags ) ? $flags : array();
+}
+
+/**
+ * Google Calendar events between two dates, ready for the Join page.
+ *
+ * @param string $from Y-m-d.
+ * @param string $to   Y-m-d.
+ * @return array[] Each: uid, key, title (prefix taken off), full_title, place, time ("6:15 pm", "6:15–8:00 pm", '' all day),
+ *                 start, end, repeats, flagged, sort_time.
+ */
+function trp_join_gcal_events( $from, $to ) {
+	$s = trp_join_settings();
+	if ( '' === trim( (string) $s['gcal_url'] ) || ! function_exists( 'trp_ical_occurrences' ) ) {
+		return array();
+	}
+	$strip = (string) $s['gcal_strip'];
+	$flags = trp_join_gcal_flags();
+	$out   = array();
+	foreach ( trp_ical_occurrences( $s['gcal_url'], $from, $to ) as $o ) {
+		$title = trim( $o['summary'] );
+		if ( '' !== trim( $strip ) && 0 === stripos( $title, trim( $strip ) ) ) {
+			$title = trim( substr( $title, strlen( trim( $strip ) ) ) );
+		}
+		$time = '';
+		if ( ! $o['all_day'] && '' !== $o['start_time'] ) {
+			$time = trp_join_time( $o['start_time'] );
+			if ( '' !== $o['end_time'] && $o['end_time'] !== $o['start_time'] && $o['end_date'] === $o['start_date'] ) {
+				$end  = trp_join_time( $o['end_time'] );
+				$same = substr( $time, -2 ) === substr( $end, -2 );
+				$time = ( $same ? trim( substr( $time, 0, -2 ) ) : $time ) . '–' . $end;
+			}
+		}
+		$place = trim( explode( ',', (string) $o['location'] )[0] );
+		$out[] = array(
+			'uid'        => $o['uid'],
+			'key'        => $o['key'],
+			'title'      => $title,
+			'full_title' => $o['summary'],
+			'place'      => $place,
+			'time'       => $time,
+			'start'      => $o['start_date'],
+			'end'        => $o['end_date'],
+			'repeats'    => $o['repeats'],
+			'flagged'    => isset( $flags[ $o['uid'] ] ) || false !== stripos( $o['description'], '#newscout' ),
+			'sort_time'  => '' !== $o['start_time'] ? $o['start_time'] : '00:00',
+		);
+	}
+	return $out;
+}
+
+/**
+ * "18:15" as "6:15 pm", "18:00" as "6 pm".
+ *
+ * @param string $hm H:i.
+ * @return string
+ */
+function trp_join_time( $hm ) {
+	$ts = strtotime( '2001-01-01 ' . $hm . ':00 UTC' );
+	return 0 === (int) gmdate( 'i', $ts ) ? gmdate( 'g a', $ts ) : gmdate( 'g:i a', $ts );
 }
 
 /**

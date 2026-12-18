@@ -30,6 +30,16 @@
 	text-align: left;
 }
 #trp-join *, #trp-join *::before, #trp-join *::after { box-sizing: border-box; }
+
+/* "Hide the page title": the theme's title band goes, the site header stays.
+   Twenty Twenty: .entry-header and the gap above the content; block themes: the Title block. */
+body.trp-join-notitle .singular .entry-header,
+body.trp-join-notitle.singular .entry-header,
+body.trp-join-notitle.singular .featured-media,
+body.trp-join-notitle .wp-block-post-title { display: none; }
+body.trp-join-notitle.singular .post-inner { padding-top: 0; }
+body.trp-join-page.singular .post-inner .entry-content > #trp-join:first-child { margin-top: 0; }
+body.trp-join-page .post-meta-wrapper { display: none; }
 #trp-join p { margin: 0; font-family: inherit; }
 #trp-join a { color: var(--tj-red-text); }
 #trp-join a:hover { color: var(--tj-ink); }
