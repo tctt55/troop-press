@@ -34,7 +34,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.24.0' ); // 1.24.0: permissions by position (trp_position_access, positions.hide_personal, trp_invites).
 // define( 'TRP_DB_VERSION', '1.25.0' ); // 1.25.0: positions.ongoing (not limited to terms); adult assignments become runs.
 // define( 'TRP_DB_VERSION', '1.26.0' ); // 1.26.0: trp_join_plans (Join page: emailed plans).
-define( 'TRP_DB_VERSION', '1.27.0' ); // 1.27.0: roster date_left, left_reason, left_note.
+// define( 'TRP_DB_VERSION', '1.27.0' ); // 1.27.0: roster date_left, left_reason, left_note.
+define( 'TRP_DB_VERSION', '1.28.0' ); // 1.28.0: sub-positions have their own permissions.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -626,6 +627,12 @@ function trp_maybe_upgrade() {
 	// assignments are joined into runs (includes/ongoing.php).
 	if ( $installed && version_compare( $installed, '1.25.0', '<' ) ) {
 		trp_ongoing_upgrade();
+	}
+
+	// 1.28.0: sub-positions stop sharing their parent's access; each starts
+	// with a copy of its parent's levels (includes/permissions.php).
+	if ( $installed && version_compare( $installed, '1.28.0', '<' ) && function_exists( 'trp_access_upgrade_subs' ) ) {
+		trp_access_upgrade_subs();
 	}
 
 	update_option( 'trp_db_version', TRP_DB_VERSION );

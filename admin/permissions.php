@@ -27,15 +27,17 @@ function trp_perm_menu() {
 add_action( 'admin_menu', 'trp_perm_menu', 21 ); // Just after Settings.
 
 /**
- * Top-level positions (sub-positions share their parent's access), with the
- * titles of their sub-positions.
+ * Every position, each with its own access (1.28.0; sub-positions used to
+ * share their parent's): top-level ones, each followed by its sub-positions.
  *
- * @return array[] id, title, category, is_active, hide_personal, subs (string[])
+ * @return array[] id, title, category, is_active, hide_personal, subs (string[], now always empty), parent_title ('' for top-level)
  */
 function trp_perm_positions() {
 	global $wpdb;
 	$P    = $wpdb->prefix;
 	$rows = (array) $wpdb->get_results( "SELECT id, parent_id, title, category, is_active, hide_personal FROM {$P}trp_positions ORDER BY sort_order, title", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	/*
+	Before 1.28.0 sub-positions shared their parent's access, so only top-level positions were listed:
 	$out  = array();
 	foreach ( $rows as $r ) {
 		if ( ! $r['parent_id'] ) {
@@ -45,6 +47,40 @@ function trp_perm_positions() {
 	foreach ( $rows as $r ) {
 		if ( $r['parent_id'] && isset( $out[ (int) $r['parent_id'] ] ) ) {
 			$out[ (int) $r['parent_id'] ]['subs'][] = $r['title'];
+		}
+	}
+	return $out;
+	*/
+	// Every position has its own line: each top-level one, then its sub-positions (parent_title set).
+	$top = array();
+	$sub = array();
+	foreach ( $rows as $r ) {
+		if ( $r['parent_id'] ) {
+			$sub[ (int) $r['parent_id'] ][] = $r;
+		} else {
+			$top[ (int) $r['id'] ] = $r;
+		}
+	}
+	$out = array();
+	foreach ( $top as $id => $r ) {
+		$out[ $id ] = $r + array(
+			'subs'         => array(),
+			'parent_title' => '',
+		);
+		foreach ( isset( $sub[ $id ] ) ? $sub[ $id ] : array() as $s ) {
+			$out[ (int) $s['id'] ] = $s + array(
+				'subs'         => array(),
+				'parent_title' => $r['title'],
+			);
+		}
+		unset( $sub[ $id ] );
+	}
+	foreach ( $sub as $list ) { // A sub-position whose parent is gone: on its own.
+		foreach ( $list as $s ) {
+			$out[ (int) $s['id'] ] = $s + array(
+				'subs'         => array(),
+				'parent_title' => '',
+			);
 		}
 	}
 	return $out;
@@ -63,7 +99,8 @@ function trp_perm_holders() {
 	$out = array();
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 	$rows = (array) $wpdb->get_results(
-		"SELECT DISTINCT COALESCE(pos.parent_id, pos.id) AS pid, r.id, r.first_name, r.last_name, r.goes_by, r.wp_user_id
+		// "SELECT DISTINCT COALESCE(pos.parent_id, pos.id) AS pid, r.id, ... (before 1.28.0: sub-positions counted under their parent)
+		"SELECT DISTINCT pos.id AS pid, r.id, r.first_name, r.last_name, r.goes_by, r.wp_user_id
 		FROM {$P}trp_assignments a
 		JOIN {$P}trp_positions pos ON pos.id = a.position_id
 		JOIN {$P}trp_roster r ON r.id = a.roster_id
@@ -159,13 +196,15 @@ function trp_perm_render_page() {
 			.trp-perm-people td{vertical-align:middle}
 			.trp-perm .trp-muted{color:#646970}
 			.trp-perm-areas{margin:0 0 0 1.2em;list-style:disc}
+			.trp-perm-grid tr.is-sub td.pos{padding-left:26px}
+			.trp-perm-grid tr.is-sub td.pos .trp-perm-sub:first-child{margin:0 0 2px}
 		</style>
 		<h1><?php esc_html_e( 'Permissions', 'troop_press' ); ?></h1>
 		<?php if ( ! empty( $_GET['trp_saved'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
 			<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Permissions saved.', 'troop_press' ); ?></p></div>
 		<?php endif; ?>
 		<p>
-			<?php esc_html_e( 'Choose what each position can do in TroopPress. Someone gets the highest level of any position they hold now (this term, or an ongoing position not limited to terms), once they have a TroopPress sign-in linked to their roster record (use the invite buttons below). WordPress admins always see and change everything, and only they can open this page, Settings, Import and Merge.', 'troop_press' ); ?>
+			<?php esc_html_e( 'Choose what each position can do in TroopPress. Sub-positions have their own lines and do not get their parent\'s access. Someone gets the highest level of any position they hold now (this term, or an ongoing position not limited to terms), once they have a TroopPress sign-in linked to their roster record (use the invite buttons below). WordPress admins always see and change everything, and only they can open this page, Settings, Import and Merge.', 'troop_press' ); ?>
 		</p>
 		<details>
 			<summary><?php esc_html_e( 'What each area covers', 'troop_press' ); ?></summary>
@@ -215,10 +254,17 @@ function trp_perm_render_page() {
 							$people = isset( $holders[ $pid ] ) ? $holders[ $pid ] : array();
 							$class  = ( $row ? '' : 'no-access' ) . ( (int) $p['is_active'] ? '' : ' inactive' );
 							?>
+							<?php $class .= $p['parent_title'] ? ' is-sub' : ''; ?>
 							<tr class="<?php echo esc_attr( trim( $class ) ); ?>">
 								<td class="pos">
+									<?php if ( $p['parent_title'] ) : ?>
+										<span class="trp-perm-sub">
+											<?php /* translators: %s: parent position */ ?>
+											<?php echo esc_html( sprintf( __( 'Sub-position of %s', 'troop_press' ), $p['parent_title'] ) ); ?>
+										</span>
+									<?php endif; ?>
 									<strong><?php echo esc_html( $p['title'] ); ?></strong>
-									<?php if ( $p['subs'] ) : ?>
+									<?php if ( $p['subs'] ) : // Always empty since 1.28.0: sub-positions have their own lines. ?>
 										<?php /* translators: %s: sub-position titles */ ?>
 										<span class="trp-perm-sub"><?php echo esc_html( sprintf( __( 'Also: %s', 'troop_press' ), implode( ', ', $p['subs'] ) ) ); ?></span>
 									<?php endif; ?>
@@ -280,6 +326,17 @@ function trp_perm_render_page() {
 			?>
 			<h2><?php esc_html_e( 'Sign-ins', 'troop_press' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'People who hold one of these positions now and so get some access. An invite emails them a link to make their own sign-in (with a personal address) or link the one they have; it lasts 7 days.', 'troop_press' ); ?></p>
+			<p class="description">
+				<?php
+				printf(
+					/* translators: 1: sign-in address, 2: shortcode, 3: menu link address */
+					esc_html__( 'After that they sign in at %1$s and land on TroopPress. For a link on the website, put %2$s on a page, or add a Custom Link with the URL %3$s to a menu (Appearance > Menus): it reads "Sign in", then "Go to TroopPress" once signed in.', 'troop_press' ),
+					'<code>' . esc_html( wp_login_url() ) . '</code>',
+					'<code>[trp_sign_in]</code>',
+					'<code>#trp-sign-in</code>'
+				);
+				?>
+			</p>
 			<?php if ( ! $people ) : ?>
 				<p><?php esc_html_e( 'Nobody yet: give a position some access above, then assign someone to it.', 'troop_press' ); ?></p>
 			<?php else : ?>

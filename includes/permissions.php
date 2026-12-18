@@ -182,11 +182,12 @@ function trp_access_for_user( $user_id, $reset = false ) {
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT COALESCE(pos.parent_id, pos.id) AS pid, COALESCE(pp.hide_personal, pos.hide_personal) AS hide, x.area, x.level
+				// Before 1.28.0 sub-positions shared their parent's access: COALESCE(pos.parent_id, pos.id) AS pid, COALESCE(pp.hide_personal, pos.hide_personal) AS hide, and x joined on COALESCE(pos.parent_id, pos.id).
+				"SELECT pos.id AS pid, pos.hide_personal AS hide, x.area, x.level
 				FROM {$P}trp_assignments a
 				JOIN {$P}trp_positions pos ON pos.id = a.position_id
 				LEFT JOIN {$P}trp_positions pp ON pp.id = pos.parent_id
-				LEFT JOIN " . trp_access_table() . ' x ON x.position_id = COALESCE(pos.parent_id, pos.id)
+				LEFT JOIN " . trp_access_table() . ' x ON x.position_id = pos.id
 				WHERE a.roster_id = %d AND ' . trp_access_current_sql( 'a' ),
 				$rid
 			),
@@ -422,6 +423,22 @@ function trp_access_save_position( $position_id, $levels ) {
 			);
 		}
 	}
+	trp_access_for_user( 0, true );
+}
+
+/**
+ * 1.28.0: sub-positions get their own levels. Each one that has none starts
+ * with its parent's levels and "Hide personal details", so nobody loses access
+ * on the day of the upgrade; after that they are set separately.
+ */
+function trp_access_upgrade_subs() {
+	global $wpdb;
+	$P = $wpdb->prefix;
+	$x = trp_access_table();
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$wpdb->query( "INSERT INTO {$x} (position_id, area, level) SELECT s.id, x.area, x.level FROM {$P}trp_positions s JOIN {$x} x ON x.position_id = s.parent_id WHERE s.parent_id IS NOT NULL AND s.parent_id > 0 AND NOT EXISTS (SELECT 1 FROM {$x} m WHERE m.position_id = s.id)" );
+	$wpdb->query( "UPDATE {$P}trp_positions s JOIN {$P}trp_positions p ON p.id = s.parent_id SET s.hide_personal = p.hide_personal" );
+	// phpcs:enable
 	trp_access_for_user( 0, true );
 }
 

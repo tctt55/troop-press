@@ -264,7 +264,8 @@ function trp_invite_page() {
 					wp_set_current_user( $uid );
 					wp_set_auth_cookie( $uid, false, is_ssl() );
 				}
-				wp_safe_redirect( admin_url() );
+				// wp_safe_redirect( admin_url() );
+				wp_safe_redirect( trp_start_url() ); // First TroopPress page they can see (includes/sign-in.php).
 				exit;
 			}
 		}

@@ -688,6 +688,8 @@ function trp_admin_render_list( $key, $entity ) {
 		<input type="hidden" name="page" value="<?php echo esc_attr( 'trp-' . $key ); ?>">
 		<?php if ( '' !== $table->current_view() ) : ?>
 			<input type="hidden" name="view" value="<?php echo esc_attr( $table->current_view() ); ?>">
+			<?php // The search being shown: a different one typed in the box searches every tab (TRP_Records_Table::is_new_search()). ?>
+			<input type="hidden" name="searched" value="<?php echo esc_attr( $search ); ?>">
 		<?php endif; ?>
 		<?php
 		if ( ! empty( $entity['list']['search'] ) ) {

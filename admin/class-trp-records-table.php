@@ -186,7 +186,47 @@ class TRP_Records_Table extends WP_List_Table {
 			return '';
 		}
 		$view = isset( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		// A new search looks through everything (the "All" tab), whichever tab it
+		// was typed on; clicking a tab afterwards narrows it down.
+		if ( $this->is_new_search() && '' !== $this->all_view() ) {
+			return $this->all_view();
+		}
 		return isset( $views[ $view ] ) ? $view : (string) key( $views );
+	}
+
+	/**
+	 * The tab that shows every record (its values list is empty), or ''.
+	 *
+	 * @return string
+	 */
+	public function all_view() {
+		foreach ( (array) ( isset( $this->entity['list']['views'] ) ? $this->entity['list']['views'] : array() ) as $key => $view ) {
+			if ( empty( $view[1] ) ) {
+				return (string) $key;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Was a new search just typed? The list form sends the search it was
+	 * showing as "searched"; a different search box value is a new search.
+	 * (Tab links leave "searched" out, so a tab click keeps its tab.)
+	 *
+	 * @return bool
+	 */
+	public function is_new_search() {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended
+		$search = isset( $_GET['s'] ) ? trim( sanitize_text_field( wp_unslash( $_GET['s'] ) ) ) : '';
+		if ( '' === $search ) {
+			return false;
+		}
+		if ( ! isset( $_GET['searched'] ) ) {
+			return ! isset( $_GET['view'] ); // A search link with no tab chosen: everyone.
+		}
+		$before = trim( sanitize_text_field( wp_unslash( $_GET['searched'] ) ) );
+		// phpcs:enable
+		return $search !== $before;
 	}
 
 	protected function get_views() {
@@ -203,7 +243,8 @@ class TRP_Records_Table extends WP_List_Table {
 		$counts = wp_list_pluck( $wpdb->get_results( $args ? $wpdb->prepare( $sql, $args ) : $sql, ARRAY_A ), 'n', 'v' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 
 		$current = $this->current_view();
-		$base    = remove_query_arg( array( 'view', 'paged', 'trp_saved', 'trp_deleted', 'trp_blocked', 'trp_locked' ) );
+		// $base    = remove_query_arg( array( 'view', 'paged', 'trp_saved', 'trp_deleted', 'trp_blocked', 'trp_locked' ) );
+		$base    = remove_query_arg( array( 'view', 'paged', 'trp_saved', 'trp_deleted', 'trp_blocked', 'trp_locked', 'searched' ) ); // A tab click narrows the search.
 		$links   = array();
 		foreach ( $views as $key => $view ) {
 			$n = 0;
