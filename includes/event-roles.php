@@ -470,20 +470,14 @@ function trp_er_pors_on( $date ) {
 	$a = $wpdb->prefix . 'trp_assignments';
 	$p = $wpdb->prefix . 'trp_positions';
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// Was: a.term_start = (term of $date) and start/end around $date. Now ongoing positions too (includes/ongoing.php).
 	$rows = $wpdb->get_results(
-		$wpdb->prepare(
-			"SELECT a.roster_id, p.title, p.abbreviation, pp.title AS parent_title, pp.abbreviation AS parent_abbr
-			FROM {$a} a
-			JOIN {$p} p ON p.id = a.position_id
-			LEFT JOIN {$p} pp ON pp.id = p.parent_id
-			WHERE a.term_start = %s AND p.category = 'youth'
-				AND ( a.start_date IS NULL OR a.start_date <= %s )
-				AND ( a.end_date IS NULL OR a.end_date >= %s )
-			ORDER BY COALESCE(pp.sort_order, p.sort_order), p.sort_order, a.sort_order",
-			trp_term_for_date( $date )['start'],
-			$date,
-			$date
-		),
+		"SELECT a.roster_id, p.title, p.abbreviation, pp.title AS parent_title, pp.abbreviation AS parent_abbr
+		FROM {$a} a
+		JOIN {$p} p ON p.id = a.position_id
+		LEFT JOIN {$p} pp ON pp.id = p.parent_id
+		WHERE p.category = 'youth' AND " . trp_assignment_now_sql( 'a', $date ) . '
+		ORDER BY COALESCE(pp.sort_order, p.sort_order), p.sort_order, a.sort_order',
 		ARRAY_A
 	);
 	// phpcs:enable

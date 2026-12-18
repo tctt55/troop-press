@@ -25,7 +25,8 @@ function trp_porr_menu() {
 		'trp-' . key( trp_admin_entities() ),
 		__( 'POR Reports', 'troop_press' ),
 		__( 'Reports', 'troop_press' ),
-		trp_admin_capability(),
+		// trp_admin_capability(), (permissions by position, 1.24.0)
+		trp_cap( 'por' ),
 		TRP_PORR_SLUG,
 		'trp_porr_render_page'
 	);
@@ -167,7 +168,7 @@ function trp_porr_needs_por_data() {
 	$now_t = array();
 	$nxt_t = array();
 	foreach ( $wpdb->get_results(
-		"SELECT a.roster_id, a.term_start, a.start_date, a.end_date, COALESCE(pos.title, '') AS title, p.name AS patrol
+		"SELECT a.roster_id, a.position_id, a.term_start, a.start_date, a.end_date, COALESCE(pos.title, '') AS title, p.name AS patrol
 		FROM {$P}trp_assignments a
 		LEFT JOIN {$P}trp_positions pos ON pos.id = a.position_id
 		LEFT JOIN {$P}trp_positions pp ON pp.id = pos.parent_id
@@ -176,15 +177,24 @@ function trp_porr_needs_por_data() {
 		ARRAY_A
 	) as $a ) {
 		$rid   = (int) $a['roster_id'];
-		$start = $a['start_date'] ? $a['start_date'] : $a['term_start'];
-		$end   = $a['end_date'] ? $a['end_date'] : trp_term_for_date( $a['term_start'] )['end'];
-		$title = $a['title'] . ( $a['patrol'] ? ' – ' . $a['patrol'] : '' );
+		// $start = $a['start_date'] ? $a['start_date'] : $a['term_start'];
+		// $end   = $a['end_date'] ? $a['end_date'] : trp_term_for_date( $a['term_start'] )['end'];
+		// Positions not limited to terms: an open run counts up to today (includes/ongoing.php).
+		$range   = trp_assignment_range( $a );
+		$start   = $range['start'];
+		$ongoing = trp_position_is_ongoing( $a['position_id'] );
+		$end     = '' !== $range['end'] ? $range['end'] : $today;
+		$title   = $a['title'] . ( $a['patrol'] ? ' – ' . $a['patrol'] : '' );
 		// $spans[ $rid ][] = array( $start, $end );
-		$spans[ $rid ][] = array( $start, trp_timeline_next_day( $end ) ); // The end date is the last day held.
-		if ( $a['term_start'] === $current['start'] && $end >= $today ) {
+		if ( $start <= $end ) {
+			$spans[ $rid ][] = array( $start, trp_timeline_next_day( $end ) ); // The end date is the last day held.
+		}
+		// if ( $a['term_start'] === $current['start'] && $end >= $today ) {
+		if ( ( $ongoing ? $start <= $today : $a['term_start'] === $current['start'] ) && ( '' === $range['end'] || $range['end'] >= $today ) ) {
 			$now_t[ $rid ][] = $title;
 		}
-		if ( $a['term_start'] === $next['start'] ) {
+		// if ( $a['term_start'] === $next['start'] ) {
+		if ( $ongoing ? ( $a['term_start'] <= $next['start'] && ( '' === $range['end'] || $range['end'] >= $next['start'] ) ) : $a['term_start'] === $next['start'] ) {
 			$nxt_t[ $rid ][] = $title;
 		}
 	}
@@ -236,7 +246,8 @@ function trp_porr_needs_por_data() {
 /* ----- Page ----- */
 
 function trp_porr_render_page() {
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'por', 'view' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'troop_press' ), 403 );
 	}
 	$reports = trp_por_reports();

@@ -90,17 +90,158 @@ function trp_admin_filter_value( $name, $entity = null ) {
 	return isset( $defaults[ $name ] ) ? (string) $defaults[ $name ] : '';
 }
 
+/* ----- Permission areas (includes/permissions.php) ----- */
+
+/**
+ * The permission area a list/edit screen belongs to. An entity can say so
+ * itself ('area' => 'por'); '' means WordPress admins only.
+ *
+ * @param string $key Entity key.
+ * @return string
+ */
+function trp_admin_entity_area( $key ) {
+	$entities = trp_admin_entities();
+	if ( isset( $entities[ $key ]['area'] ) ) {
+		return (string) $entities[ $key ]['area'];
+	}
+	$map = apply_filters(
+		'trp_admin_entity_areas',
+		array(
+			'roster'       => 'roster',
+			'patrols'      => 'patrols',
+			'positions'    => 'por',
+			'assignments'  => 'por',
+			'applications' => 'por',
+			'elections'    => 'por',
+			'events'       => 'events',
+			'locations'    => 'events',
+			'event_roles'  => 'events',
+			// Pages that are tabs but not entities.
+			'assignment-board' => 'por',
+			'por-reports'      => 'por',
+		)
+	);
+	return isset( $map[ $key ] ) ? $map[ $key ] : '';
+}
+
+/**
+ * Permission area of the admin page being shown (entity screens and the
+ * other TroopPress pages), or '' (WordPress admins only, or not ours).
+ *
+ * @return string
+ */
+function trp_admin_page_area() {
+	$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( 0 !== strpos( $page, 'trp-' ) ) {
+		return '';
+	}
+	$pages = apply_filters(
+		'trp_admin_page_areas',
+		array(
+			'trp-eagle-tracker'    => 'eagles',
+			'trp-new-scouts'       => 'new_scouts',
+			'trp-patrol-members'   => 'patrols',
+			'trp-assignment-board' => 'por',
+			'trp-por-reports'      => 'por',
+			'trp-pick-list'        => 'por',
+			'trp-expenses'         => 'expenses',
+			'trp-expiring'         => 'roster',
+		)
+	);
+	if ( isset( $pages[ $page ] ) ) {
+		return $pages[ $page ];
+	}
+	return trp_admin_entity_area( substr( $page, 4 ) );
+}
+
+/**
+ * View-only pages: people who can view an area but not edit it get the
+ * page with its controls switched off (the server refuses their saves too).
+ *
+ * @param string $classes Body classes.
+ * @return string
+ */
+function trp_admin_readonly_body_class( $classes ) {
+	$area = trp_admin_page_area();
+	if ( '' !== $area && trp_can( $area, 'view' ) && ! trp_can( $area, 'edit' ) ) {
+		$classes .= ' trp-readonly';
+	}
+	return $classes;
+}
+add_filter( 'admin_body_class', 'trp_admin_readonly_body_class' );
+
+/** Switch the controls off on a view-only page. */
+function trp_admin_readonly_footer() {
+	$area = trp_admin_page_area();
+	if ( '' === $area || ! trp_can( $area, 'view' ) || trp_can( $area, 'edit' ) ) {
+		return;
+	}
+	?>
+	<style>
+		.trp-readonly .page-title-action, .trp-readonly .row-actions .edit, .trp-readonly .row-actions .trash, .trp-readonly .row-actions .delete,
+		.trp-readonly .tablenav .bulkactions, .trp-readonly .check-column input, .trp-readonly .trp-ro-hide { display: none !important; }
+		.trp-ro-note { margin: 6px 0 10px; }
+	</style>
+	<script>
+	( function () {
+		var root = document.getElementById( "wpbody-content" );
+		if ( ! root ) { return; }
+		var note = document.createElement( "div" );
+		note.className = "notice notice-info trp-ro-note";
+		note.innerHTML = "<p>" + <?php echo wp_json_encode( esc_html__( 'You can view this page. Changes are made by people whose position can edit it.', 'troop_press' ) ); ?> + "</p>";
+		var h = root.querySelector( ".wrap h1, .wrap h2" );
+		if ( h && h.parentNode ) { h.parentNode.insertBefore( note, h.nextSibling ); }
+		// Fields and buttons that change things: everything but searches and filters (GET forms) and plain toggles.
+		root.querySelectorAll( "input, select, textarea, button" ).forEach( function ( el ) {
+			var form = el.form || el.closest( "form" );
+			if ( form && ( form.getAttribute( "method" ) || "get" ).toLowerCase() === "get" ) { return; }
+			if ( el.tagName === "BUTTON" && el.type === "button" && ! el.matches( ".trp-eg-dot, .trp-eg-drop, [data-trp-edit]" ) ) { return; }
+			if ( el.type === "hidden" ) { return; }
+			el.disabled = true;
+		} );
+		// Links that lead to an edit or delete.
+		root.querySelectorAll( 'a[href*="action=new"], a[href*="action=trp_delete"], a[href*="admin-post.php"]' ).forEach( function ( a ) { a.style.display = "none"; } );
+	} )();
+	</script>
+	<?php
+}
+add_action( 'admin_footer', 'trp_admin_readonly_footer' );
+
+/**
+ * Can the current user see (or edit) this entity's screens?
+ *
+ * @param string $key   Entity key.
+ * @param string $level view|edit.
+ * @return bool
+ */
+function trp_admin_entity_can( $key, $level = 'view' ) {
+	$area = trp_admin_entity_area( $key );
+	return '' === $area ? current_user_can( trp_admin_capability() ) : trp_can( $area, $level );
+}
+
+/**
+ * Capability for an entity's menu item.
+ *
+ * @param string $key Entity key.
+ * @return string
+ */
+function trp_admin_entity_cap( $key ) {
+	$area = trp_admin_entity_area( $key );
+	return '' === $area ? trp_admin_capability() : trp_cap( $area, 'view' );
+}
+
 /* ----- Menu ----- */
 
 function trp_admin_menu() {
-	$cap      = trp_admin_capability();
+	// $cap      = trp_admin_capability();
 	$entities = trp_admin_entities();
 	$parent   = 'trp-' . key( $entities );
 
 	add_menu_page(
 		__( 'TroopPress', 'troop_press' ),
 		__( 'TroopPress', 'troop_press' ),
-		$cap,
+		// $cap,
+		trp_admin_entity_cap( key( $entities ) ), // People without it still get the menu, opening on a page they can see (WordPress does that).
 		$parent,
 		'trp_admin_render_page',
 		'dashicons-flag',
@@ -108,7 +249,8 @@ function trp_admin_menu() {
 	);
 
 	foreach ( $entities as $key => $entity ) {
-		$hook = add_submenu_page( $parent, $entity['plural'], $entity['menu'], $cap, 'trp-' . $key, 'trp_admin_render_page' );
+		// $hook = add_submenu_page( $parent, $entity['plural'], $entity['menu'], $cap, 'trp-' . $key, 'trp_admin_render_page' );
+		$hook = add_submenu_page( $parent, $entity['plural'], $entity['menu'], trp_admin_entity_cap( $key ), 'trp-' . $key, 'trp_admin_render_page' );
 		add_action( 'load-' . $hook, 'trp_admin_load_page' );
 	}
 }
@@ -230,6 +372,9 @@ function trp_admin_render_group_tabs( $key ) {
 		if ( ! isset( $entities[ $tab ] ) && ! isset( $extra[ $tab ] ) ) {
 			continue;
 		}
+		if ( ! trp_admin_entity_can( $tab ) ) {
+			continue; // Not in this person's permissions.
+		}
 		$label = esc_html( isset( $entities[ $tab ] ) ? $entities[ $tab ]['menu'] : $extra[ $tab ] );
 		if ( 'applications' === $tab ) {
 			$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}trp_applications WHERE status = 'submitted'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -279,6 +424,9 @@ function trp_admin_load_page() {
 	// Roster: merge two people (admin/roster-merge.php).
 	if ( 'merge' === $action && 'roster' === $key ) {
 		check_admin_referer( 'bulk-trp_' . $key );
+		if ( ! current_user_can( trp_admin_capability() ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+		}
 		$ids = isset( $_GET['ids'] ) ? array_values( array_unique( array_filter( array_map( 'absint', (array) wp_unslash( $_GET['ids'] ) ) ) ) ) : array();
 		wp_safe_redirect( 2 === count( $ids ) ? trp_merge_url( $ids[0], $ids[1] ) : trp_merge_url( 0, 0, array( 'pick2' => 1 ) ) );
 		exit;
@@ -287,6 +435,9 @@ function trp_admin_load_page() {
 	// Events: show on / hide on the campouts page (admin/events.php).
 	if ( in_array( $action, array( 'campouts_show', 'campouts_hide', 'link_location' ), true ) && 'events' === $key ) {
 		check_admin_referer( 'bulk-trp_' . $key );
+		if ( ! trp_can( 'events', 'edit' ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+		}
 		$ids = isset( $_GET['ids'] ) ? wp_unslash( $_GET['ids'] ) : array();
 		if ( 'link_location' === $action ) {
 			trp_ev_bulk_link_locations( $ids );
@@ -404,7 +555,8 @@ add_action( 'all_admin_notices', 'trp_admin_notices_end', PHP_INT_MAX );
 
 function trp_admin_render_page() {
 	$key = trp_admin_current_key();
-	if ( ! $key || ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! $key || ! current_user_can( trp_admin_capability() ) ) {
+	if ( ! $key || ! trp_admin_entity_can( $key ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'troop_press' ), 403 );
 	}
 	$entity = trp_admin_entities()[ $key ];
@@ -619,7 +771,8 @@ function trp_admin_ajax_reorder() {
 	$key = isset( $_POST['key'] ) ? sanitize_key( wp_unslash( $_POST['key'] ) ) : '';
 	check_ajax_referer( 'trp_reorder_' . $key, 'nonce' );
 	$entities = trp_admin_entities();
-	if ( ! current_user_can( trp_admin_capability() ) || empty( $entities[ $key ]['list']['drag_order'] ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) || empty( $entities[ $key ]['list']['drag_order'] ) ) {
+	if ( ! trp_admin_entity_can( $key, 'edit' ) || empty( $entities[ $key ]['list']['drag_order'] ) ) {
 		wp_send_json_error( null, 403 );
 	}
 	$table  = $entities[ $key ]['table'];
@@ -633,8 +786,29 @@ function trp_admin_ajax_reorder() {
 }
 add_action( 'wp_ajax_trp_admin_reorder', 'trp_admin_ajax_reorder' );
 
+/**
+ * An entity's fields without those marked 'personal' => true when the
+ * current user's positions hide personal details (includes/permissions.php).
+ *
+ * @param array $entity Entity definition.
+ * @return array Fields.
+ */
+function trp_admin_visible_fields( $entity ) {
+	if ( trp_can_personal() ) {
+		return $entity['fields'];
+	}
+	return array_filter(
+		$entity['fields'],
+		function ( $field ) {
+			return empty( $field['personal'] );
+		}
+	);
+}
+
 function trp_admin_render_form( $key, $entity, $id ) {
 	global $wpdb;
+
+	$entity['fields'] = trp_admin_visible_fields( $entity );
 
 	$values = array();
 	$errors = array();
@@ -1243,7 +1417,8 @@ function trp_admin_ajax_toggle_active() {
 	global $wpdb;
 
 	check_ajax_referer( 'trp_toggle_active', 'nonce' );
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) {
+	if ( ! trp_can( 'roster', 'edit' ) ) {
 		wp_send_json_error( null, 403 );
 	}
 
@@ -1421,7 +1596,8 @@ function trp_admin_handle_save() {
 	$key      = isset( $_POST['entity'] ) ? sanitize_key( wp_unslash( $_POST['entity'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked below.
 	$id       = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing
 
-	if ( ! isset( $entities[ $key ] ) || ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! isset( $entities[ $key ] ) || ! current_user_can( trp_admin_capability() ) ) {
+	if ( ! isset( $entities[ $key ] ) || ! trp_admin_entity_can( $key, 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_save_' . $key . '_' . $id );
@@ -1430,6 +1606,8 @@ function trp_admin_handle_save() {
 	if ( ! $id && ! trp_admin_can_add( $entity ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
+	// Personal fields hidden from this user are not on the form, so they are left as saved.
+	$entity['fields'] = trp_admin_visible_fields( $entity );
 	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized per field below.
 	$input = isset( $_POST['trp'] ) && is_array( $_POST['trp'] ) ? wp_unslash( $_POST['trp'] ) : array();
 
@@ -1517,7 +1695,8 @@ function trp_admin_handle_delete() {
 	$key = isset( $_GET['entity'] ) ? sanitize_key( wp_unslash( $_GET['entity'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- checked below.
 	$id  = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
-	if ( ! isset( trp_admin_entities()[ $key ] ) || ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! isset( trp_admin_entities()[ $key ] ) || ! current_user_can( trp_admin_capability() ) ) {
+	if ( ! isset( trp_admin_entities()[ $key ] ) || ! trp_admin_entity_can( $key, 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_delete_' . $key . '_' . $id );
@@ -1538,7 +1717,8 @@ add_action( 'admin_post_trp_delete', 'trp_admin_handle_delete' );
 function trp_admin_delete_records( $key, $ids ) {
 	global $wpdb;
 
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) {
+	if ( ! trp_admin_entity_can( $key, 'edit' ) ) {
 		return array();
 	}
 

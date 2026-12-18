@@ -24,7 +24,8 @@ function trp_pick_menu() {
 		'', // Not in the menu: reached from POR > Reports.
 		__( 'SPL Pick List', 'troop_press' ),
 		__( 'Pick List', 'troop_press' ),
-		trp_admin_capability(),
+		// trp_admin_capability(), (permissions by position, 1.24.0)
+		trp_cap( 'por' ),
 		TRP_PICK_SLUG,
 		'trp_pick_render_page'
 	);
@@ -55,7 +56,8 @@ add_filter( 'parent_file', 'trp_pick_parent_file', 20 );
 
 function trp_pick_render_page() {
 	global $wpdb;
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'por', 'view' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 

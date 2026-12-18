@@ -148,7 +148,8 @@ function trp_unit_email_missing_count() {
  * Settings > Patrol roster: "Save addresses for N scouts" (admin-post: trp_unit_email_fill).
  */
 function trp_unit_email_handle_fill() {
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'roster', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_unit_email_fill' );

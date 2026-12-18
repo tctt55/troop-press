@@ -122,7 +122,8 @@ add_filter( 'user_has_cap', 'trp_eagle_grant_admins' );
 
 /** @return bool */
 function trp_can_eagles() {
-	return current_user_can( TRP_EAGLE_CAP );
+	// return current_user_can( TRP_EAGLE_CAP ); (permissions by position, 1.24.0)
+	return trp_can( 'eagles', 'view' );
 }
 
 /* ----- Status ----- */
@@ -907,9 +908,13 @@ function trp_eagle_progress( $roster_id, $from, $to ) {
 
 	// Youth positions (a sub-position counts as its parent); time held at once counts once.
 	$spans = array();
-	foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT a.term_start, a.start_date, a.end_date FROM {$P}trp_assignments a LEFT JOIN {$P}trp_positions pos ON pos.id = a.position_id LEFT JOIN {$P}trp_positions pp ON pp.id = pos.parent_id WHERE a.roster_id = %d AND ( COALESCE(pp.category, pos.category) IS NULL OR COALESCE(pp.category, pos.category) <> 'adult' )", $roster_id ), ARRAY_A ) as $row ) {
-		$start = $row['start_date'] ? $row['start_date'] : $row['term_start'];
-		$end   = $row['end_date'] ? $row['end_date'] : trp_term_for_date( $row['term_start'] )['end'];
+	foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT a.term_start, a.start_date, a.end_date, a.position_id FROM {$P}trp_assignments a LEFT JOIN {$P}trp_positions pos ON pos.id = a.position_id LEFT JOIN {$P}trp_positions pp ON pp.id = pos.parent_id WHERE a.roster_id = %d AND ( COALESCE(pp.category, pos.category) IS NULL OR COALESCE(pp.category, pos.category) <> 'adult' )", $roster_id ), ARRAY_A ) as $row ) {
+		// $start = $row['start_date'] ? $row['start_date'] : $row['term_start'];
+		// $end   = $row['end_date'] ? $row['end_date'] : trp_term_for_date( $row['term_start'] )['end'];
+		// An open run (position not limited to terms) counts through the current term (includes/ongoing.php).
+		$range = trp_assignment_range( $row );
+		$start = $range['start'];
+		$end   = '' !== $range['end'] ? $range['end'] : trp_term_current()['end'];
 		$a     = max( $start, $from );
 		// $b     = min( $end, $to );
 		$b     = min( trp_timeline_next_day( $end ), trp_timeline_next_day( $to ) ); // End dates are the last day held.

@@ -123,8 +123,9 @@ function trp_admin_entities() {
 					'unique' => true,
 				),
 				'dob'         => array(
-					'label' => __( 'Date of birth', 'troop_press' ),
-					'type'  => 'date',
+					'label'    => __( 'Date of birth', 'troop_press' ),
+					'type'     => 'date',
+					'personal' => true, // Hidden (and left as saved) for positions that hide personal details.
 				),
 				'school'      => array(
 					'label' => __( 'School', 'troop_press' ),
@@ -306,6 +307,7 @@ function trp_admin_entities() {
 			'plural'   => __( 'Positions', 'troop_press' ),
 			'singular' => __( 'Position', 'troop_press' ),
 			'validate' => 'trp_admin_validate_position',
+			'after_save' => 'trp_ongoing_after_position_save', // Joins/splits assignments when "Not limited to terms" changes (includes/ongoing.php).
 			'in_use'   => array(
 				array(
 					'table'  => $assignments,
@@ -367,6 +369,12 @@ function trp_admin_entities() {
 					'type'        => 'checkbox',
 					'default'     => 1,
 					'description' => __( 'Untick to retire a position without losing past assignments.', 'troop_press' ),
+				),
+				'ongoing'    => array(
+					'label'       => __( 'Not limited to terms', 'troop_press' ),
+					'type'        => 'checkbox',
+					'default'     => 0,
+					'description' => __( 'Tick for positions held until someone steps down (most adult positions). An assignment then carries on from term to term until it is given an end date. Changing this joins or splits the existing assignments.', 'troop_press' ),
 				),
 
 				// Applications (form: [trp_por_application]).
@@ -440,6 +448,7 @@ function trp_admin_entities() {
 					'allows_multiple'      => __( 'Multiple', 'troop_press' ),
 					'selection_method'     => __( 'Filled by', 'troop_press' ),
 					'accepts_applications' => __( 'Applications', 'troop_press' ),
+					'ongoing'              => __( 'Not limited to terms', 'troop_press' ),
 					'is_active'            => __( 'Active', 'troop_press' ),
 				),
 				'sortable' => array(
@@ -476,7 +485,7 @@ function trp_admin_entities() {
 					'required'    => true,
 					'options_cb'  => 'trp_term_options',
 					'default'     => trp_term_current()['start'],
-					'description' => __( 'Term dates are set in TroopPress > Settings.', 'troop_press' ),
+					'description' => __( 'Term dates are set in TroopPress > Settings. For a position not limited to terms: the term it started; it carries on until the end date.', 'troop_press' ),
 				),
 				'position_id' => array(
 					'label'      => __( 'Position', 'troop_press' ),
@@ -541,7 +550,11 @@ function trp_admin_entities() {
 				'tiebreak' => 'COALESCE(pp.sort_order, pos.sort_order) ASC, COALESCE(pp.id, pos.id) ASC, pos.parent_id IS NOT NULL ASC, pos.sort_order ASC, a.sort_order ASC, a.id ASC',
 				'search'   => array( 'r.first_name', 'r.last_name', 'r.goes_by', 'pos.title', 'pos.abbreviation', 'pp.title', 'pp.abbreviation', 'a.note' ),
 				'filters'  => array(
-					'term_start'  => 'a.term_start',
+					// 'term_start'  => 'a.term_start',
+					// Held in the term (ongoing positions: runs that cover it), includes/ongoing.php.
+					'term_start'  => function ( $term ) {
+						return trp_assignment_in_term_sql( $term, 'a' );
+					},
 					'position_id' => 'a.position_id',
 				),
 				'render'   => array(
@@ -882,11 +895,21 @@ function trp_admin_render_assignment_person( $item ) {
 }
 
 function trp_admin_render_assignment_term( $item ) {
+	if ( trp_position_is_ongoing( $item['position_id'] ) ) {
+		$end = $item['end_date'] ? trp_term_label( trp_term_for_date( $item['end_date'] )['start'] ) : __( 'now', 'troop_press' );
+		$from = trp_term_label( $item['term_start'] );
+		return esc_html( $from === $end ? $from : $from . ' – ' . $end );
+	}
 	return esc_html( trp_term_label( $item['term_start'] ) );
 }
 
 function trp_admin_render_assignment_dates( $item ) {
 	$format = get_option( 'date_format' );
+	if ( trp_position_is_ongoing( $item['position_id'] ) ) {
+		$start = mysql2date( $format, $item['start_date'] ? $item['start_date'] : $item['term_start'] );
+		/* translators: %s: date */
+		return esc_html( $item['end_date'] ? $start . ' – ' . mysql2date( $format, $item['end_date'] ) : sprintf( __( 'Since %s', 'troop_press' ), $start ) );
+	}
 	$start  = $item['start_date'] ? mysql2date( $format, $item['start_date'] ) : '';
 	$end    = $item['end_date'] ? mysql2date( $format, $item['end_date'] ) : '';
 
@@ -934,6 +957,64 @@ function trp_admin_validate_position( $data, $id = 0 ) {
  * @return string[] Error messages.
  */
 /**
+ * Checks for a run of a position not limited to terms: the start falls in
+ * the starting term, the end is after the start, and (one-person positions)
+ * no other run overlaps it. Term locks do not apply: a run that began in a
+ * locked term can still be ended.
+ *
+ * @param array $data Sanitized assignment values.
+ * @param int   $id   Assignment being edited, 0 for new.
+ * @return string[] Error messages.
+ */
+function trp_admin_validate_ongoing_assignment( $data, $id = 0 ) {
+	global $wpdb;
+	$term  = trp_term_for_date( $data['term_start'] );
+	$start = $data['start_date'] ? $data['start_date'] : $data['term_start'];
+	if ( $data['start_date'] && ( $data['start_date'] < $data['term_start'] || $data['start_date'] > $term['end'] ) ) {
+		return array(
+			sprintf(
+				/* translators: 1: term label, 2: first day, 3: last day */
+				__( 'The start date must fall within the %1$s term (%2$s – %3$s), the term it started. Leave it blank if they started at the beginning of the term.', 'troop_press' ),
+				$term['label'],
+				mysql2date( get_option( 'date_format' ), $data['term_start'] ),
+				mysql2date( get_option( 'date_format' ), $term['end'] )
+			),
+		);
+	}
+	if ( $data['end_date'] && $data['end_date'] < $start ) {
+		return array( __( 'End date cannot be before the start.', 'troop_press' ) );
+	}
+	$P        = $wpdb->prefix;
+	$position = $wpdb->get_row( $wpdb->prepare( "SELECT title, allows_multiple FROM {$P}trp_positions WHERE id = %d", $data['position_id'] ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// The same person twice at once, or (one-person positions) anyone else.
+	$sql  = "SELECT CONCAT(r.first_name, ' ', r.last_name) AS name, a.roster_id
+		FROM {$P}trp_assignments a LEFT JOIN {$P}trp_roster r ON r.id = a.roster_id
+		WHERE a.position_id = %d AND a.id <> %d
+		AND ( a.end_date IS NULL OR a.end_date >= %s )";
+	$args = array( $data['position_id'], $id, $start );
+	if ( $data['end_date'] ) {
+		$sql   .= ' AND COALESCE( a.start_date, a.term_start ) <= %s';
+		$args[] = $data['end_date'];
+	}
+	foreach ( (array) $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A ) as $other ) { // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		if ( isset( $data['roster_id'] ) && (int) $other['roster_id'] === (int) $data['roster_id'] ) {
+			return array( __( 'This person already holds this position for some of those dates. Edit that assignment instead (or give it an end date).', 'troop_press' ) );
+		}
+		if ( $position && ! (int) $position['allows_multiple'] ) {
+			return array(
+				sprintf(
+					/* translators: 1: position title, 2: person's name */
+					__( '%1$s allows only one person at a time, and %2$s holds it for some of those dates. Give that assignment an end date first, or tick "Allows multiple" on the position.', 'troop_press' ),
+					$position['title'],
+					$other['name']
+				),
+			);
+		}
+	}
+	return array();
+}
+
+/**
  * Assignments in a locked term cannot be deleted.
  *
  * @param int $id Assignment ID.
@@ -947,6 +1028,11 @@ function trp_admin_assignment_deletable( $id ) {
 
 function trp_admin_validate_assignment( $data, $id = 0 ) {
 	global $wpdb;
+
+	// Positions not limited to terms: one run from a start to an end date (includes/ongoing.php).
+	if ( ! empty( $data['position_id'] ) && trp_position_is_ongoing( $data['position_id'] ) ) {
+		return trp_admin_validate_ongoing_assignment( $data, $id );
+	}
 
 	// Locked terms: no changes into, or out of, them.
 	if ( trp_term_is_locked( $data['term_start'] ) ) {

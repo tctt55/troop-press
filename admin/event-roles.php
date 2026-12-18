@@ -289,7 +289,8 @@ function trp_er_render_panel( $event ) {
  */
 function trp_er_request() {
 	$id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'events', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_event_' . $id );

@@ -340,7 +340,9 @@ function trp_el_plc_ids( $term ) {
 	$a   = $wpdb->prefix . 'trp_assignments';
 	$pos = $wpdb->prefix . 'trp_positions';
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT a.roster_id FROM {$a} a JOIN {$pos} p ON p.id = a.position_id LEFT JOIN {$pos} pp ON pp.id = p.parent_id WHERE a.term_start = %s AND ( p.abbreviation IN ('SPL','ASPL','PL') OR pp.abbreviation = 'ASPL' OR p.title IN ('Senior Patrol Leader','Assistant Senior Patrol Leader','Patrol Leader') )", $term ) ) );
+	// return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT a.roster_id FROM {$a} a JOIN {$pos} p ON p.id = a.position_id LEFT JOIN {$pos} pp ON pp.id = p.parent_id WHERE a.term_start = %s AND ( p.abbreviation IN ('SPL','ASPL','PL') OR pp.abbreviation = 'ASPL' OR p.title IN ('Senior Patrol Leader','Assistant Senior Patrol Leader','Patrol Leader') )", $term ) ) );
+	// Held in the term, positions not limited to terms included (includes/ongoing.php).
+	return array_map( 'intval', $wpdb->get_col( "SELECT DISTINCT a.roster_id FROM {$a} a JOIN {$pos} p ON p.id = a.position_id LEFT JOIN {$pos} pp ON pp.id = p.parent_id WHERE " . trp_assignment_in_term_sql( $term, 'a' ) . " AND ( p.abbreviation IN ('SPL','ASPL','PL') OR pp.abbreviation = 'ASPL' OR p.title IN ('Senior Patrol Leader','Assistant Senior Patrol Leader','Patrol Leader') )" ) );
 }
 
 /**
@@ -939,7 +941,8 @@ function trp_el_voters_script( $election_id ) {
 function trp_el_ajax_voter_tick() {
 	global $wpdb;
 	$eid = isset( $_POST['election'] ) ? absint( $_POST['election'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-	if ( ! current_user_can( trp_admin_capability() ) || ! check_ajax_referer( 'trp_el_' . $eid, '_wpnonce', false ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) || ! check_ajax_referer( 'trp_el_' . $eid, '_wpnonce', false ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'por', 'edit' ) || ! check_ajax_referer( 'trp_el_' . $eid, '_wpnonce', false ) ) {
 		wp_send_json_error( null, 403 );
 	}
 	$election = trp_el_get( $eid );
@@ -1058,7 +1061,8 @@ function trp_el_view_ballots( $election ) {
  * Printable ballots (admin-post.php?action=trp_el_print).
  */
 function trp_el_handle_print() {
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'por', 'view' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only page.
@@ -2143,7 +2147,8 @@ function trp_el_apply_box( $election, $results, $groups ) {
  */
 function trp_el_request( $editable = true ) {
 	$id = isset( $_POST['election'] ) ? absint( $_POST['election'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'por', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_el_' . $id );
@@ -2505,7 +2510,8 @@ function trp_el_save_named_ballot( $election, $vid, $spl_raw, $pl_raw ) {
  */
 function trp_el_ajax_ballot_quick() {
 	$eid = isset( $_POST['election'] ) ? absint( $_POST['election'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-	if ( ! current_user_can( trp_admin_capability() ) || ! check_ajax_referer( 'trp_el_' . $eid, '_wpnonce', false ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) || ! check_ajax_referer( 'trp_el_' . $eid, '_wpnonce', false ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'por', 'edit' ) || ! check_ajax_referer( 'trp_el_' . $eid, '_wpnonce', false ) ) {
 		wp_send_json_error( array( 'message' => __( 'Your session may have expired. Reload the page.', 'troop_press' ) ), 403 );
 	}
 	$election = trp_el_get( $eid );
@@ -2606,7 +2612,9 @@ function trp_el_assign( $term, $roster_id, $position_id, $patrol_id = 0 ) {
 	global $wpdb;
 	$a = $wpdb->prefix . 'trp_assignments';
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	if ( ! $position_id || $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$a} WHERE term_start = %s AND roster_id = %d AND position_id = %d", $term, $roster_id, $position_id ) ) ) {
+	// if ( ! $position_id || $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$a} WHERE term_start = %s AND roster_id = %d AND position_id = %d", $term, $roster_id, $position_id ) ) ) {
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+	if ( ! $position_id || $wpdb->get_var( $wpdb->prepare( "SELECT a.id FROM {$a} a WHERE a.roster_id = %d AND a.position_id = %d AND ", $roster_id, $position_id ) . trp_assignment_in_term_sql( $term, 'a' ) ) ) {
 		return false;
 	}
 	$errors = trp_admin_validate_assignment(

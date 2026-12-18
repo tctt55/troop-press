@@ -38,7 +38,8 @@ add_action( 'init', 'trp_add_viewer_role' );
  * @return bool
  */
 function trp_can_view() {
-	return current_user_can( trp_admin_capability() ) || current_user_can( TRP_VIEW_CAP );
+	// return current_user_can( trp_admin_capability() ) || current_user_can( TRP_VIEW_CAP ); (permissions by position, 1.24.0)
+	return current_user_can( trp_admin_capability() ) || current_user_can( TRP_VIEW_CAP ) || trp_can( 'events', 'view' );
 }
 
 /* ----- Data ----- */

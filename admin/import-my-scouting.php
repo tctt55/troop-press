@@ -482,7 +482,9 @@ function trp_msr_build_plan( $people ) {
 	// Adult positions this term.
 	$current = array();
 	if ( $managed ) {
-		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT id, roster_id, position_id FROM {$P}trp_assignments WHERE term_start = %s AND position_id IN (" . implode( ',', array_map( 'intval', $managed ) ) . ')', $term ), ARRAY_A ) as $a ) {
+		// foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT id, roster_id, position_id FROM {$P}trp_assignments WHERE term_start = %s AND position_id IN (" . implode( ',', array_map( 'intval', $managed ) ) . ')', $term ), ARRAY_A ) as $a ) {
+		// Held in the term: ongoing runs that began earlier count (includes/ongoing.php).
+		foreach ( $wpdb->get_results( "SELECT a.id, a.roster_id, a.position_id FROM {$P}trp_assignments a WHERE a.position_id IN (" . implode( ',', array_map( 'intval', $managed ) ) . ') AND ' . trp_assignment_in_term_sql( $term, 'a' ), ARRAY_A ) as $a ) {
 			$current[ (int) $a['roster_id'] ][ (int) $a['position_id'] ] = (int) $a['id'];
 		}
 	}
@@ -635,7 +637,10 @@ function trp_msr_apply( $people, $choices ) {
 		}
 	}
 	foreach ( $choices['unassign'] as $aid ) {
-		if ( isset( $old_unasg[ $aid ], $plan['unassign'][ $aid ] ) && $wpdb->delete( $P . 'trp_assignments', array( 'id' => $aid ), array( '%d' ) ) ) {
+		// if ( isset( $old_unasg[ $aid ], $plan['unassign'][ $aid ] ) && $wpdb->delete( $P . 'trp_assignments', array( 'id' => $aid ), array( '%d' ) ) ) {
+		// A run that began before this term ends before it instead of being deleted (includes/ongoing.php).
+		$asg_row = isset( $old_unasg[ $aid ], $plan['unassign'][ $aid ] ) ? $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$P}trp_assignments WHERE id = %d", $aid ), ARRAY_A ) : null; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( $asg_row && trp_assignment_leave_term( $asg_row, $plan['term'] ) ) {
 			++$result['unassigned'];
 		}
 	}

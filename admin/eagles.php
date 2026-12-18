@@ -35,7 +35,8 @@ function trp_eagle_menu() {
 		'trp-' . key( trp_admin_entities() ),
 		__( 'Eagle Tracker', 'troop_press' ),
 		__( 'Eagle Tracker', 'troop_press' ),
-		TRP_EAGLE_CAP,
+		// TRP_EAGLE_CAP, (permissions by position, 1.24.0)
+		trp_cap( 'eagles' ),
 		TRP_EAGLE_PAGE,
 		'trp_eagle_render_page'
 	);
@@ -277,7 +278,8 @@ function trp_eagle_details_html( $e ) {
 	$email   = trp_eagle_email( $e );
 	$details = array(
 		__( 'BSA ID', 'troop_press' ) => esc_html( (string) $e['bsa_id'] ),
-		__( 'Email', 'troop_press' )  => $email ? '<a href="mailto:' . esc_attr( $email ) . '">' . esc_html( $email ) . '</a>' : '',
+		// __( 'Email', 'troop_press' )  => $email ? '<a href="mailto:' . esc_attr( $email ) . '">' . esc_html( $email ) . '</a>' : '', (personal details by position, 1.24.0)
+		__( 'Email', 'troop_press' )  => $email && trp_can_personal() ? '<a href="mailto:' . esc_attr( $email ) . '">' . esc_html( $email ) . '</a>' : '',
 	);
 	foreach ( trp_eagle_steps() as $field => $step ) {
 		$details[ $step[0] ] = esc_html( trp_eagle_step_text( $e, $field ) );
@@ -508,7 +510,8 @@ function trp_eagle_render_list() {
 		foreach ( $rows as $e ) :
 			++$stripe;
 			$edit  = trp_eagle_url( array( 'action' => 'edit', 'id' => (int) $e['id'] ) );
-			$link  = $admin && $e['roster_id'] ? trp_profile_url( (int) $e['roster_id'] ) : $edit;
+			// $link  = $admin && $e['roster_id'] ? trp_profile_url( (int) $e['roster_id'] ) : $edit; (permissions by position, 1.24.0)
+			$link  = trp_can( 'roster', 'view' ) && $e['roster_id'] ? trp_profile_url( (int) $e['roster_id'] ) : $edit;
 			// $photo = trp_eagle_photo( $e ); In trp_eagle_photo_cell() now.
 			$prog  = null;
 			if ( $e['roster_id'] && $e['life_bor'] && $e['status'] >= 0 && ! $e['is_archived'] ) {
@@ -549,7 +552,8 @@ function trp_eagle_render_list() {
 					</span>
 				</td>
 				<?php /* <td><?php echo esc_html( $e['bsa_id'] ); ?></td> Moved to the details row. */ ?>
-				<td><?php echo trp_eagle_dob_cell( $e ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
+				<?php /* Was: echo trp_eagle_dob_cell( $e ) unwrapped (personal details by position, 1.24.0). */ ?>
+				<td><?php echo trp_personal( trp_eagle_dob_cell( $e ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
 				<?php /* <td><?php echo esc_html( $e['hs_class'] ); ?><?php echo $e['high_school'] ? '<br><small class="trp-eg-muted">' . esc_html( $e['high_school'] ) . '</small>' : ''; ?></td> */ ?>
 				<td class="c-school"><?php echo $e['high_school'] ? esc_html( $e['high_school'] ) . '<br>' : ''; ?><?php echo $e['hs_class'] ? '<span class="trp-eg-muted">' . esc_html( $e['hs_class'] ) . '</span>' : ''; ?></td>
 				<?php /* <td><?php echo esc_html( trp_eagle_short_date( $e['life_bor'] ) ); ?></td> */ ?>
@@ -952,7 +956,8 @@ function trp_eagle_list_js() {
 /** Save one milestone from the list (Eagle BOR, COH, or a step from its dot). */
 function trp_eagle_ajax_inline() {
 	check_ajax_referer( 'trp_eagle_inline' );
-	if ( ! trp_can_eagles() ) {
+	// if ( ! trp_can_eagles() ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'eagles', 'edit' ) ) {
 		wp_send_json_error( array( 'message' => __( 'Sorry, you are not allowed to do that.', 'troop_press' ) ), 403 );
 	}
 	global $wpdb;
@@ -1008,7 +1013,8 @@ add_action( 'wp_ajax_trp_eagle_inline', 'trp_eagle_ajax_inline' );
 /** Upload a photo from the list (dropped on, or chosen for, a row with none). */
 function trp_eagle_ajax_photo() {
 	check_ajax_referer( 'trp_eagle_inline' );
-	if ( ! trp_can_eagles() ) {
+	// if ( ! trp_can_eagles() ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'eagles', 'edit' ) ) {
 		wp_send_json_error( array( 'message' => __( 'Sorry, you are not allowed to do that.', 'troop_press' ) ), 403 );
 	}
 	$id = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
@@ -1099,7 +1105,8 @@ function trp_eagle_render_form( $id ) {
 					$bits = array_filter(
 						array(
 							$e['bsa_id'] ? __( 'BSA ID', 'troop_press' ) . ' ' . $e['bsa_id'] : '',
-							$e['dob'] ? __( 'Born', 'troop_press' ) . ' ' . trp_profile_date( $e['dob'] ) : '',
+							// $e['dob'] ? __( 'Born', 'troop_press' ) . ' ' . trp_profile_date( $e['dob'] ) : '', (personal details by position, 1.24.0)
+							$e['dob'] && trp_can_personal() ? __( 'Born', 'troop_press' ) . ' ' . trp_profile_date( $e['dob'] ) : '',
 							// trim( $e['high_school'] . ' ' . $e['hs_class'] ), Editable below.
 							'alumni' === $e['roster_status'] ? __( 'roster: alumni', 'troop_press' ) : '',
 							$e['roster_type'] && 'youth' !== $e['roster_type'] ? __( 'roster: adult', 'troop_press' ) : '',
@@ -1406,7 +1413,8 @@ function trp_eagle_handle_save() {
 		);
 	}
 	$id = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
-	if ( ! trp_can_eagles() || ! check_admin_referer( 'trp_eagle_save_' . $id ) ) {
+	// if ( ! trp_can_eagles() || ! check_admin_referer( 'trp_eagle_save_' . $id ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'eagles', 'edit' ) || ! check_admin_referer( 'trp_eagle_save_' . $id ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ) );
 	}
 	$admin = current_user_can( trp_admin_capability() );

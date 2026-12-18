@@ -122,7 +122,8 @@ function trp_term_lock_notice( $start ) {
 }
 
 function trp_term_handle_lock() {
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'por', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_term_lock' );

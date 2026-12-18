@@ -670,7 +670,8 @@ function trp_app_review_roster_html( $app ) {
 function trp_app_ajax_review_panels() {
 	global $wpdb;
 	check_ajax_referer( 'trp_app_review_panels' );
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'por', 'view' ) ) {
 		wp_send_json_error( null, 403 );
 	}
 	$id  = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
@@ -808,7 +809,9 @@ function trp_app_after_save( $id, $data, $old ) {
 	$table    = $wpdb->prefix . 'trp_assignments';
 	$person   = $app['roster_id'] ? $wpdb->get_row( $wpdb->prepare( "SELECT first_name, last_name, goes_by FROM {$wpdb->prefix}trp_roster WHERE id = %d", $app['roster_id'] ), ARRAY_A ) : null; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$name     = $person ? trim( ( $person['goes_by'] ? $person['goes_by'] : $person['first_name'] ) . ' ' . $person['last_name'] ) : $app['name_entered'];
-	$existing = $app['roster_id'] ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE term_start = %s AND roster_id = %d AND position_id = %d", $app['term_start'], $app['roster_id'], $app['position_id'] ) ) : 0; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// $existing = $app['roster_id'] ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE term_start = %s AND roster_id = %d AND position_id = %d", $app['term_start'], $app['roster_id'], $app['position_id'] ) ) : 0;
+	// Held in the term, ongoing runs included (includes/ongoing.php).
+	$existing = $app['roster_id'] ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT a.id FROM {$table} a WHERE a.roster_id = %d AND a.position_id = %d AND ", $app['roster_id'], $app['position_id'] ) . trp_assignment_in_term_sql( $app['term_start'], 'a' ) ) : 0; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 
 	// No longer accepted: leave any assignment alone, but say so.
 	if ( ! $is_accepted ) {

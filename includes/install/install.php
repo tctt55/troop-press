@@ -30,7 +30,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.20.0' ); // 1.20.0: events.description, events.hidden_roles.
 // define( 'TRP_DB_VERSION', '1.21.0' ); // 1.21.0: trp_email_log (notification emails).
 // define( 'TRP_DB_VERSION', '1.22.0' ); // 1.22.0: trp_expenses (expense reviews).
-define( 'TRP_DB_VERSION', '1.23.0' ); // 1.23.0: Eagle "done, no date" flags; every Eagle linked to the roster.
+// define( 'TRP_DB_VERSION', '1.23.0' ); // 1.23.0: Eagle "done, no date" flags; every Eagle linked to the roster.
+// define( 'TRP_DB_VERSION', '1.24.0' ); // 1.24.0: permissions by position (trp_position_access, positions.hide_personal, trp_invites).
+define( 'TRP_DB_VERSION', '1.25.0' ); // 1.25.0: positions.ongoing (not limited to terms); adult assignments become runs.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -40,6 +42,7 @@ function trp_install() {
 	if ( trp_seed_positions() ) {
 		trp_position_application_defaults();
 		trp_add_pasm_position();
+		trp_ongoing_upgrade(); // Adult positions are not limited to terms (includes/ongoing.php).
 	}
 	update_option( 'trp_db_version', TRP_DB_VERSION );
 }
@@ -114,6 +117,8 @@ function trp_create_tables() {
   training_required varchar(255) DEFAULT NULL,
   training_preferred varchar(255) DEFAULT NULL,
   questions longtext DEFAULT NULL,
+  hide_personal tinyint(1) NOT NULL DEFAULT 0,
+  ongoing tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY  (id),
   KEY category_sort (category,sort_order),
   KEY parent_id (parent_id)
@@ -223,6 +228,7 @@ function trp_create_tables() {
 	trp_create_new_scout_tables( $charset ); // includes/new-scouts.php (1.19.0).
 	trp_create_email_tables( $charset ); // includes/emails.php (1.21.0).
 	trp_create_expense_tables( $charset ); // includes/expenses.php (1.22.0).
+	trp_create_access_tables( $charset ); // includes/permissions.php (1.24.0).
 }
 
 /**
@@ -608,6 +614,12 @@ function trp_maybe_upgrade() {
 	// added as alumni); names, school and board dates are read from the roster.
 	if ( $installed && version_compare( $installed, '1.23.0', '<' ) && function_exists( 'trp_eagle_upgrade_roster_link' ) ) {
 		trp_eagle_upgrade_roster_link();
+	}
+
+	// 1.25.0: adult positions are not limited to terms; their per-term
+	// assignments are joined into runs (includes/ongoing.php).
+	if ( $installed && version_compare( $installed, '1.25.0', '<' ) ) {
+		trp_ongoing_upgrade();
 	}
 
 	update_option( 'trp_db_version', TRP_DB_VERSION );

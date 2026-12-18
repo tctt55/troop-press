@@ -157,11 +157,13 @@ function trp_por_roster_shortcode( $atts ) {
 	// Names follow TroopPress > Settings > Sort names by (after any set order).
 	$name_order = trp_name_order_sql( 'r' );
 
-	$placeholders = implode( ',', array_fill( 0, count( $terms ), '%s' ) );
+	// One query per term: positions not limited to terms are listed in every term
+	// their run covers (includes/ongoing.php). Was: WHERE a.term_start IN (terms).
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
-	$rows = $wpdb->get_results(
-		$wpdb->prepare(
-			"SELECT a.term_start, a.note, a.start_date, a.end_date,
+	$rows = array();
+	foreach ( $terms as $term_start ) {
+		foreach ( (array) $wpdb->get_results(
+			"SELECT a.term_start, a.position_id, a.note, a.start_date, a.end_date,
 				r.first_name, r.last_name, r.goes_by,
 				pos.title, pos.parent_id, COALESCE(pos.parent_id, pos.id) AS main_id,
 				pt.name AS patrol_name
@@ -169,12 +171,24 @@ function trp_por_roster_shortcode( $atts ) {
 			JOIN {$roster} r ON r.id = a.roster_id
 			JOIN {$positions} pos ON pos.id = a.position_id
 			LEFT JOIN {$patrols} pt ON pt.id = a.patrol_id
-			WHERE a.term_start IN ({$placeholders})
+			WHERE " . trp_assignment_in_term_sql( $term_start, 'a' ) . "
 			ORDER BY pos.parent_id IS NOT NULL, pos.sort_order, a.sort_order, {$name_order}",
-			$terms
-		),
-		ARRAY_A
-	);
+			ARRAY_A
+		) as $row ) {
+			if ( trp_position_is_ongoing( $row['position_id'] ) ) {
+				// A run: show only the start or end that falls in this term.
+				$t                 = trp_term_for_date( $term_start );
+				$s                 = $row['start_date'] ? $row['start_date'] : $row['term_start'];
+				$row['start_date'] = $s > $t['start'] ? $s : null;
+				$row['end_date']   = $row['end_date'] && $row['end_date'] <= $t['end'] ? $row['end_date'] : null;
+				if ( ! $row['start_date'] && $row['end_date'] ) {
+					$row['start_date'] = $t['start'];
+				}
+			}
+			$row['term_start'] = $term_start;
+			$rows[]            = $row;
+		}
+	}
 	// phpcs:enable
 
 	$grouped = array();

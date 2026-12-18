@@ -17,7 +17,8 @@ function trp_ns_url( $args = array() ) {
 }
 
 function trp_ns_menu() {
-	add_submenu_page( 'trp-' . key( trp_admin_entities() ), __( 'New Scouts', 'troop_press' ), __( 'New Scouts', 'troop_press' ), TRP_NS_CAP, TRP_NS_PAGE, 'trp_ns_render_page' );
+	// add_submenu_page( 'trp-' . key( trp_admin_entities() ), __( 'New Scouts', 'troop_press' ), __( 'New Scouts', 'troop_press' ), TRP_NS_CAP, TRP_NS_PAGE, 'trp_ns_render_page' ); (permissions by position, 1.24.0)
+	add_submenu_page( 'trp-' . key( trp_admin_entities() ), __( 'New Scouts', 'troop_press' ), __( 'New Scouts', 'troop_press' ), trp_cap( 'new_scouts' ), TRP_NS_PAGE, 'trp_ns_render_page' );
 }
 add_action( 'admin_menu', 'trp_ns_menu', 20 );
 
@@ -44,11 +45,17 @@ function trp_ns_menu_order() {
 }
 add_action( 'admin_menu', 'trp_ns_menu_order', 101 );
 
+/** @return string[] New Scouts fields that are personal details (hidden for some positions). */
+function trp_ns_personal_fields() {
+	return array( 'dob', 'scout_email', 'parent1_email', 'parent1_phone', 'parent2_email', 'parent2_phone' );
+}
+
 /* ----- Saving one cell (AJAX) ----- */
 
 function trp_ns_ajax_set() {
 	check_ajax_referer( 'trp_ns_set' );
-	if ( ! current_user_can( TRP_NS_CAP ) ) {
+	// if ( ! current_user_can( TRP_NS_CAP ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'new_scouts', 'edit' ) ) {
 		wp_send_json_error( __( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	global $wpdb;
@@ -115,7 +122,8 @@ function trp_ns_roster_fields() {
 }
 
 function trp_ns_handle_save() {
-	if ( ! current_user_can( TRP_NS_CAP ) ) {
+	// if ( ! current_user_can( TRP_NS_CAP ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'new_scouts', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_ns_save' );
@@ -174,8 +182,13 @@ function trp_ns_handle_save() {
 	foreach ( array_keys( trp_ns_checks() ) as $key ) {
 		$data[ $key ] = empty( $in[ $key ] ) ? 0 : 1;
 	}
+	// Someone whose position hides personal details was not shown them: keep what is saved.
+	if ( ! trp_can_personal() ) {
+		$data = array_diff_key( $data, array_flip( trp_ns_personal_fields() ) );
+	}
 	// Only TroopPress admins pick the roster person by hand.
-	if ( current_user_can( trp_admin_capability() ) && isset( $in['roster_id'] ) ) {
+	// if ( current_user_can( trp_admin_capability() ) && isset( $in['roster_id'] ) ) { (permissions by position, 1.24.0)
+	if ( trp_can( 'roster', 'edit' ) && isset( $in['roster_id'] ) ) {
 		$data['roster_id'] = absint( $in['roster_id'] ) ? absint( $in['roster_id'] ) : null;
 	}
 	// phpcs:enable
@@ -197,6 +210,9 @@ function trp_ns_handle_save() {
 	// The roster gets the fields changed here (a new row: everything).
 	$changed = array();
 	foreach ( trp_ns_roster_fields() as $field => $roster_field ) {
+		if ( ! array_key_exists( $field, $data ) ) {
+			continue; // Not on the form (personal details hidden for this person).
+		}
 		if ( ! $old || (string) $old[ $field ] !== (string) $data[ $field ] ) {
 			$changed[] = $roster_field;
 		}
@@ -215,7 +231,8 @@ add_action( 'admin_post_trp_ns_save', 'trp_ns_handle_save' );
 
 /** Delete a registration (admins; the roster is not changed). */
 function trp_ns_handle_delete() {
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'new_scouts', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	$id = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0;
@@ -231,7 +248,8 @@ add_action( 'admin_post_trp_ns_delete', 'trp_ns_handle_delete' );
 /* ----- Screens ----- */
 
 function trp_ns_render_page() {
-	if ( ! current_user_can( TRP_NS_CAP ) ) {
+	// if ( ! current_user_can( TRP_NS_CAP ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'new_scouts', 'view' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'troop_press' ), 403 );
 	}
 	$action = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -274,7 +292,8 @@ function trp_ns_render_list( $msg ) {
 	$choices  = trp_ns_choices();
 	$checks   = trp_ns_checks();
 	$types    = trp_ns_types();
-	$is_admin = current_user_can( trp_admin_capability() );
+	// $is_admin = current_user_can( trp_admin_capability() ); (permissions by position, 1.24.0)
+	$is_admin = trp_can( 'roster', 'view' );
 	$todo_n   = 0;
 	foreach ( $rows as $r ) {
 		$todo_n += trp_ns_todo( $r ) ? 1 : 0;
@@ -367,13 +386,18 @@ function trp_ns_render_list( $msg ) {
 						<br><span class="trp-ns-warn"><?php esc_html_e( 'Not on the roster', 'troop_press' ); ?></span>
 					<?php endif; ?>
 				</td>
-				<td><?php echo esc_html( $r['dob'] ? date_i18n( 'n/j/Y', strtotime( $r['dob'] ) ) : '' ); ?></td>
+				<?php // Personal details: a dash for positions that hide them (trp_personal()). ?>
+				<td><?php echo trp_personal( esc_html( $r['dob'] ? date_i18n( 'n/j/Y', strtotime( $r['dob'] ) ) : '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
 				<td><?php echo esc_html( (string) $r['bsa_id'] ); ?></td>
-				<td><?php echo $r['scout_email'] ? '<a href="mailto:' . esc_attr( $r['scout_email'] ) . '">' . esc_html( $r['scout_email'] ) . '</a>' : ''; ?></td>
+				<td><?php echo trp_personal( $r['scout_email'] ? '<a href="mailto:' . esc_attr( $r['scout_email'] ) . '">' . esc_html( $r['scout_email'] ) . '</a>' : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
 				<?php foreach ( array( 1, 2 ) as $n ) : ?>
 					<td>
-						<?php echo $r[ 'parent' . $n . '_email' ] ? '<a href="mailto:' . esc_attr( $r[ 'parent' . $n . '_email' ] ) . '">' . esc_html( $r[ 'parent' . $n . '_email' ] ) . '</a>' : ''; ?>
-						<?php echo $r[ 'parent' . $n . '_phone' ] ? '<br>' . esc_html( $r[ 'parent' . $n . '_phone' ] ) : ''; ?>
+						<?php
+						echo trp_personal( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside.
+							( $r[ 'parent' . $n . '_email' ] ? '<a href="mailto:' . esc_attr( $r[ 'parent' . $n . '_email' ] ) . '">' . esc_html( $r[ 'parent' . $n . '_email' ] ) . '</a>' : '' )
+							. ( $r[ 'parent' . $n . '_phone' ] ? '<br>' . esc_html( $r[ 'parent' . $n . '_phone' ] ) : '' )
+						);
+						?>
 					</td>
 				<?php endforeach; ?>
 				<td><?php echo esc_html( trim( (string) $r['school'] . ( $r['grade'] ? ' · ' . $r['grade'] . trp_ns_ordinal( $r['grade'] ) : '' ), ' ·' ) ); ?></td>
@@ -461,11 +485,18 @@ function trp_ns_render_edit( $msg ) {
 		'scout_year' => trp_ns_scout_year( current_time( 'mysql' ) ),
 		'archived'   => 0,
 	) + array_fill_keys( array_keys( trp_ns_choices() ), '' ) + array_fill_keys( array_keys( trp_ns_checks() ), 0 );
-	$is_admin = current_user_can( trp_admin_capability() );
+	// $is_admin = current_user_can( trp_admin_capability() ); (permissions by position, 1.24.0)
+	$is_admin = trp_can( 'roster', 'view' );
 	$v        = function ( $key ) use ( $row ) {
 		return isset( $row[ $key ] ) ? (string) $row[ $key ] : '';
 	};
-	$input    = function ( $key, $label, $type = 'text', $extra = '' ) use ( $v ) {
+	$personal = trp_can_personal();
+	$input    = function ( $key, $label, $type = 'text', $extra = '' ) use ( $v, $personal ) {
+		// Personal details: not shown (nor saved) for positions that hide them.
+		if ( ! $personal && in_array( $key, trp_ns_personal_fields(), true ) ) {
+			printf( '<tr><th scope="row">%s</th><td><span class="trp-ns-muted">%s</span></td></tr>', esc_html( $label ), esc_html__( 'Hidden for your position', 'troop_press' ) );
+			return;
+		}
 		printf(
 			'<tr><th scope="row"><label for="trp-ns-%1$s">%2$s</label></th><td><input type="%3$s" id="trp-ns-%1$s" name="ns[%1$s]" value="%4$s" class="regular-text" %5$s></td></tr>',
 			esc_attr( $key ),
@@ -487,7 +518,8 @@ function trp_ns_render_edit( $msg ) {
 			/* translators: 1: date, 2: submission ID */
 			echo esc_html( sprintf( __( 'Registered on the website %1$s (WS Form submission #%2$d).', 'troop_press' ), mysql2date( get_option( 'date_format' ), $row['submitted_at'] ), $row['wsf_submit_id'] ) );
 			?>
-			<?php if ( $is_admin ) : ?>
+			<?php // if ( $is_admin ) : ?>
+			<?php if ( current_user_can( trp_admin_capability() ) ) : // WS Form's screens are for WordPress admins. ?>
 				<a href="<?php echo esc_url( admin_url( 'admin.php?page=ws-form-submit&id=' . (int) $row['wsf_form_id'] ) ); ?>"><?php esc_html_e( 'Uploaded forms are with the submission in WS Form.', 'troop_press' ); ?></a>
 			<?php endif; ?>
 		</p>

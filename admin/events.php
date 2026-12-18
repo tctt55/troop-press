@@ -946,7 +946,8 @@ function trp_ev_add_preset( $event ) {
  */
 function trp_ev_add_request() {
 	$id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-	if ( ! current_user_can( trp_admin_capability() ) || ! check_ajax_referer( 'trp_event_' . $id, '_wpnonce', false ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) || ! check_ajax_referer( 'trp_event_' . $id, '_wpnonce', false ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'events', 'edit' ) || ! check_ajax_referer( 'trp_event_' . $id, '_wpnonce', false ) ) {
 		wp_send_json_error( array( 'message' => __( 'Your session may have expired. Reload the page.', 'troop_press' ) ), 403 );
 	}
 	$event = trp_event_get( $id );
@@ -1055,7 +1056,8 @@ add_action( 'wp_ajax_trp_ev_new_person', 'trp_ev_ajax_new_person' );
 function trp_ev_handle_attendance() {
 	global $wpdb;
 	$id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'events', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_event_' . $id );
@@ -1240,7 +1242,8 @@ function trp_ev_save_rows( $event, $ids, $input, $user_id, $name, $source ) {
 function trp_ev_handle_nights() {
 	global $wpdb;
 	$id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'events', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_event_' . $id );
@@ -1319,7 +1322,8 @@ function trp_ev_location_from_event( $event ) {
 /** "Save as a location" on the event page (admin-post: trp_event_save_location). */
 function trp_ev_handle_save_location() {
 	$id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'events', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_event_' . $id );
@@ -1358,7 +1362,8 @@ add_action( 'admin_post_trp_event_save_location', 'trp_ev_handle_save_location' 
 function trp_ev_handle_lock() {
 	global $wpdb;
 	$id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'events', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_event_' . $id );

@@ -158,7 +158,9 @@ function trp_timeline_data( $roster_id ) {
 			'title' => $main . ( $row['patrol'] ? ' – ' . $row['patrol'] : '' ),
 			'subs'  => null !== $row['parent_title'] && $row['title'] ? array( $row['title'] ) : array(),
 			'start' => $row['start_date'] ? $row['start_date'] : $row['term_start'],
-			'end'   => $row['end_date'] ? $row['end_date'] : trp_term_for_date( $row['term_start'] )['end'],
+			// 'end'   => $row['end_date'] ? $row['end_date'] : trp_term_for_date( $row['term_start'] )['end'],
+			// An open run (position not limited to terms) runs through the current term (includes/ongoing.php).
+			'end'   => '' !== trp_assignment_range( $row )['end'] ? trp_assignment_range( $row )['end'] : trp_term_current()['end'],
 		);
 		$merged = false;
 		foreach ( $positions as &$po ) {

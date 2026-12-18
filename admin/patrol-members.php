@@ -21,7 +21,8 @@ function trp_pm_menu() {
 		'trp-' . key( trp_admin_entities() ),
 		__( 'Patrol Assignments', 'troop_press' ),
 		__( 'Patrol Assignments', 'troop_press' ),
-		trp_admin_capability(),
+		// trp_admin_capability(), (permissions by position, 1.24.0)
+		trp_cap( 'patrols' ),
 		'trp-patrol-members',
 		'trp_pm_render_page'
 	);
@@ -80,7 +81,8 @@ function trp_pm_ajax_move() {
 	global $wpdb;
 
 	check_ajax_referer( 'trp_patrol_move', 'nonce' );
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'patrols', 'edit' ) ) {
 		wp_send_json_error( null, 403 );
 	}
 
@@ -134,7 +136,8 @@ function trp_pm_ajax_clear() {
 	global $wpdb;
 
 	check_ajax_referer( 'trp_patrol_move', 'nonce' );
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'patrols', 'edit' ) ) {
 		wp_send_json_error( null, 403 );
 	}
 
@@ -164,7 +167,8 @@ add_action( 'wp_ajax_trp_patrol_clear', 'trp_pm_ajax_clear' );
 function trp_pm_handle_copy() {
 	global $wpdb;
 
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'patrols', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_patrol_copy' );
@@ -455,7 +459,8 @@ function trp_pm_column( $patrol_id, $title, $people, $patrol = null ) {
 function trp_pm_render_page() {
 	global $wpdb;
 
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'patrols', 'view' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'troop_press' ), 403 );
 	}
 

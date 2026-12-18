@@ -158,7 +158,8 @@ function trp_rx_vars( $r ) {
  * Email the people ticked on one table (admin-post: trp_rx_send).
  */
 function trp_rx_handle_send() {
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'roster', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_rx_send' );
@@ -312,7 +313,8 @@ function trp_rx_url( $args = array() ) {
 }
 
 function trp_rx_menu() {
-	$hook = add_submenu_page( '', __( 'Expiring Members', 'troop_press' ), __( 'Expiring Members', 'troop_press' ), trp_admin_capability(), 'trp-expiring', 'trp_rx_render_page' );
+	// $hook = add_submenu_page( '', __( 'Expiring Members', 'troop_press' ), __( 'Expiring Members', 'troop_press' ), trp_admin_capability(), 'trp-expiring', 'trp_rx_render_page' ); (permissions by position, 1.24.0)
+	$hook = add_submenu_page( '', __( 'Expiring Members', 'troop_press' ), __( 'Expiring Members', 'troop_press' ), trp_cap( 'roster' ), 'trp-expiring', 'trp_rx_render_page' );
 	add_action(
 		'load-' . $hook,
 		function () {
@@ -354,7 +356,8 @@ function trp_rx_roster_button() {
 /* ----- Page ----- */
 
 function trp_rx_render_page() {
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'roster', 'view' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'troop_press' ), 403 );
 	}
 	$choices = array( 30, 60, 90, 120 );
@@ -556,7 +559,8 @@ function trp_rx_table( $rows, $emails, $types, $patrol, $what = 'reg', $days = T
 				<?php /* <td class="trp-rx-emails"><?php echo esc_html( $to ? implode( ', ', $to ) : __( 'No email on the roster', 'troop_press' ) ); ?></td> */ ?>
 				<td class="trp-rx-emails">
 					<?php if ( $to ) : ?>
-						<?php echo esc_html( implode( ', ', $to ) ); ?>
+						<?php /* echo esc_html( implode( ', ', $to ) ); (personal details by position, 1.24.0) */ ?>
+						<?php echo trp_personal( esc_html( implode( ', ', $to ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. The email still goes out. ?>
 						<?php if ( 'youth' === $r['member_type'] && 1 === count( $to ) && trp_scout_unit_email( $r ) === $to[0] ) : ?>
 							<br><span class="trp-rx-unit"><?php echo esc_html( '' !== trp_unit_email_saved( $rid ) ? __( 'Unit group (scout + parents)', 'troop_press' ) : __( 'Unit group from the pattern, not saved on the record yet', 'troop_press' ) ); ?></span>
 						<?php endif; ?>

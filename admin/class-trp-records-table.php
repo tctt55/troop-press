@@ -247,7 +247,9 @@ class TRP_Records_Table extends WP_List_Table {
 		}
 		foreach ( (array) ( isset( $list['filters'] ) ? $list['filters'] : array() ) as $name => $column ) {
 			$value = trp_admin_filter_value( $name, $this->entity );
-			if ( '' !== $value ) {
+			if ( '' !== $value && $column instanceof Closure ) {
+				$where[] = call_user_func( $column, $value ); // A filter with its own (prepared) SQL, e.g. assignments held in a term.
+			} elseif ( '' !== $value ) {
 				$where[] = "{$column} = %s";
 				$args[]  = $value;
 			}

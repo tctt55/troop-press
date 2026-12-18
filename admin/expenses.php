@@ -48,7 +48,8 @@ function trp_exp_menu() {
 	if ( $count ) {
 		$label .= ' <span class="awaiting-mod">' . (int) $count . '</span>';
 	}
-	add_submenu_page( 'trp-' . key( trp_admin_entities() ), __( 'Expenses', 'troop_press' ), $label, trp_admin_capability(), TRP_EXP_PAGE, 'trp_exp_render_page' );
+	// add_submenu_page( 'trp-' . key( trp_admin_entities() ), __( 'Expenses', 'troop_press' ), $label, trp_admin_capability(), TRP_EXP_PAGE, 'trp_exp_render_page' ); (permissions by position, 1.24.0)
+	add_submenu_page( 'trp-' . key( trp_admin_entities() ), __( 'Expenses', 'troop_press' ), $label, trp_cap( 'expenses' ), TRP_EXP_PAGE, 'trp_exp_render_page' );
 }
 add_action( 'admin_menu', 'trp_exp_menu', 20 );
 
@@ -131,7 +132,8 @@ function trp_exp_filtered( $f, $ignore_status = false ) {
 function trp_exp_handle_save() {
 	$id = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
 	check_admin_referer( 'trp_exp_save_' . $id );
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'expenses', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	$items = trp_exp_items();
@@ -196,7 +198,8 @@ function trp_exp_next_pending( $f, $current ) {
 
 function trp_exp_handle_bulk() {
 	check_admin_referer( 'trp_exp_bulk' );
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'expenses', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	$action = isset( $_POST['bulk'] ) ? sanitize_key( wp_unslash( $_POST['bulk'] ) ) : '';
@@ -242,7 +245,8 @@ add_action( 'admin_post_trp_exp_bulk', 'trp_exp_handle_bulk' );
 /* ----- Page ----- */
 
 function trp_exp_render_page() {
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'expenses', 'view' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'troop_press' ), 403 );
 	}
 	echo '<div class="wrap trp-exp">';

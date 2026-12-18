@@ -71,14 +71,18 @@ function trp_profile_render( $key, $entity, $id ) {
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$patrol_now = $wpdb->get_var( $wpdb->prepare( "SELECT p.name FROM {$P}trp_patrol_members m JOIN {$P}trp_patrols p ON p.id = m.patrol_id WHERE m.roster_id = %d AND m.term_start = %s", $id, $current['start'] ) );
 	// $assignments = $wpdb->get_results( $wpdb->prepare( "SELECT a.*, p.name AS patrol_name FROM {$P}trp_assignments a LEFT JOIN {$P}trp_patrols p ON p.id = a.patrol_id WHERE a.roster_id = %d ORDER BY a.term_start DESC, a.sort_order, a.id", $id ), ARRAY_A );
-	$assignments = $wpdb->get_results( $wpdb->prepare( "SELECT a.*, p.name AS patrol_name, pos.category AS position_category FROM {$P}trp_assignments a LEFT JOIN {$P}trp_patrols p ON p.id = a.patrol_id LEFT JOIN {$P}trp_positions pos ON pos.id = a.position_id WHERE a.roster_id = %d ORDER BY a.term_start DESC, a.sort_order, a.id", $id ), ARRAY_A );
+	$assignments = $wpdb->get_results( $wpdb->prepare( "SELECT a.*, p.name AS patrol_name, pos.category AS position_category FROM {$P}trp_assignments a LEFT JOIN {$P}trp_patrols p ON p.id = a.patrol_id LEFT JOIN {$P}trp_positions pos ON pos.id = a.position_id WHERE a.roster_id = %d ORDER BY ( pos.ongoing = 1 AND a.end_date IS NULL ) DESC, a.term_start DESC, a.sort_order, a.id", $id ), ARRAY_A ); // Open runs (not limited to terms) first.
 	$patrols     = $wpdb->get_results( $wpdb->prepare( "SELECT m.term_start, p.name, p.section FROM {$P}trp_patrol_members m JOIN {$P}trp_patrols p ON p.id = m.patrol_id WHERE m.roster_id = %d ORDER BY m.term_start DESC", $id ), ARRAY_A );
 	$apps        = $wpdb->get_results( $wpdb->prepare( "SELECT id, term_start, position_id, status, scout_rank, rank_date, created_at FROM {$P}trp_applications WHERE roster_id = %d ORDER BY term_start DESC, created_at DESC", $id ), ARRAY_A );
 	// phpcs:enable
 
 	$positions_now = array();
 	foreach ( $assignments as $a ) {
-		if ( $a['term_start'] === $current['start'] ) {
+		// if ( $a['term_start'] === $current['start'] ) {
+		// Positions not limited to terms: held now if the run covers today (includes/ongoing.php).
+		$range = trp_assignment_range( $a );
+		$now   = trp_position_is_ongoing( $a['position_id'] ) ? $range['start'] <= current_time( 'Y-m-d' ) && ( '' === $range['end'] || $range['end'] >= current_time( 'Y-m-d' ) ) : $a['term_start'] === $current['start'];
+		if ( $now ) {
 			$positions_now[] = trp_app_position_title( $a['position_id'] ) . ( $a['patrol_name'] ? ' – ' . $a['patrol_name'] : '' );
 		}
 	}
@@ -150,7 +154,8 @@ function trp_profile_render( $key, $entity, $id ) {
 			<?php endif; ?>
 			<div><span><?php esc_html_e( 'Position', 'troop_press' ); ?></span><strong><?php echo esc_html( $positions_now ? implode( ', ', $positions_now ) : '—' ); ?></strong><small><?php echo esc_html( trp_term_label( $current['start'] ) ); ?></small></div>
 			<div><span><?php esc_html_e( 'Age', 'troop_press' ); ?></span><strong><?php echo null === $months ? '—' : (int) intdiv( $months, 12 ); ?></strong>
-				<?php if ( $person['dob'] ) : ?>
+				<?php // if ( $person['dob'] ) : ?>
+				<?php if ( $person['dob'] && trp_can_personal() ) : ?>
 					<small>
 					<?php
 					/* translators: %s: date of birth */
@@ -181,8 +186,12 @@ function trp_profile_render( $key, $entity, $id ) {
 						__( 'School', 'troop_press' )          => $person['school'] ? $person['school'] : '—',
 						__( 'Graduation year', 'troop_press' ) => $person['grad_year'] ? $person['grad_year'] : '—',
 						__( 'Date joined', 'troop_press' )     => trp_profile_date( $person['date_joined'] ),
-						__( 'Website user', 'troop_press' )    => $user ? $user->display_name . ' (' . $user->user_login . ')' : '—',
+						// __( 'Website user', 'troop_press' )    => $user ? $user->display_name . ' (' . $user->user_login . ')' : '—', Now "TroopPress sign-in", below.
 					);
+					$personal = trp_can_personal(); // Hidden for positions set to hide personal details (includes/permissions.php).
+					if ( ! $personal ) {
+						unset( $items[ __( 'Date of birth', 'troop_press' ) ] );
+					}
 					// From the my.scouting Roster Report import (admin/import-my-scouting.php).
 					if ( $person['reg_expires'] || $person['reg_status'] ) {
 						$items[ __( 'Registration', 'troop_press' ) ] = trim( ( $person['reg_expires'] ? sprintf( /* translators: %s: date */ __( 'expires %s', 'troop_press' ), trp_profile_date( $person['reg_expires'] ) ) : '' ) . ( $person['reg_status'] ? ' · ' . $person['reg_status'] : '' ), ' ·' );
@@ -194,7 +203,7 @@ function trp_profile_render( $key, $entity, $id ) {
 						$items[ __( 'Auto-renewal', 'troop_press' ) ] = $person['renew_opt_out'] ? __( 'Opted out', 'troop_press' ) . ( $person['renew_opt_out_reason'] ? ' · ' . $person['renew_opt_out_reason'] : '' ) : __( 'On', 'troop_press' );
 					}
 					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-					foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT type, value, label FROM {$P}trp_contacts WHERE roster_id = %d ORDER BY COALESCE(label, '') LIKE 'Parent%%', label, type, id", $id ), ARRAY_A ) as $c ) {
+					foreach ( $personal ? $wpdb->get_results( $wpdb->prepare( "SELECT type, value, label FROM {$P}trp_contacts WHERE roster_id = %d ORDER BY COALESCE(label, '') LIKE 'Parent%%', label, type, id", $id ), ARRAY_A ) : array() as $c ) {
 						// Parents' contacts on a scout's record are shown under their label ("Parent 1 email").
 						$k = 'email' === $c['type'] ? __( 'Email', 'troop_press' ) : __( 'Phone', 'troop_press' );
 						if ( 'Unit' === $c['label'] ) {
@@ -210,6 +219,8 @@ function trp_profile_render( $key, $entity, $id ) {
 					foreach ( $items as $label => $value ) {
 						echo '<dt>' . esc_html( $label ) . '</dt><dd>' . esc_html( $value ) . '</dd>';
 					}
+					// Sign-in, with Invite / Unlink for WordPress admins (includes/invites.php).
+					echo '<dt>' . esc_html__( 'TroopPress sign-in', 'troop_press' ) . '</dt><dd>' . trp_invite_status_html( $person ) . '</dd>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside.
 					?>
 				</dl>
 			</section>
@@ -303,8 +314,14 @@ function trp_profile_positions_card( $title, $assignments ) {
 				<tbody>
 				<?php foreach ( $assignments as $a ) : ?>
 					<?php
-					$dates = array();
-					if ( $a['start_date'] || $a['end_date'] ) {
+					$dates   = array();
+					$ongoing = trp_position_is_ongoing( $a['position_id'] );
+					if ( $ongoing ) {
+						// A run (not limited to terms): since when, and until when.
+						$since   = trp_profile_date( $a['start_date'] ? $a['start_date'] : $a['term_start'] );
+						/* translators: %s: date */
+						$dates[] = $a['end_date'] ? $since . ' – ' . trp_profile_date( $a['end_date'] ) : sprintf( __( 'Since %s', 'troop_press' ), $since );
+					} elseif ( $a['start_date'] || $a['end_date'] ) {
 						$dates[] = ( $a['start_date'] ? trp_profile_date( $a['start_date'] ) : '…' ) . ' – ' . ( $a['end_date'] ? trp_profile_date( $a['end_date'] ) : '…' );
 					}
 					if ( $a['note'] ) {
@@ -312,7 +329,8 @@ function trp_profile_positions_card( $title, $assignments ) {
 					}
 					?>
 					<tr>
-						<td><?php echo esc_html( trp_term_label( $a['term_start'] ) ); ?></td>
+						<?php /* <td><?php echo esc_html( trp_term_label( $a['term_start'] ) ); ?></td> */ ?>
+						<td><?php echo $ongoing ? trp_admin_render_assignment_term( $a ) : esc_html( trp_term_label( $a['term_start'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
 						<td><?php echo esc_html( trp_app_position_title( $a['position_id'] ) . ( $a['patrol_name'] ? ' – ' . $a['patrol_name'] : '' ) ); ?></td>
 						<td><?php echo esc_html( $dates ? implode( '; ', $dates ) : '' ); ?></td>
 					</tr>
@@ -454,7 +472,8 @@ function trp_profile_handle_rank() {
 	global $wpdb;
 
 	$id = isset( $_POST['roster_id'] ) ? absint( $_POST['roster_id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked below.
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) {
+	if ( ! trp_can( 'roster', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_profile_rank_' . $id );

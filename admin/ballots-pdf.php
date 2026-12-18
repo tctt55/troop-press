@@ -41,7 +41,8 @@ function trp_pdf_plain( $html ) {
  * Download the ballots as one PDF.
  */
 function trp_el_handle_pdf() {
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'por', 'view' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only download.

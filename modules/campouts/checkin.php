@@ -55,8 +55,10 @@ function trp_checkin_context( $token, $event_id ) {
 			'editable' => 'locked' !== $e['attendance_status'],
 		);
 	}
-	if ( ! current_user_can( trp_admin_capability() ) ) {
-		return new WP_Error( 'login', __( 'Log in as a TroopPress admin to open the check-in sheet.', 'troop_press' ) );
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'events', 'edit' ) ) {
+		// return new WP_Error( 'login', __( 'Log in as a TroopPress admin to open the check-in sheet.', 'troop_press' ) ); (permissions by position, 1.24.0)
+		return new WP_Error( 'login', __( 'Sign in with a position that can edit Events to open the check-in sheet.', 'troop_press' ) );
 	}
 	$e = trp_event_get( $event_id );
 	if ( ! $e ) {

@@ -158,18 +158,16 @@ function trp_patrols_data( $term_start ) {
 		),
 		ARRAY_A
 	);
+	// Was: a.term_start = %s. Now held in the term, ongoing positions too (includes/ongoing.php).
 	$held = $wpdb->get_results(
-		$wpdb->prepare(
-			"SELECT a.roster_id, a.patrol_id, pos.title, pos.abbreviation, par.title AS parent_title,
-				r.first_name, r.last_name, r.goes_by
-			FROM {$assign_t} a
-			JOIN {$pos_t} pos ON pos.id = a.position_id
-			LEFT JOIN {$pos_t} par ON par.id = pos.parent_id
-			JOIN {$roster_t} r ON r.id = a.roster_id
-			WHERE a.term_start = %s
-			ORDER BY COALESCE(par.sort_order, pos.sort_order), pos.sort_order, {$order}",
-			$term_start
-		),
+		"SELECT a.roster_id, a.patrol_id, pos.title, pos.abbreviation, par.title AS parent_title,
+			r.first_name, r.last_name, r.goes_by
+		FROM {$assign_t} a
+		JOIN {$pos_t} pos ON pos.id = a.position_id
+		LEFT JOIN {$pos_t} par ON par.id = pos.parent_id
+		JOIN {$roster_t} r ON r.id = a.roster_id
+		WHERE " . trp_assignment_in_term_sql( $term_start, 'a' ) . "
+		ORDER BY COALESCE(par.sort_order, pos.sort_order), pos.sort_order, {$order}",
 		ARRAY_A
 	);
 	// phpcs:enable

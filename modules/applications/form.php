@@ -183,7 +183,8 @@ function trp_app_handle_submit() {
 	if ( ! isset( $_POST['_trp_app_nonce'] ) || ! wp_verify_nonce( sanitize_key( $_POST['_trp_app_nonce'] ), 'trp_app_submit_' . $post_id ) ) {
 		$errors[] = __( 'The form expired. Please check your answers and submit again.', 'troop_press' );
 	}
-	if ( ! trp_app_is_open() && ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! trp_app_is_open() && ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_app_is_open() && ! trp_can( 'por', 'edit' ) ) {
 		$errors[] = __( 'Sorry, applications are closed.', 'troop_press' );
 	}
 
@@ -436,7 +437,8 @@ function trp_app_shortcode() {
 	if ( ! $post_id ) {
 		return '';
 	}
-	$is_admin = current_user_can( trp_admin_capability() );
+	// $is_admin = current_user_can( trp_admin_capability() ); (permissions by position, 1.24.0)
+	$is_admin = trp_can( 'por', 'edit' );
 	$term     = trp_app_term();
 
 	ob_start();

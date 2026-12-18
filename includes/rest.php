@@ -25,7 +25,8 @@ function trp_rest_routes() {
 			'methods'             => 'GET',
 			'callback'            => 'trp_rest_roster',
 			'permission_callback' => function () {
-				return current_user_can( trp_admin_capability() );
+				// return current_user_can( trp_admin_capability() ); (permissions by position, 1.24.0)
+				return trp_can( 'roster', 'view' ) && trp_can_personal();
 			},
 			'args'                => array(
 				'type'   => array(

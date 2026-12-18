@@ -41,7 +41,8 @@ function trp_ab_menu() {
 		'trp-' . key( trp_admin_entities() ),
 		__( 'Bulk Assign', 'troop_press' ),
 		__( 'Bulk Assign', 'troop_press' ),
-		trp_admin_capability(),
+		// trp_admin_capability(), (permissions by position, 1.24.0)
+		trp_cap( 'por' ),
 		TRP_AB_SLUG,
 		'trp_ab_render_page'
 	);
@@ -131,8 +132,10 @@ function trp_ab_get_assignment( $id, $term ) {
 	global $wpdb;
 	$a = $wpdb->prefix . 'trp_assignments';
 	$r = $wpdb->prefix . 'trp_roster';
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	return $wpdb->get_row( $wpdb->prepare( "SELECT a.*, r.first_name, r.last_name, r.goes_by FROM {$a} a JOIN {$r} r ON r.id = a.roster_id WHERE a.id = %d AND a.term_start = %s", $id, $term ), ARRAY_A );
+	// return $wpdb->get_row( $wpdb->prepare( "SELECT a.*, r.first_name, r.last_name, r.goes_by FROM {$a} a JOIN {$r} r ON r.id = a.roster_id WHERE a.id = %d AND a.term_start = %s", $id, $term ), ARRAY_A );
+	// Held in the term: a position not limited to terms counts in every term of its run (includes/ongoing.php).
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+	return $wpdb->get_row( $wpdb->prepare( "SELECT a.*, r.first_name, r.last_name, r.goes_by FROM {$a} a JOIN {$r} r ON r.id = a.roster_id WHERE a.id = %d AND ", $id ) . trp_assignment_in_term_sql( $term, 'a' ), ARRAY_A );
 }
 
 function trp_ab_display_name( $row ) {
@@ -161,7 +164,12 @@ function trp_ab_card_html( $a, $use_patrol ) {
 	if ( $a['note'] ) {
 		$extras[] = $a['note'];
 	}
-	if ( $a['start_date'] || $a['end_date'] ) {
+	if ( trp_position_is_ongoing( $a['position_id'] ) ) {
+		// A run (not limited to terms): since when, and until when if it has ended.
+		$since    = $a['start_date'] ? $a['start_date'] : $a['term_start'];
+		/* translators: %s: date */
+		$extras[] = $a['end_date'] ? mysql2date( 'M Y', $since ) . ' – ' . mysql2date( 'M j, Y', $a['end_date'] ) : sprintf( __( 'Since %s', 'troop_press' ), mysql2date( 'M Y', $since ) );
+	} elseif ( $a['start_date'] || $a['end_date'] ) {
 		$extras[] = ( $a['start_date'] ? trp_ab_short_date( $a['start_date'] ) : '' ) . ' – ' . ( $a['end_date'] ? trp_ab_short_date( $a['end_date'] ) : '' );
 	}
 
@@ -205,8 +213,9 @@ function trp_ab_fail( $message = '' ) {
 function trp_ab_check( $term, $position_id, $roster_id, $start, $end, $id ) {
 	global $wpdb;
 	$a = $wpdb->prefix . 'trp_assignments';
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	if ( $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$a} WHERE term_start = %s AND position_id = %d AND roster_id = %d AND id <> %d", $term, $position_id, $roster_id, $id ) ) ) {
+	// if ( $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$a} WHERE term_start = %s AND position_id = %d AND roster_id = %d AND id <> %d", $term, $position_id, $roster_id, $id ) ) ) {
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+	if ( $wpdb->get_var( $wpdb->prepare( "SELECT a.id FROM {$a} a WHERE a.position_id = %d AND a.roster_id = %d AND a.id <> %d AND ", $position_id, $roster_id, $id ) . trp_assignment_in_term_sql( $term, 'a' ) ) ) {
 		return __( 'That scout already holds this position in this term.', 'troop_press' );
 	}
 	$errors = trp_admin_validate_assignment(
@@ -225,7 +234,8 @@ function trp_ab_ajax() {
 	global $wpdb;
 
 	check_ajax_referer( 'trp_board', 'nonce' );
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'por', 'edit' ) ) {
 		wp_send_json_error( null, 403 );
 	}
 
@@ -283,6 +293,27 @@ function trp_ab_ajax() {
 			if ( ! $row ) {
 				trp_ab_fail();
 			}
+			// A run (position not limited to terms) that began before this term keeps its
+			// earlier terms: it ends before this term and a new one starts here (includes/ongoing.php).
+			if ( trp_position_is_ongoing( $row['position_id'] ) && $row['term_start'] < $term ) {
+				$error = trp_ab_check( $term, $position, (int) $row['roster_id'], '', '', 0 );
+				if ( $error ) {
+					trp_ab_fail( $error );
+				}
+				$data = array(
+					'term_start'  => $term,
+					'roster_id'   => (int) $row['roster_id'],
+					'position_id' => $position,
+					'patrol_id'   => $row['patrol_id'] ? (int) $row['patrol_id'] : null,
+					'note'        => $row['note'],
+					'sort_order'  => 0,
+				);
+				if ( ! trp_assignment_leave_term( $row, $term ) || ! $wpdb->insert( $assign, $data ) ) {
+					trp_ab_fail();
+				}
+				$new = trp_ab_get_assignment( (int) $wpdb->insert_id, $term );
+				wp_send_json_success( array( 'html' => trp_ab_card_html( $new, trp_ab_position_uses_patrol( $position ) ) ) );
+			}
 			$error = trp_ab_check( $term, $position, (int) $row['roster_id'], (string) $row['start_date'], (string) $row['end_date'], $id );
 			if ( $error ) {
 				trp_ab_fail( $error );
@@ -298,7 +329,9 @@ function trp_ab_ajax() {
 
 		case 'remove':
 			$row = trp_ab_get_assignment( $id, $term );
-			if ( ! $row || ! $wpdb->delete( $assign, array( 'id' => $id ), array( '%d' ) ) ) {
+			// if ( ! $row || ! $wpdb->delete( $assign, array( 'id' => $id ), array( '%d' ) ) ) {
+			// A run (position not limited to terms) that began earlier ends before this term instead (includes/ongoing.php).
+			if ( ! $row || ! trp_assignment_leave_term( $row, $term ) ) {
 				trp_ab_fail();
 			}
 			/* translators: %s: name */
@@ -322,7 +355,8 @@ function trp_ab_ajax() {
 		case 'order':
 			$ids = isset( $_POST['ids'] ) ? array_map( 'absint', (array) wp_unslash( $_POST['ids'] ) ) : array();
 			foreach ( array_values( $ids ) as $i => $aid ) {
-				$wpdb->query( $wpdb->prepare( "UPDATE {$assign} SET sort_order = %d WHERE id = %d AND term_start = %s AND position_id = %d", $i + 1, $aid, $term, $position ) );
+				// $wpdb->query( $wpdb->prepare( "UPDATE {$assign} SET sort_order = %d WHERE id = %d AND term_start = %s AND position_id = %d", $i + 1, $aid, $term, $position ) );
+				$wpdb->query( $wpdb->prepare( "UPDATE {$assign} a SET a.sort_order = %d WHERE a.id = %d AND a.position_id = %d AND ", $i + 1, $aid, $position ) . trp_assignment_in_term_sql( $term, 'a' ) );
 			}
 			wp_send_json_success();
 			break;
@@ -331,7 +365,8 @@ function trp_ab_ajax() {
 			// Back to name order: sort_order 0 lets the name sort setting decide.
 			$ids = isset( $_POST['positions'] ) ? array_filter( array_map( 'absint', (array) wp_unslash( $_POST['positions'] ) ) ) : array();
 			foreach ( $ids as $pid ) {
-				$wpdb->query( $wpdb->prepare( "UPDATE {$assign} SET sort_order = 0 WHERE term_start = %s AND position_id = %d", $term, $pid ) );
+				// $wpdb->query( $wpdb->prepare( "UPDATE {$assign} SET sort_order = 0 WHERE term_start = %s AND position_id = %d", $term, $pid ) );
+				$wpdb->query( $wpdb->prepare( "UPDATE {$assign} a SET a.sort_order = 0 WHERE a.position_id = %d AND ", $pid ) . trp_assignment_in_term_sql( $term, 'a' ) );
 			}
 			wp_send_json_success();
 			break;
@@ -347,7 +382,8 @@ add_action( 'wp_ajax_trp_board', 'trp_ab_ajax' );
 function trp_ab_handle_copy() {
 	global $wpdb;
 
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'por', 'edit' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
 	}
 	check_admin_referer( 'trp_board_copy' );
@@ -373,7 +409,7 @@ function trp_ab_handle_copy() {
 			"SELECT a.roster_id, a.position_id, a.patrol_id, a.note, a.sort_order
 			FROM {$assign} a
 			JOIN {$roster} r ON r.id = a.roster_id AND r.status = 'active'
-			JOIN {$positions} p ON p.id = a.position_id AND p.is_active = 1
+			JOIN {$positions} p ON p.id = a.position_id AND p.is_active = 1 AND p.ongoing = 0
 			WHERE a.term_start = %s
 			ORDER BY a.sort_order, a.id",
 			$from
@@ -738,7 +774,8 @@ function trp_ab_list( $position, $cards ) {
 function trp_ab_render_page() {
 	global $wpdb;
 
-	if ( ! current_user_can( trp_admin_capability() ) ) {
+	// if ( ! current_user_can( trp_admin_capability() ) ) { (permissions by position, 1.24.0)
+	if ( ! trp_can( 'por', 'view' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'troop_press' ), 403 );
 	}
 
@@ -755,14 +792,12 @@ function trp_ab_render_page() {
 
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$all_positions = $wpdb->get_results( "SELECT id, parent_id, title, abbreviation, category, allows_multiple, is_active FROM {$positions_t} ORDER BY sort_order, title", ARRAY_A );
+	// Was: WHERE a.term_start = %s. Now held in the term, ongoing runs included (includes/ongoing.php).
 	$assignments   = $wpdb->get_results(
-		$wpdb->prepare(
-			"SELECT a.*, r.first_name, r.last_name, r.goes_by
-			FROM {$assign_t} a JOIN {$roster_t} r ON r.id = a.roster_id
-			WHERE a.term_start = %s
-			ORDER BY a.sort_order, {$name_order}",
-			$term_id
-		),
+		"SELECT a.*, r.first_name, r.last_name, r.goes_by
+		FROM {$assign_t} a JOIN {$roster_t} r ON r.id = a.roster_id
+		WHERE " . trp_assignment_in_term_sql( $term_id, 'a' ) . "
+		ORDER BY a.sort_order, {$name_order}",
 		ARRAY_A
 	);
 	// $people = $wpdb->get_results( "SELECT r.id, r.first_name, r.last_name, r.goes_by, r.status FROM {$roster_t} r WHERE r.member_type = 'youth' ORDER BY {$name_order}", ARRAY_A );

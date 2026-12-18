@@ -580,7 +580,8 @@ function trp_porh_apply( $rows, $choices ) {
 	foreach ( $wpdb->get_results( "SELECT term_start, roster_id FROM {$P}trp_patrol_members", ARRAY_A ) as $m ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$in_patrol[ $m['term_start'] . '|' . $m['roster_id'] ] = true;
 	}
-	$order = array();
+	$order         = array();
+	$merge_ongoing = array(); // Ongoing positions that got term rows (merged into runs at the end).
 	foreach ( $rows as $r ) {
 		$rid = $who[ trp_dk_norm( $r['name'] ) ];
 		$key = trp_porh_strip( $r['position'] );
@@ -615,6 +616,13 @@ function trp_porh_apply( $rows, $choices ) {
 			++$result['existing'];
 			continue;
 		}
+		// Positions not limited to terms: a run covering the term is already there; otherwise the
+		// term is added (closed at the term's end if it is past) and joined into runs below (includes/ongoing.php).
+		$ongoing = trp_position_is_ongoing( $pid );
+		if ( $ongoing && $wpdb->get_var( $wpdb->prepare( "SELECT a.id FROM {$P}trp_assignments a WHERE a.roster_id = %d AND a.position_id = %d AND ", $rid, $pid ) . trp_assignment_in_term_sql( $r['term'], 'a' ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+			++$result['existing'];
+			continue;
+		}
 		$order[ $r['term'] . '|' . $pid ] = isset( $order[ $r['term'] . '|' . $pid ] ) ? $order[ $r['term'] . '|' . $pid ] + 1 : 0;
 		if ( $wpdb->insert(
 			$P . 'trp_assignments',
@@ -625,10 +633,14 @@ function trp_porh_apply( $rows, $choices ) {
 				'patrol_id'   => $patrol ? $patrol : null,
 				'note'        => $note ? mb_substr( implode( ' · ', $note ), 0, 150 ) : null,
 				'sort_order'  => $order[ $r['term'] . '|' . $pid ],
+				'end_date'    => $ongoing && $r['term'] < trp_term_current()['start'] ? trp_term_for_date( $r['term'] )['end'] : null,
 			)
 		) ) {
 			$have[ $k ] = true;
 			++$result['assigned'];
+			if ( $ongoing ) {
+				$merge_ongoing[ $pid ] = true;
+			}
 		} else {
 			/* translators: 1: line, 2: error */
 			$result['errors'][] = sprintf( __( 'Line %1$d: %2$s', 'troop_press' ), $r['line'], $wpdb->last_error );
@@ -647,6 +659,10 @@ function trp_porh_apply( $rows, $choices ) {
 				++$result['members'];
 			}
 		}
+	}
+	// Terms added to positions not limited to terms join the runs next to them.
+	foreach ( array_keys( $merge_ongoing ) as $pid ) {
+		trp_ongoing_merge( $pid, true );
 	}
 	return $result;
 }

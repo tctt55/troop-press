@@ -356,7 +356,8 @@ function trp_event_shortcode( $atts ) {
 	$past   = ( $e['end_date'] ? $e['end_date'] : $e['start_date'] ) < current_time( 'Y-m-d' );
 	$people = trp_er_people( $e );
 	$board  = trp_er_board( $e );
-	$admin  = current_user_can( trp_admin_capability() );
+	// $admin  = current_user_can( trp_admin_capability() ); (permissions by position, 1.24.0)
+	$admin  = trp_can( 'events', 'edit' );
 	$viewer = trp_can_view();
 	$back   = '' !== trim( $atts['campouts'] ) ? ( preg_match( '#^https?://#i', $atts['campouts'] ) ? $atts['campouts'] : home_url( '/' . ltrim( $atts['campouts'], '/' ) ) ) : '';
 	$where  = implode( ' · ', array_filter( array( trim( (string) $e['location'] ), trim( (string) $e['city_state'] ) ) ) );
