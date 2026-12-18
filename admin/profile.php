@@ -192,6 +192,20 @@ function trp_profile_render( $key, $entity, $id ) {
 					if ( ! $personal ) {
 						unset( $items[ __( 'Date of birth', 'troop_press' ) ] );
 					}
+					// Left the unit (1.27.0): "March 3, 2026 · Transferred to another unit · Troop 1000".
+					if ( trp_date_left( $person ) ) {
+						$why = trp_left_reasons();
+						$items[ __( 'Date left', 'troop_press' ) ] = implode(
+							' · ',
+							array_filter(
+								array(
+									trp_profile_date( $person['date_left'] ),
+									$person['left_reason'] ? ( isset( $why[ $person['left_reason'] ] ) ? $why[ $person['left_reason'] ] : $person['left_reason'] ) : '',
+									(string) $person['left_note'],
+								)
+							)
+						);
+					}
 					// From the my.scouting Roster Report import (admin/import-my-scouting.php).
 					if ( $person['reg_expires'] || $person['reg_status'] ) {
 						$items[ __( 'Registration', 'troop_press' ) ] = trim( ( $person['reg_expires'] ? sprintf( /* translators: %s: date */ __( 'expires %s', 'troop_press' ), trp_profile_date( $person['reg_expires'] ) ) : '' ) . ( $person['reg_status'] ? ' · ' . $person['reg_status'] : '' ), ' ·' );

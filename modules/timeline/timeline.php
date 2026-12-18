@@ -307,6 +307,22 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 	$levels = array_keys( $ranks );
 	$top    = $earned ? max( array_keys( $earned ) ) : null;
 	$joined = $p['date_joined'] && '0000-00-00' !== $p['date_joined'] ? $p['date_joined'] : null;
+	// Left the unit (not Active, last day recorded): patrols and positions stop there,
+	// and nothing after it is drawn as theirs (1.27.0).
+	$left = trp_date_left( $p );
+	if ( $left ) {
+		foreach ( array( 'patrols', 'positions' ) as $kind ) {
+			$kept = array();
+			foreach ( $d[ $kind ] as $item ) {
+				if ( $item['start'] > $left ) {
+					continue;
+				}
+				$item['end'] = min( $item['end'], $left );
+				$kept[]      = $item;
+			}
+			$d[ $kind ] = $kept;
+		}
+	}
 	$name   = function ( $level ) use ( $ranks ) {
 		return isset( $ranks[ $level ] ) ? $ranks[ $level ] : '#' . $level;
 	};
@@ -350,7 +366,7 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 	}
 	$first = min( $starts );
 	$t0    = substr( $first, 5, 2 ) >= '07' ? substr( $first, 0, 4 ) . '-07-01' : substr( $first, 0, 4 ) . '-01-01';
-	$ends  = array_merge( array( $today ), wp_list_pluck( $d['events'], 'date' ), wp_list_pluck( $d['patrols'], 'end' ), wp_list_pluck( $d['positions'], 'end' ), $future ? array( end( $future )['to'] ) : array() );
+	$ends  = array_merge( array( $today ), $left ? array( $left ) : array(), wp_list_pluck( $d['events'], 'date' ), wp_list_pluck( $d['patrols'], 'end' ), wp_list_pluck( $d['positions'], 'end' ), $future ? array( end( $future )['to'] ) : array() );
 	$t1    = gmdate( 'Y-m-01', strtotime( max( $ends ) . ' +3 months UTC' ) );
 	$span  = strtotime( $t1 ) - strtotime( $t0 );
 	$x     = function ( $date ) use ( $t0, $span ) {
@@ -414,6 +430,9 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 		/* translators: %s: date */
 		$html .= $mark( 'trp-tl-join', 'left:' . $x( $joined ) . '%', sprintf( __( 'Joined %s', 'troop_press' ), trp_timeline_day( $joined ) ) );
 	}
+	if ( $left ) {
+		$html .= $mark( 'trp-tl-join is-left', 'left:' . $x( $left ) . '%', trp_left_text( $p ) );
+	}
 	foreach ( $d['patrols'] as $pt ) {
 		list( $cls, $style ) = $term( $pt['start'], $pt['end'] );
 		/* translators: 1: patrol, 2: dates */
@@ -429,7 +448,9 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 		$next  = isset( $list[ $i + 1 ] ) ? $earned[ $list[ $i + 1 ] ] : null;
 		// $to    = $next ? $next : ( $project || 'active' === $p['status'] ? $today : $earned[ $level ] );
 		// The top rank (Eagle) is held for life: it runs to today whatever the status.
-		$to    = $next ? $next : ( $project || 'active' === $p['status'] || max( $levels ) === $level ? $today : $earned[ $level ] );
+		// $to    = $next ? $next : ( $project || 'active' === $p['status'] || max( $levels ) === $level ? $today : $earned[ $level ] );
+		// Someone who left: their last rank runs to the day they left (1.27.0).
+		$to    = $next ? $next : ( $project || 'active' === $p['status'] || max( $levels ) === $level ? $today : ( $left && $left > $earned[ $level ] ? $left : $earned[ $level ] ) );
 		$days  = (int) round( ( strtotime( $to ) - strtotime( $earned[ $level ] ) ) / DAY_IN_SECONDS );
 		$tip   = $next
 			/* translators: 1: rank, 2: date, 3: days, 4: next rank */

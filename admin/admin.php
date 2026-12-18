@@ -1345,8 +1345,85 @@ function trp_admin_roster_assets() {
 				'alumni'  => __( 'Alumni', 'troop_press' ),
 				'inactive' => __( 'Inactive', 'troop_press' ),
 				'cancel'  => __( 'Cancel', 'troop_press' ),
+				// Leaving: date, reason, note (1.27.0).
+				'today'   => current_time( 'Y-m-d' ),
+				'reasons' => trp_left_reasons(),
+				/* translators: %s: name */
+				'leftQ'   => __( '%s is leaving. When, and why?', 'troop_press' ),
+				'leftDate' => __( 'Last day', 'troop_press' ),
+				'leftWhy' => __( 'Reason', 'troop_press' ),
+				'leftNote' => __( 'Note (e.g. which troop)', 'troop_press' ),
+				'none'    => __( '— None —', 'troop_press' ),
+				'save'    => __( 'Save', 'troop_press' ),
+				'skip'    => __( 'Skip', 'troop_press' ),
 			)
 		) . ';
+/* Someone being switched off: their last day, reason and note. Calls done( { date_left, left_reason, left_note } | {} for Skip | null for Cancel ). */
+function trpAskLeft( name, done ) {
+	var d = document.createElement( "dialog" );
+	d.className = "trp-eagle-ask trp-left-ask";
+	var p = document.createElement( "p" );
+	p.textContent = trpRoster.leftQ.replace( "%s", name );
+	d.appendChild( p );
+	function field( label, input ) {
+		var w = document.createElement( "p" ), l = document.createElement( "label" );
+		l.textContent = label;
+		l.style.display = "block";
+		l.style.fontWeight = "600";
+		l.appendChild( input );
+		input.style.display = "block";
+		input.style.marginTop = "4px";
+		input.style.width = "100%";
+		w.appendChild( l );
+		d.appendChild( w );
+		return input;
+	}
+	var date = document.createElement( "input" );
+	date.type = "date";
+	date.value = trpRoster.today;
+	date.max = trpRoster.today;
+	field( trpRoster.leftDate, date );
+	var why = document.createElement( "select" );
+	why.appendChild( new Option( trpRoster.none, "" ) );
+	Object.keys( trpRoster.reasons ).forEach( function ( k ) { why.appendChild( new Option( trpRoster.reasons[ k ], k ) ); } );
+	field( trpRoster.leftWhy, why );
+	var note = document.createElement( "input" );
+	note.type = "text";
+	note.maxLength = 150;
+	field( trpRoster.leftNote, note );
+	var bar = document.createElement( "p" );
+	bar.className = "trp-eagle-ask-buttons";
+	[ [ "save", "button button-primary" ], [ "skip", "button" ], [ "cancel", "button-link" ] ].forEach( function ( b ) {
+		var btn = document.createElement( "button" );
+		btn.type = "button";
+		btn.className = b[1];
+		btn.textContent = trpRoster[ b[0] ];
+		btn.addEventListener( "click", function () { d.close( b[0] ); } );
+		bar.appendChild( btn );
+	} );
+	d.appendChild( bar );
+	d.addEventListener( "close", function () {
+		var v = d.returnValue;
+		d.remove();
+		if ( "save" === v ) {
+			done( { date_left: date.value, left_reason: why.value, left_note: note.value } );
+		} else {
+			done( "skip" === v ? {} : null ); // Escape key: Cancel.
+		}
+	} );
+	document.body.appendChild( d );
+	d.showModal();
+	date.focus();
+}
+/* Ask when and why, then save; Cancel turns the switch back on. */
+function trpLeave( box, offStatus ) {
+	box.disabled = true;
+	trpAskLeft( box.dataset.name || "", function ( left ) {
+		box.disabled = false;
+		if ( ! left ) { box.checked = true; return; }
+		trpSaveActive( box, offStatus, left );
+	} );
+}
 /* An Eagle being switched off: Alumni, Inactive or Cancel. Calls done( "alumni" | "inactive" | null ). */
 function trpAskEagle( name, done ) {
 	var d = document.createElement( "dialog" );
@@ -1380,18 +1457,24 @@ document.addEventListener( "change", function ( e ) {
 		trpAskEagle( box.dataset.name || "", function ( choice ) {
 			box.disabled = false;
 			if ( ! choice ) { box.checked = true; return; } // Cancel: still active.
-			trpSaveActive( box, choice );
+			// trpSaveActive( box, choice );
+			trpLeave( box, choice );
 		} );
+		return;
+	}
+	if ( ! box.checked && typeof HTMLDialogElement !== "undefined" ) {
+		trpLeave( box, "inactive" );
 		return;
 	}
 	trpSaveActive( box, box.checked ? "" : "inactive" );
 } );
-function trpSaveActive( box, offStatus ) {
+function trpSaveActive( box, offStatus, left ) {
 	box.disabled = true;
 	var row = box.closest( "tr" );
 	if ( row ) { row.classList.toggle( "trp-row-inactive", ! box.checked ); }
 	// var body = new URLSearchParams( { action: "trp_toggle_active", nonce: trpRoster.nonce, id: box.dataset.id, active: box.checked ? "1" : "0" } );
 	var body = new URLSearchParams( { action: "trp_toggle_active", nonce: trpRoster.nonce, id: box.dataset.id, active: box.checked ? "1" : "0", off_status: offStatus } );
+	Object.keys( left || {} ).forEach( function ( k ) { body.append( k, left[ k ] ); } );
 	fetch( ajaxurl, { method: "POST", credentials: "same-origin", body: body } )
 		.then( function ( r ) { return r.json(); } )
 		.then( function ( res ) {
@@ -1428,16 +1511,21 @@ function trp_admin_ajax_toggle_active() {
 	$off    = isset( $_POST['off_status'] ) && 'alumni' === $_POST['off_status'] ? 'alumni' : 'inactive';
 	$status = isset( $_POST['active'] ) && '1' === $_POST['active'] ? 'active' : $off;
 
-	$updated = $wpdb->update(
-		$wpdb->prefix . 'trp_roster',
-		array(
-			'status'     => $status,
-			'updated_at' => current_time( 'mysql', true ),
-		),
-		array( 'id' => $id ),
-		array( '%s', '%s' ),
-		array( '%d' )
+	$data = array(
+		'status'     => $status,
+		'updated_at' => current_time( 'mysql', true ),
 	);
+	// Leaving: last day, reason and note, when given (blank: Skip).
+	$left = isset( $_POST['date_left'] ) ? sanitize_text_field( wp_unslash( $_POST['date_left'] ) ) : '';
+	$day  = '' !== $left ? DateTime::createFromFormat( '!Y-m-d', $left ) : false;
+	if ( 'active' !== $status && $day && $day->format( 'Y-m-d' ) === $left ) {
+		$reason              = isset( $_POST['left_reason'] ) ? sanitize_key( wp_unslash( $_POST['left_reason'] ) ) : '';
+		$data['date_left']   = $left;
+		$data['left_reason'] = isset( trp_left_reasons()[ $reason ] ) ? $reason : null;
+		$data['left_note']   = isset( $_POST['left_note'] ) && '' !== trim( wp_unslash( $_POST['left_note'] ) ) ? mb_substr( sanitize_text_field( wp_unslash( $_POST['left_note'] ) ), 0, 150 ) : null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized.
+	}
+	// $updated = $wpdb->update( $wpdb->prefix . 'trp_roster', array( 'status' => $status, 'updated_at' => ... ), array( 'id' => $id ), array( '%s', '%s' ), array( '%d' ) );
+	$updated = $wpdb->update( $wpdb->prefix . 'trp_roster', $data, array( 'id' => $id ), null, array( '%d' ) );
 	if ( ! $id || ! $updated ) {
 		wp_send_json_error();
 	}

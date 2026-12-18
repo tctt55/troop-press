@@ -33,7 +33,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.23.0' ); // 1.23.0: Eagle "done, no date" flags; every Eagle linked to the roster.
 // define( 'TRP_DB_VERSION', '1.24.0' ); // 1.24.0: permissions by position (trp_position_access, positions.hide_personal, trp_invites).
 // define( 'TRP_DB_VERSION', '1.25.0' ); // 1.25.0: positions.ongoing (not limited to terms); adult assignments become runs.
-define( 'TRP_DB_VERSION', '1.26.0' ); // 1.26.0: trp_join_plans (Join page: emailed plans).
+// define( 'TRP_DB_VERSION', '1.26.0' ); // 1.26.0: trp_join_plans (Join page: emailed plans).
+define( 'TRP_DB_VERSION', '1.27.0' ); // 1.27.0: roster date_left, left_reason, left_note.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -83,6 +84,9 @@ function trp_create_tables() {
   school varchar(150) DEFAULT NULL,
   grad_year smallint(5) unsigned DEFAULT NULL,
   date_joined date DEFAULT NULL,
+  date_left date DEFAULT NULL,
+  left_reason varchar(20) DEFAULT NULL,
+  left_note varchar(150) DEFAULT NULL,
   wp_user_id bigint(20) unsigned DEFAULT NULL,
   reg_expires date DEFAULT NULL,
   reg_status varchar(40) DEFAULT NULL,

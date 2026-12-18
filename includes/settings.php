@@ -162,6 +162,61 @@ function trp_unit_types() {
 }
 
 /**
+ * Why someone left the unit (roster: left_reason, with date_left; 1.27.0).
+ *
+ * @return array key => label
+ */
+function trp_left_reasons() {
+	return apply_filters(
+		'trp_left_reasons',
+		array(
+			'transferred' => __( 'Transferred to another unit', 'troop_press' ),
+			'moved'       => __( 'Moved away', 'troop_press' ),
+			'aged_out'    => __( 'Aged out', 'troop_press' ),
+			'dropped'     => __( 'Stopped coming', 'troop_press' ),
+			'other'       => __( 'Other', 'troop_press' ),
+		)
+	);
+}
+
+/**
+ * When and why someone left, as one line: "Left March 3, 2026 · Transferred
+ * to another unit · Troop 1000". '' when no date is recorded or they are Active
+ * (a date left from before they came back is kept, but not used).
+ *
+ * @param array $person Roster row (status, date_left, left_reason, left_note).
+ * @return string
+ */
+function trp_left_text( $person ) {
+	$left = trp_date_left( $person );
+	if ( ! $left ) {
+		return '';
+	}
+	$reasons = trp_left_reasons();
+	$parts   = array( sprintf( /* translators: %s: date */ __( 'Left %s', 'troop_press' ), mysql2date( get_option( 'date_format' ), $left ) ) );
+	if ( ! empty( $person['left_reason'] ) ) {
+		$parts[] = isset( $reasons[ $person['left_reason'] ] ) ? $reasons[ $person['left_reason'] ] : $person['left_reason'];
+	}
+	if ( ! empty( $person['left_note'] ) ) {
+		$parts[] = $person['left_note'];
+	}
+	return implode( ' · ', $parts );
+}
+
+/**
+ * The date someone left, if they are not Active and one is recorded.
+ *
+ * @param array $person Roster row.
+ * @return string|null Y-m-d
+ */
+function trp_date_left( $person ) {
+	if ( empty( $person['date_left'] ) || '0000-00-00' === $person['date_left'] || ( isset( $person['status'] ) && 'active' === $person['status'] ) ) {
+		return null;
+	}
+	return $person['date_left'];
+}
+
+/**
  * e.g. "Troop 55", or just "Troop" if no number is set.
  *
  * @return string

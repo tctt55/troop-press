@@ -143,6 +143,22 @@ function trp_admin_entities() {
 					'label' => __( 'Date joined', 'troop_press' ),
 					'type'  => 'date',
 				),
+				'date_left'   => array(
+					'label'       => __( 'Date left', 'troop_press' ),
+					'type'        => 'date',
+					'description' => __( 'For someone no longer Active: their last day. Ranks, patrols and positions on their timeline stop here. Kept, but not used, if they become Active again.', 'troop_press' ),
+				),
+				'left_reason' => array(
+					'label'      => __( 'Reason left', 'troop_press' ),
+					'type'       => 'select',
+					'options_cb' => 'trp_left_reasons',
+				),
+				'left_note'   => array(
+					'label'       => __( 'Note', 'troop_press' ),
+					'type'        => 'text',
+					'max'         => 150,
+					'description' => __( 'e.g. which troop they transferred to.', 'troop_press' ),
+				),
 				'wp_user_id'  => array(
 					'label'       => __( 'Website user', 'troop_press' ),
 					'type'        => 'rel',
@@ -847,7 +863,9 @@ function trp_roster_eagle_sql( $alias = 'r' ) {
 function trp_admin_render_active_toggle( $item ) {
 	return sprintf(
 		// '<label class="trp-switch"><input type="checkbox" role="switch" class="trp-active-toggle" data-id="%d"%s aria-label="%s"><span class="trp-switch-track" aria-hidden="true"></span></label>',
-		'<label class="trp-switch"><input type="checkbox" role="switch" class="trp-active-toggle" data-id="%d"%s' . ( ! empty( $item['is_eagle'] ) ? ' data-eagle="1" data-name="' . esc_attr( trim( ( $item['goes_by'] ? $item['goes_by'] : $item['first_name'] ) . ' ' . $item['last_name'] ) ) . '"' : '' ) . ' aria-label="%s"><span class="trp-switch-track" aria-hidden="true"></span></label>',
+		// '<label class="trp-switch"><input type="checkbox" role="switch" class="trp-active-toggle" data-id="%d"%s' . ( ! empty( $item['is_eagle'] ) ? ' data-eagle="1" data-name="' . esc_attr( trim( ( $item['goes_by'] ? $item['goes_by'] : $item['first_name'] ) . ' ' . $item['last_name'] ) ) . '"' : '' ) . ' aria-label="%s"><span class="trp-switch-track" aria-hidden="true"></span></label>',
+		// Everyone has data-name now: switching anyone off asks when and why they left (1.27.0).
+		'<label class="trp-switch"><input type="checkbox" role="switch" class="trp-active-toggle" data-id="%d"%s' . ( ! empty( $item['is_eagle'] ) ? ' data-eagle="1"' : '' ) . ' data-name="' . str_replace( '%', '%%', esc_attr( trim( ( $item['goes_by'] ? $item['goes_by'] : $item['first_name'] ) . ' ' . $item['last_name'] ) ) ) . '" aria-label="%s"><span class="trp-switch-track" aria-hidden="true"></span></label>',
 		(int) $item['id'],
 		checked( 'active', $item['status'], false ),
 		/* translators: %s: person's name */
