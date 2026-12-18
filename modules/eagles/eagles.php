@@ -25,11 +25,15 @@ define( 'TRP_EAGLES_URL', plugin_dir_url( __FILE__ ) );
  */
 function trp_eagles_nest_data( $order = 'desc' ) {
 	global $wpdb;
-	$table = trp_eagles_table();
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	$rows = $wpdb->get_results( "SELECT id, first_name, middle_name, last_name, suffix, goes_by, unit, eagle_bor, eagle_year, photo_id, photo_url, deceased FROM {$table} WHERE life_for_life = 0 AND ( eagle_bor IS NOT NULL OR eagle_year IS NOT NULL )", ARRAY_A );
+	// $table = trp_eagles_table();
+	// $rows = $wpdb->get_results( "SELECT id, first_name, middle_name, last_name, suffix, goes_by, unit, eagle_bor, eagle_year, photo_id, photo_url, deceased FROM {$table} WHERE life_for_life = 0 AND ( eagle_bor IS NOT NULL OR eagle_year IS NOT NULL )", ARRAY_A );
+	// 1.23.0: names from the roster and board dates from the rank history (joined).
+	$rows = $wpdb->get_results( trp_eagle_select_sql( 'e.life_for_life = 0' ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- no input.
 	$by   = array();
 	foreach ( (array) $rows as $e ) {
+		if ( empty( $e['eagle_bor'] ) && empty( $e['eagle_year'] ) ) {
+			continue;
+		}
 		$year          = $e['eagle_bor'] ? (int) substr( $e['eagle_bor'], 0, 4 ) : (int) $e['eagle_year'];
 		$by[ $year ][] = $e;
 	}

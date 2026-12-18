@@ -29,7 +29,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.19.0' ); // 1.19.0: trp_new_scouts (New Scouts dashboard).
 // define( 'TRP_DB_VERSION', '1.20.0' ); // 1.20.0: events.description, events.hidden_roles.
 // define( 'TRP_DB_VERSION', '1.21.0' ); // 1.21.0: trp_email_log (notification emails).
-define( 'TRP_DB_VERSION', '1.22.0' ); // 1.22.0: trp_expenses (expense reviews).
+// define( 'TRP_DB_VERSION', '1.22.0' ); // 1.22.0: trp_expenses (expense reviews).
+define( 'TRP_DB_VERSION', '1.23.0' ); // 1.23.0: Eagle "done, no date" flags; every Eagle linked to the roster.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -601,6 +602,12 @@ function trp_maybe_upgrade() {
 	// 1.12.0: Patrol Assistant Scoutmaster (adult, assigned to a patrol).
 	if ( $installed && version_compare( $installed, '1.12.0', '<' ) ) {
 		trp_add_pasm_position();
+	}
+
+	// 1.23.0: every Eagle row is linked to a roster person (older Eagles are
+	// added as alumni); names, school and board dates are read from the roster.
+	if ( $installed && version_compare( $installed, '1.23.0', '<' ) && function_exists( 'trp_eagle_upgrade_roster_link' ) ) {
+		trp_eagle_upgrade_roster_link();
 	}
 
 	update_option( 'trp_db_version', TRP_DB_VERSION );
