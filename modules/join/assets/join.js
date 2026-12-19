@@ -126,6 +126,18 @@
 		}
 		update();
 	} );
+	// The birthday box starts empty (so nobody gets a plan for a date they never chose);
+	// clicking into it fills today's date 11 years ago, so the calendar opens on that year.
+	var dob = check.elements.dob;
+	function startDob() {
+		if ( dob && ! dob.value && dob.getAttribute( 'data-tj-start' ) ) {
+			dob.value = dob.getAttribute( 'data-tj-start' );
+		}
+	}
+	if ( dob ) {
+		dob.addEventListener( 'pointerdown', startDob );
+		dob.addEventListener( 'focus', startDob );
+	}
 	check.addEventListener( 'submit', function ( e ) {
 		e.preventDefault();
 	} );

@@ -304,6 +304,12 @@ function trp_join_render_input( $name, $id, $f, $value ) {
 	if ( '' !== $f[2] ) {
 		echo '<p class="description">' . esc_html( $f[2] ) . '</p>';
 	}
+	// How to break lines (modules/join/join.php: trp_join_paras(), trp_join_br()).
+	if ( 'textarea' === $f[1] ) {
+		echo '<p class="description">' . esc_html__( 'Press Enter for a new line; leave a blank line to start a new paragraph.', 'troop_press' ) . '</p>';
+	} elseif ( 'pairs' === $f[1] ) {
+		echo '<p class="description">' . esc_html__( 'Each line is a new one. For a line break inside one, type \n (e.g. A tent.\nA sleeping bag.).', 'troop_press' ) . '</p>';
+	}
 }
 
 function trp_join_render_page() {

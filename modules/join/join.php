@@ -66,6 +66,36 @@ function trp_join_video( $url ) {
 }
 
 /**
+ * Text with line breaks: a new line becomes <br>, and so does a typed \n
+ * (the way to break a line inside a "one per line" box, e.g. an answer).
+ *
+ * @param string $text Text ({unit} already filled in, or not).
+ * @return string HTML (escaped).
+ */
+function trp_join_br( $text ) {
+	$text = str_replace( array( "\r\n", '\n' ), "\n", trim( trp_join_text( $text ) ) );
+	return str_replace( "\n", '<br>', esc_html( $text ) );
+}
+
+/**
+ * A text box as paragraphs: a blank line starts a new paragraph, a single
+ * new line is a line break.
+ *
+ * @param string $text  Text.
+ * @param string $class Class for each <p>.
+ * @return string HTML (escaped).
+ */
+function trp_join_paras( $text, $class ) {
+	$out = '';
+	foreach ( preg_split( '/\n[ \t]*\n/', str_replace( array( "\r\n", '\n' ), "\n", trim( (string) $text ) ) ) as $para ) {
+		if ( '' !== trim( $para ) ) {
+			$out .= '<p class="' . esc_attr( $class ) . '">' . trp_join_br( $para ) . '</p>';
+		}
+	}
+	return $out;
+}
+
+/**
  * A Scouting or troop section: text and questions side by side (like a
  * path's), then a filmstrip of photos.
  *
@@ -87,13 +117,13 @@ function trp_join_about_section( $id, $s, $prefix, $extra = '' ) {
 				<div class="tj-detail-main">
 					<div class="tj-label"><?php echo esc_html( $t( $s[ $prefix . '_label' ] ) ); ?></div>
 					<h2 class="tj-h2"><?php echo esc_html( $t( $s[ $prefix . '_title' ] ) ); ?></h2>
-					<p class="tj-p-lg"><?php echo esc_html( $t( $s[ $prefix . '_text' ] ) ); ?></p>
+					<?php echo trp_join_paras( $s[ $prefix . '_text' ], 'tj-p-lg' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?>
 				</div>
 				<?php if ( $faqs ) : ?>
 					<div class="tj-detail-faq">
 						<h3 class="tj-h4"><?php echo esc_html( $t( $s[ $prefix . '_faq_title' ] ) ); ?></h3>
 						<?php foreach ( $faqs as $faq ) : ?>
-							<details class="tj-faq"><summary><?php echo esc_html( $faq[0] ); ?></summary><p><?php echo esc_html( $faq[1] ); ?></p></details>
+							<details class="tj-faq"><summary><?php echo esc_html( $faq[0] ); ?></summary><p><?php echo trp_join_br( $faq[1] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></p></details>
 						<?php endforeach; ?>
 					</div>
 				<?php endif; ?>
@@ -170,7 +200,7 @@ function trp_join_shortcode( $atts ) {
 			<div class="tj-hero-main">
 				<div class="tj-eyebrow"><?php echo esc_html( trp_join_eyebrow( $s ) ); ?></div>
 				<h1 class="tj-h1"><?php echo esc_html( $t( $s['hero_title'] ) ); ?></h1>
-				<p class="tj-lead"><?php echo esc_html( $t( $s['hero_text'] ) ); ?></p>
+				<?php echo trp_join_paras( $s['hero_text'], 'tj-lead' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?>
 				<?php $chips = trp_join_lines( $s['hero_chips'] ); ?>
 				<?php if ( $chips ) : ?>
 					<div class="tj-chips"><?php foreach ( $chips as $chip ) : ?><span><?php echo esc_html( $chip ); ?></span><?php endforeach; ?></div>
@@ -204,7 +234,7 @@ function trp_join_shortcode( $atts ) {
 	echo trp_join_about_section( 'tj-scouting', $s, 'scouting' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside.
 	$cards = '';
 	foreach ( trp_join_pairs( $s['about_cards'] ) as $card ) {
-		$cards .= '<div class="tj-tile"><div class="tj-tile-title">' . esc_html( $card[0] ) . '</div><p>' . esc_html( $card[1] ) . '</p></div>';
+		$cards .= '<div class="tj-tile"><div class="tj-tile-title">' . esc_html( $card[0] ) . '</div><p>' . trp_join_br( $card[1] ) . '</p></div>';
 	}
 	echo trp_join_about_section( 'tj-troop', $s, 'troop', $cards ? '<div class="tj-grid tj-about-cards">' . $cards . '</div>' : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above and inside.
 	?>
@@ -223,7 +253,7 @@ function trp_join_shortcode( $atts ) {
 			</div>
 			<div class="tj-grid">
 				<?php foreach ( trp_join_pairs( $s['about_cards'] ) as $card ) : ?>
-					<div class="tj-tile"><div class="tj-tile-title"><?php echo esc_html( $card[0] ); ?></div><p><?php echo esc_html( $card[1] ); ?></p></div>
+					<div class="tj-tile"><div class="tj-tile-title"><?php echo esc_html( $card[0] ); ?></div><p><?php echo trp_join_br( $card[1] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></p></div>
 				<?php endforeach; ?>
 			</div>
 		</div>
@@ -234,11 +264,11 @@ function trp_join_shortcode( $atts ) {
 		<div class="tj-wrap">
 			<div class="tj-label"><?php esc_html_e( 'Your scout', 'troop_press' ); ?></div>
 			<h2 class="tj-h2"><?php esc_html_e( 'Find your path', 'troop_press' ); ?></h2>
-			<p class="tj-intro"><?php echo esc_html( $t( $s['check_text'] ) ); ?></p>
+			<?php echo trp_join_paras( $s['check_text'], 'tj-intro' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?>
 			<div class="tj-check-row">
 				<form class="tj-card tj-form" data-tj-check novalidate>
 					<div class="tj-card-title"><?php esc_html_e( 'Birthday check', 'troop_press' ); ?></div>
-					<div class="tj-fld"><label for="tj-dob"><?php esc_html_e( 'Scout’s birthday', 'troop_press' ); ?></label><input id="tj-dob" name="dob" type="date" max="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>"></div>
+					<div class="tj-fld"><label for="tj-dob"><?php esc_html_e( 'Scout’s birthday', 'troop_press' ); ?></label><input id="tj-dob" name="dob" type="date" max="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>" data-tj-start="<?php echo esc_attr( trp_join_add_years( current_time( 'Y-m-d' ), -11 ) ); ?>"></div><?php // Starts empty; clicking in fills today 11 years ago so the calendar opens there (join.js). ?>
 					<div class="tj-fld"><label for="tj-grade"><?php esc_html_e( 'Grade this school year', 'troop_press' ); ?></label>
 						<select id="tj-grade" name="grade">
 							<option value=""><?php esc_html_e( 'Choose…', 'troop_press' ); ?></option>
@@ -292,11 +322,15 @@ function trp_join_shortcode( $atts ) {
 					<h2 class="tj-h3"><?php esc_html_e( 'Your plan', 'troop_press' ); ?></h2>
 					<p class="tj-intro"><?php esc_html_e( 'Fill in the birthday check above and your scout’s plan appears here: when they can join, which meetings to visit and their first campout.', 'troop_press' ); ?></p>
 				</div>
+				<div data-tj-show="check" hidden>
+					<h2 class="tj-h3"><?php esc_html_e( 'Please check the birthday.', 'troop_press' ); ?></h2>
+					<p class="tj-p-lg"><?php esc_html_e( 'That birthday seems too young for the grade chosen. Check the year, then we’ll show your scout’s plan.', 'troop_press' ); ?></p>
+				</div>
 				<div data-tj-show="girl" hidden>
 					<div class="tj-label"><?php esc_html_e( 'Girls’ troop', 'troop_press' ); ?></div>
 					<?php /* translators: %s: e.g. Troop 54 */ ?>
 					<h2 class="tj-h3"><?php echo esc_html( sprintf( __( 'Welcome! Your scout’s troop is %s.', 'troop_press' ), $t( $s['girls_name'] ) ) ); ?></h2>
-					<p class="tj-p-lg"><?php echo esc_html( $t( $s['girls_text'] ) ); ?></p>
+					<?php echo trp_join_paras( $s['girls_text'], 'tj-p-lg' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?>
 					<?php if ( '' !== $s['girls_url'] ) : ?>
 						<?php /* translators: %s: e.g. Troop 54 */ ?>
 						<a class="tj-btn tj-btn-green" href="<?php echo esc_url( $s['girls_url'] ); ?>"><?php echo esc_html( sprintf( __( 'Go to %s’s join page', 'troop_press' ), $t( $s['girls_name'] ) ) ); ?></a>
@@ -304,14 +338,14 @@ function trp_join_shortcode( $atts ) {
 				</div>
 				<div data-tj-show="adult" hidden>
 					<h2 class="tj-h3"><?php esc_html_e( '18 or older? Join us as an adult volunteer.', 'troop_press' ); ?></h2>
-					<p class="tj-p-lg"><?php echo esc_html( $t( $s['adult_text'] ) ); ?></p>
+					<?php echo trp_join_paras( $s['adult_text'], 'tj-p-lg' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?>
 					<?php if ( '' !== $s['adult_url'] ) : ?>
 						<a class="tj-btn tj-btn-green" href="<?php echo esc_url( $s['adult_url'] ); ?>"><?php esc_html_e( 'Adult registration', 'troop_press' ); ?></a>
 					<?php endif; ?>
 				</div>
 				<div data-tj-show="young" hidden>
 					<h2 class="tj-h3"><?php esc_html_e( 'A little young for the troop this year.', 'troop_press' ); ?></h2>
-					<p class="tj-p-lg"><?php echo esc_html( $t( $s['young_text'] ) ); ?></p>
+					<?php echo trp_join_paras( $s['young_text'], 'tj-p-lg' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?>
 				</div>
 				<div data-tj-show="plan" hidden>
 					<div class="tj-plan-row">
@@ -358,7 +392,7 @@ function trp_join_shortcode( $atts ) {
 					<div class="tj-detail-main">
 						<div class="tj-label"><?php echo esc_html( $t( $p['title'] ) ); ?></div>
 						<h2 class="tj-h3"><?php echo esc_html( $t( $p['head'] ) ); ?></h2>
-						<p class="tj-p-lg"><?php echo esc_html( $t( $p['blurb'] ) ); ?></p>
+						<?php echo trp_join_paras( $p['blurb'], 'tj-p-lg' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?>
 						<?php if ( '' !== $video ) : ?>
 							<div class="tj-video"><?php echo $video; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- oEmbed HTML from WordPress. ?></div>
 						<?php endif; ?>
@@ -367,7 +401,7 @@ function trp_join_shortcode( $atts ) {
 						<div class="tj-detail-faq">
 							<h3 class="tj-h4"><?php echo esc_html( $t( $p['faq_title'] ) ); ?></h3>
 							<?php foreach ( $faqs as $faq ) : ?>
-								<details class="tj-faq"><summary><?php echo esc_html( $faq[0] ); ?></summary><p><?php echo esc_html( $faq[1] ); ?></p></details>
+								<details class="tj-faq"><summary><?php echo esc_html( $faq[0] ); ?></summary><p><?php echo trp_join_br( $faq[1] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></p></details>
 							<?php endforeach; ?>
 						</div>
 					<?php endif; ?>
@@ -410,7 +444,7 @@ function trp_join_shortcode( $atts ) {
 			<h2 class="tj-h3"><?php echo esc_html( $t( $s['parents_title'] ) ); ?></h2>
 			<div class="tj-grid">
 				<?php foreach ( trp_join_pairs( $s['parents_cards'] ) as $card ) : ?>
-					<div class="tj-tile"><div class="tj-tile-title"><?php echo esc_html( $card[0] ); ?></div><p><?php echo esc_html( $card[1] ); ?></p></div>
+					<div class="tj-tile"><div class="tj-tile-title"><?php echo esc_html( $card[0] ); ?></div><p><?php echo trp_join_br( $card[1] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></p></div>
 				<?php endforeach; ?>
 			</div>
 		</div>

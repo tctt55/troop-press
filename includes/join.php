@@ -590,6 +590,15 @@ function trp_join_plan( $in, $today = null ) {
 	$b10     = trp_join_add_years( $dob, 10 );
 	$b11     = trp_join_add_years( $dob, 11 );
 	$end_5th = trp_join_school_end( $today );
+
+	// A birthday that can't belong to that grade (e.g. a 1-year-old "5th grader",
+	// usually a mistyped year): ask them to check it rather than give a date.
+	// Children start a grade at about grade + 5 years old; allow two years younger.
+	// "4th grade or younger" is left alone (any age is possible there).
+	$year_start = ( (int) substr( $end_5th, 0, 4 ) - 1 ) . '-09-01';
+	if ( $grade >= 5 && trp_join_add_years( $dob, $grade + 3 ) > $year_start ) {
+		return array( 'kind' => 'check' );
+	}
 	if ( $grade >= 6 || $aol ) {
 		$elig = $b10;
 		$why  = $aol ? __( 'their 10th birthday, with the Arrow of Light', 'troop_press' ) : __( 'their 10th birthday', 'troop_press' );
