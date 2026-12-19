@@ -43,8 +43,11 @@ function trp_join_fields() {
 			'hero_title' => array( __( 'Headline', 'troop_press' ), 'text', '' ),
 			'hero_text'  => array( __( 'Intro', 'troop_press' ), 'textarea', '' ),
 			'hero_chips' => array( __( 'Highlights', 'troop_press' ), 'lines', __( 'One per line.', 'troop_press' ) ),
-			'hero_card'  => array( __( 'Dates box title', 'troop_press' ), 'text', __( 'The box shows the next four events (see Dates below).', 'troop_press' ) ),
+			// 'hero_card'  => array( __( 'Dates box title', 'troop_press' ), 'text', __( 'The box shows the next four events (see Dates below).', 'troop_press' ) ),
+			'hero_card'  => array( __( 'Dates box title', 'troop_press' ), 'text', __( 'The box lists the upcoming events (see Dates below), scrolling on computers; phones show the next four.', 'troop_press' ) ),
 		),
+		/*
+		Before 0.4.19, one About section:
 		__( 'About', 'troop_press' )               => array(
 			'about_label' => array( __( 'Small heading', 'troop_press' ), 'text', '' ),
 			'about_title' => array( __( 'Heading', 'troop_press' ), 'text', '' ),
@@ -52,6 +55,27 @@ function trp_join_fields() {
 			'about_side'  => array( __( 'About your troop', 'troop_press' ), 'textarea', '' ),
 			'about_cards' => array( __( 'Cards', 'troop_press' ), 'pairs', $pairs ),
 			'check_text'  => array( __( 'Above the birthday check', 'troop_press' ), 'textarea', '' ),
+		),
+		*/
+		__( 'About Scouting', 'troop_press' )      => array(
+			'scouting_label'     => array( __( 'Small heading', 'troop_press' ), 'text', '' ),
+			'scouting_title'     => array( __( 'Heading', 'troop_press' ), 'text', '' ),
+			'scouting_text'      => array( __( 'Text', 'troop_press' ), 'textarea', '' ),
+			'scouting_photos'    => array( __( 'Photos', 'troop_press' ), 'photos', __( 'Shown as a filmstrip under the text. Drag to reorder. A photo\'s caption (Media Library) shows under it.', 'troop_press' ) ),
+			'scouting_faq_title' => array( __( 'Questions heading', 'troop_press' ), 'text', '' ),
+			'scouting_faqs'      => array( __( 'Questions', 'troop_press' ), 'pairs', __( 'One per line: Question | answer', 'troop_press' ) ),
+		),
+		__( 'About the troop', 'troop_press' )     => array(
+			'troop_label'     => array( __( 'Small heading', 'troop_press' ), 'text', '' ),
+			'troop_title'     => array( __( 'Heading', 'troop_press' ), 'text', '' ),
+			'troop_text'      => array( __( 'Text', 'troop_press' ), 'textarea', '' ),
+			'troop_photos'    => array( __( 'Photos', 'troop_press' ), 'photos', __( 'Shown as a filmstrip under the text. Drag to reorder.', 'troop_press' ) ),
+			'troop_faq_title' => array( __( 'Questions heading', 'troop_press' ), 'text', '' ),
+			'troop_faqs'      => array( __( 'Questions', 'troop_press' ), 'pairs', __( 'One per line: Question | answer', 'troop_press' ) ),
+			'about_cards'     => array( __( 'Cards', 'troop_press' ), 'pairs', $pairs . ' ' . __( '(under the photos)', 'troop_press' ) ),
+		),
+		__( 'Find your path', 'troop_press' )      => array(
+			'check_text' => array( __( 'Above the birthday check', 'troop_press' ), 'textarea', '' ),
 		),
 		__( 'Meetings', 'troop_press' )            => array(
 			'meeting_title' => array( __( 'Heading', 'troop_press' ), 'text', '' ),
@@ -72,7 +96,9 @@ function trp_join_fields() {
 			'crossover_word' => array( __( 'Crossover events have this word', 'troop_press' ), 'text', __( 'The first one is a step in the Crossing over plan.', 'troop_press' ) ),
 			'cross_step'     => array( __( 'Crossover step: extra text', 'troop_press' ), 'text', '' ),
 			'fct_step'       => array( __( 'Last step: First Class Trail', 'troop_press' ), 'text', '' ),
-			'school_end'     => array( __( 'Last day of 5th grade', 'troop_press' ), 'date', __( 'This school year. 5th graders can join at 10 once 5th grade is over. When the day has passed it is used again a year later. Blank: May 31.', 'troop_press' ) ),
+			// 'school_end'     => array( __( 'Last day of 5th grade', 'troop_press' ), 'date', __( 'This school year. 5th graders can join at 10 once 5th grade is over. When the day has passed it is used again a year later. Blank: May 31.', 'troop_press' ) ),
+			'school_end'     => array( __( 'Last day of 5th grade', 'troop_press' ), 'date', __( 'This school year. Used to tell 4th graders whether they can join next year. When the day has passed it is used again a year later. Blank: May 31.', 'troop_press' ) ),
+			'fifth_join'     => array( __( '5th graders can join from', 'troop_press' ), 'date', __( 'Every 5th grader can join from this day, whatever their age (earlier if they turn 11, or 10 with the Arrow of Light). Only the month and day are used, every year. Blank: March 1.', 'troop_press' ) ),
 		),
 		__( 'Other answers', 'troop_press' )       => array(
 			'girls_name' => array( __( 'Girls\' troop', 'troop_press' ), 'text', __( 'Shown when the birthday check says Girl.', 'troop_press' ) ),
@@ -136,6 +162,8 @@ function trp_join_clean( $type, $value ) {
 			return empty( $value ) ? 0 : 1;
 		case 'types':
 			return array_values( array_intersect( array_keys( trp_event_types() ), (array) $value ) );
+		case 'photos':
+			return implode( ',', trp_join_photo_ids( (string) $value ) );
 		default:
 			return mb_substr( sanitize_text_field( (string) $value ), 0, 500 );
 	}
@@ -258,6 +286,18 @@ function trp_join_render_input( $name, $id, $f, $value ) {
 			}
 			echo '</fieldset>';
 			break;
+		case 'photos':
+			// Picked from the Media Library (trp_join_photos_script()); saved as "12,34".
+			echo '<div class="trp-join-photos" data-for="' . esc_attr( $id ) . '">';
+			echo '<input type="hidden" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '">';
+			echo '<ul class="trp-join-thumbs">';
+			foreach ( trp_join_photo_ids( $value ) as $pid ) {
+				echo '<li data-id="' . (int) $pid . '">' . wp_get_attachment_image( $pid, 'thumbnail' ) . '<button type="button" class="trp-join-thumb-x" aria-label="' . esc_attr__( 'Remove', 'troop_press' ) . '">×</button></li>';
+			}
+			echo '</ul>';
+			echo '<button type="button" class="button trp-join-add-photos">' . esc_html__( 'Add photos', 'troop_press' ) . '</button>';
+			echo '</div>';
+			break;
 		default:
 			printf( '<input type="text" class="large-text" id="%s" name="%s" value="%s">', esc_attr( $id ), esc_attr( $name ), esc_attr( $value ) );
 	}
@@ -352,12 +392,244 @@ function trp_join_render_content() {
 		.trp-join-path{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:0 16px;margin:0 0 12px;max-width:1100px}
 		.trp-join-path summary{cursor:pointer;font-weight:600;font-size:14px;padding:12px 0}
 		.trp-join-lines{font-family:inherit}
+		.trp-join-thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px;padding:0;list-style:none}
+		.trp-join-thumbs li{position:relative;margin:0;cursor:move}
+		.trp-join-thumbs img{display:block;width:96px;height:96px;object-fit:cover;border-radius:4px}
+		.trp-join-thumb-x{position:absolute;top:2px;right:2px;width:22px;height:22px;border:0;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;line-height:20px;padding:0}
 	</style>
+	<?php
+	trp_join_photos_script();
+}
+
+/** The Media Library picker for "Photos" fields (drag to reorder with jQuery UI Sortable). */
+function trp_join_photos_script() {
+	?>
+	<script>
+	jQuery( function ( $ ) {
+		function save( box ) {
+			var ids = box.find( '.trp-join-thumbs li' ).map( function () { return $( this ).data( 'id' ); } ).get();
+			$( '#' + box.data( 'for' ) ).val( ids.join( ',' ) );
+		}
+		$( '.trp-join-photos' ).each( function () {
+			var box = $( this ), list = box.find( '.trp-join-thumbs' ), frame;
+			if ( $.fn.sortable ) {
+				list.sortable( { update: function () { save( box ); } } );
+			}
+			list.on( 'click', '.trp-join-thumb-x', function () {
+				$( this ).closest( 'li' ).remove();
+				save( box );
+			} );
+			box.find( '.trp-join-add-photos' ).on( 'click', function () {
+				if ( ! window.wp || ! wp.media ) {
+					return;
+				}
+				if ( ! frame ) {
+					frame = wp.media( { title: <?php echo wp_json_encode( __( 'Choose photos', 'troop_press' ) ); ?>, button: { text: <?php echo wp_json_encode( __( 'Add', 'troop_press' ) ); ?> }, library: { type: 'image' }, multiple: 'add' } );
+					frame.on( 'select', function () {
+						frame.state().get( 'selection' ).each( function ( a ) {
+							var id = a.get( 'id' ), s = a.get( 'sizes' ) || {}, url = ( s.thumbnail || s.medium || s.full || { url: a.get( 'url' ) } ).url;
+							if ( list.find( 'li[data-id="' + id + '"]' ).length ) {
+								return;
+							}
+							var li = $( '<li>' ).attr( 'data-id', id ).data( 'id', id );
+							li.append( $( '<img>' ).attr( { src: url, alt: '' } ) );
+							li.append( $( '<button type="button" class="trp-join-thumb-x">×</button>' ).attr( 'aria-label', <?php echo wp_json_encode( __( 'Remove', 'troop_press' ) ); ?> ) );
+							list.append( li );
+						} );
+						save( box );
+					} );
+				}
+				frame.open();
+			} );
+		} );
+	} );
+	</script>
 	<?php
 }
 
-/** Calendar tab: the Google events coming up, each with a "New scouts" tick. */
+/**
+ * Media Library scripts on the Join Page's Content tab (for the photo pickers).
+ *
+ * @param string $hook Admin page hook.
+ */
+function trp_join_admin_assets( $hook ) {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( false === strpos( (string) $hook, TRP_JOIN_PAGE ) || ( isset( $_GET['tab'] ) && 'content' !== $_GET['tab'] ) ) {
+		return;
+	}
+	wp_enqueue_media();
+	wp_enqueue_script( 'jquery-ui-sortable' );
+}
+add_action( 'admin_enqueue_scripts', 'trp_join_admin_assets' );
+
+/**
+ * Calendar tab (0.4.19): one-off events with a tick each, then each
+ * repeating event with its dates listed, so single dates can be ticked
+ * (e.g. one troop meeting), or "Every date" for all of them, later ones too.
+ */
 function trp_join_render_calendar() {
+	$s = trp_join_settings();
+	if ( '' === trim( $s['gcal_url'] ) ) {
+		echo '<p>' . esc_html__( 'Add your Google Calendar\'s iCal address on the Content tab (Dates and the plan) first.', 'troop_press' ) . '</p>';
+		return;
+	}
+	$feed   = trp_ical_feed( $s['gcal_url'] );
+	$today  = current_time( 'Y-m-d' );
+	$until  = gmdate( 'Y-m-d', strtotime( $today . ' +' . max( 1, min( 24, (int) $s['events_months'] ) ) . ' months UTC' ) );
+	$events = trp_join_gcal_events( $today, $until );
+	$hot    = strtolower( trim( (string) $s['events_hot'] ) );
+	$cross  = strtolower( trim( (string) $s['crossover_word'] ) );
+	$edit   = trp_can( 'join', 'edit' );
+	$flags  = trp_join_gcal_flags();
+
+	$single = array();
+	$series = array(); // uid => dates.
+	foreach ( $events as $e ) {
+		if ( $e['repeats'] ) {
+			$series[ $e['uid'] ][] = $e;
+		} elseif ( ! isset( $single[ $e['uid'] ] ) ) {
+			$single[ $e['uid'] ] = $e;
+		}
+	}
+	$auto = function ( $title ) use ( $hot, $cross ) {
+		$lower = strtolower( $title );
+		return ( '' !== $hot && false !== strpos( $lower, $hot ) ) || ( '' !== $cross && false !== strpos( $lower, $cross ) );
+	};
+	$when = function ( $e ) {
+		return trp_join_when( $e['start'], $e['end'] ) . ( '' !== $e['time'] ? ', ' . $e['time'] : '' );
+	};
+	?>
+	<p style="max-width:860px">
+		<?php
+		if ( $feed['fetched'] ) {
+			/* translators: 1: date and time, 2: number of events, 3: number of repeating events */
+			echo esc_html( sprintf( __( 'Read from Google on %1$s: %2$d events and %3$d repeating events in the next few months.', 'troop_press' ), get_date_from_gmt( $feed['fetched'], get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) ), count( $single ), count( $series ) ) ) . ' ';
+		}
+		esc_html_e( 'Tick the events that belong on the Join page. For a repeating event, tick single dates, or "Every date" to include all of them (later ones too). Typing #newscouts in an event\'s description in Google includes it as well.', 'troop_press' );
+		?>
+	</p>
+	<?php if ( '' !== $feed['error'] ) : ?>
+		<div class="notice notice-warning inline"><p><?php echo esc_html( __( 'The calendar could not be read just now:', 'troop_press' ) . ' ' . $feed['error'] . ( $feed['fetched'] ? ' ' . __( 'The last copy read is used until it can.', 'troop_press' ) : '' ) ); ?></p></div>
+	<?php endif; ?>
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin:0 0 12px">
+		<input type="hidden" name="action" value="trp_join_gcal_refresh">
+		<?php wp_nonce_field( 'trp_join_gcal_refresh' ); ?>
+		<button type="submit" class="button"><?php esc_html_e( 'Read the calendar again now', 'troop_press' ); ?></button>
+	</form>
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="trp-join-cal">
+		<input type="hidden" name="action" value="trp_join_gcal_save">
+		<?php wp_nonce_field( 'trp_join_gcal_save' ); ?>
+
+		<h2><?php esc_html_e( 'Events', 'troop_press' ); ?></h2>
+		<table class="widefat striped" style="max-width:1100px">
+			<thead><tr>
+				<th style="width:7em"><?php esc_html_e( 'New scouts', 'troop_press' ); ?></th>
+				<th style="width:16em"><?php esc_html_e( 'Date', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Event', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Where', 'troop_press' ); ?></th>
+			</tr></thead>
+			<tbody>
+			<?php if ( ! $single ) : ?>
+				<tr><td colspan="4"><?php esc_html_e( 'No one-off events coming up.', 'troop_press' ); ?></td></tr>
+			<?php endif; ?>
+			<?php foreach ( $single as $uid => $e ) : ?>
+				<?php $tick = isset( $flags[ $uid ] ); ?>
+				<tr>
+					<td>
+						<input type="hidden" name="shown[]" value="<?php echo esc_attr( $uid ); ?>">
+						<label><input type="checkbox" name="flag[]" value="<?php echo esc_attr( $uid ); ?>"<?php checked( $tick || $e['tagged'] ); ?><?php disabled( ! $edit || ( $e['tagged'] && ! $tick ) ); ?>><span class="screen-reader-text"><?php echo esc_html( $e['title'] ); ?></span></label>
+						<?php if ( $e['tagged'] && ! $tick ) : ?><br><span class="description">#newscouts</span><?php elseif ( $auto( $e['title'] ) ) : ?><br><span class="description"><?php esc_html_e( 'shown (title)', 'troop_press' ); ?></span><?php endif; ?>
+					</td>
+					<td><?php echo esc_html( $when( $e ) ); ?></td>
+					<td><?php echo esc_html( $e['title'] ); ?></td>
+					<td><?php echo esc_html( $e['place'] ); ?></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+
+		<h2><?php esc_html_e( 'Repeating events', 'troop_press' ); ?></h2>
+		<?php if ( ! $series ) : ?>
+			<p><?php esc_html_e( 'No repeating events coming up.', 'troop_press' ); ?></p>
+		<?php endif; ?>
+		<?php foreach ( $series as $uid => $dates ) : ?>
+			<?php
+			$first  = $dates[0];
+			$all    = isset( $flags[ $uid ] );
+			$picked = 0;
+			foreach ( $dates as $d ) {
+				$picked += isset( $flags[ $d['key'] ] ) ? 1 : 0;
+			}
+			$tagged = $first['tagged'];
+			?>
+			<details class="trp-join-series"<?php echo $picked && ! $all ? ' open' : ''; ?>>
+				<summary>
+					<strong><?php echo esc_html( $first['title'] ); ?></strong>
+					<span class="description">
+						<?php
+						/* translators: %d: number of dates */
+						echo esc_html( sprintf( _n( '%d date', '%d dates', count( $dates ), 'troop_press' ), count( $dates ) ) );
+						echo ' · ';
+						if ( $all || $tagged ) {
+							esc_html_e( 'every date shown', 'troop_press' );
+						} elseif ( $picked ) {
+							/* translators: %d: number of dates ticked */
+							echo esc_html( sprintf( _n( '%d ticked', '%d ticked', $picked, 'troop_press' ), $picked ) );
+						} elseif ( $auto( $first['title'] ) ) {
+							esc_html_e( 'shown (title)', 'troop_press' );
+						} else {
+							esc_html_e( 'not shown', 'troop_press' );
+						}
+						echo '' !== $first['place'] ? ' · ' . esc_html( $first['place'] ) : '';
+						?>
+					</span>
+				</summary>
+				<p>
+					<input type="hidden" name="shown[]" value="<?php echo esc_attr( $uid ); ?>">
+					<label><input type="checkbox" class="trp-join-all" name="flag[]" value="<?php echo esc_attr( $uid ); ?>"<?php checked( $all || $tagged ); ?><?php disabled( ! $edit || ( $tagged && ! $all ) ); ?>> <?php esc_html_e( 'Every date (later ones too)', 'troop_press' ); ?></label>
+					<?php if ( $tagged && ! $all ) : ?><span class="description">(#newscouts)</span><?php endif; ?>
+				</p>
+				<ul class="trp-join-dates">
+					<?php foreach ( $dates as $d ) : ?>
+						<li>
+							<input type="hidden" name="shown[]" value="<?php echo esc_attr( $d['key'] ); ?>">
+							<label><input type="checkbox" class="trp-join-one" name="flag[]" value="<?php echo esc_attr( $d['key'] ); ?>"<?php checked( $all || $tagged || isset( $flags[ $d['key'] ] ) ); ?><?php disabled( ! $edit || $all || $tagged ); ?>> <?php echo esc_html( $when( $d ) ); ?><?php echo $d['title'] !== $first['title'] ? ' · ' . esc_html( $d['title'] ) : ''; ?></label>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			</details>
+		<?php endforeach; ?>
+
+		<?php if ( $edit && ( $single || $series ) ) : ?>
+			<?php submit_button( __( 'Save', 'troop_press' ) ); ?>
+		<?php endif; ?>
+	</form>
+	<style>
+		.trp-join-series{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:0 16px;margin:0 0 8px;max-width:1100px}
+		.trp-join-series summary{cursor:pointer;padding:10px 0}
+		.trp-join-series summary .description{margin-left:8px}
+		.trp-join-dates{columns:3 16em;margin:0 0 12px}
+		.trp-join-dates li{break-inside:avoid;margin:0 0 4px}
+	</style>
+	<script>
+	// "Every date" ticks and locks the single dates.
+	document.querySelectorAll( '.trp-join-series .trp-join-all' ).forEach( function ( all ) {
+		all.addEventListener( 'change', function () {
+			all.closest( 'details' ).querySelectorAll( '.trp-join-one' ).forEach( function ( one ) {
+				one.disabled = all.checked;
+				one.checked = all.checked; // Unticking "Every date" starts the single dates empty.
+			} );
+		} );
+	} );
+	</script>
+	<?php
+}
+
+/**
+ * Not used since 0.4.19 (kept for reference): the Calendar tab with one row
+ * per event, a repeating event once, ticked as a whole.
+ */
+function trp_join_render_calendar_before_0419() {
 	$s = trp_join_settings();
 	if ( '' === trim( $s['gcal_url'] ) ) {
 		echo '<p>' . esc_html__( 'Add your Google Calendar\'s iCal address on the Content tab (Dates and the plan) first.', 'troop_press' ) . '</p>';

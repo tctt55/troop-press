@@ -11,7 +11,13 @@
 	var details = root.querySelectorAll( '[data-tj-path]' );
 	var shows = root.querySelectorAll( '[data-tj-show]' );
 	var emailForm = root.querySelector( '[data-tj-email]' );
+	var section = root.querySelector( '#tj-plan' );
+	var planLink = root.querySelector( '[data-tj-planlink]' );
+	var go = root.querySelector( '[data-tj-go]' );
+	var need = root.querySelector( '[data-tj-need]' );
+	var again = root.querySelector( '[data-tj-again]' );
 	var chosen = ''; // A path card the family clicked.
+	var open = false; // "See your plan" was clicked: the plan shows and the cards are locked.
 	var plan = null;
 	var asked = 0;
 
@@ -42,8 +48,20 @@
 			c.setAttribute( 'aria-pressed', on ? 'true' : 'false' );
 		} );
 		details.forEach( function ( d ) {
-			d.hidden = d.getAttribute( 'data-tj-path' ) !== key;
+			d.hidden = ! key || d.getAttribute( 'data-tj-path' ) !== key; // Nothing shown until a card is chosen.
 		} );
+	}
+
+	// The four cards can't be changed while the plan is showing ("Change answers" unlocks them).
+	function lockPaths( on ) {
+		cards.forEach( function ( c ) {
+			c.disabled = on;
+		} );
+		root.classList.toggle( 'tj-locked', on );
+	}
+
+	function complete( f ) {
+		return f.dob && f.grade && f.gender;
 	}
 
 	function el( tag, cls, text ) {
@@ -80,18 +98,19 @@
 				list.appendChild( li );
 			} );
 		}
-		showPath( chosen || ( plan && plan.path ) || 'cross' );
+		// showPath( chosen || ( plan && plan.path ) || 'cross' );
+		showPath( open ? ( ( plan && plan.path ) || chosen ) : chosen );
 	}
 
 	function update() {
 		var f = fields();
-		if ( ! f.dob || ! f.grade || ! f.gender ) {
+		if ( ! complete( f ) ) {
 			plan = null;
 			render();
-			return;
+			return Promise.resolve();
 		}
 		var mine = ++asked;
-		post( 'trp_join_plan', f ).then( function ( res ) {
+		return post( 'trp_join_plan', f ).then( function ( res ) {
 			if ( mine !== asked ) {
 				return; // A newer answer is on its way.
 			}
@@ -101,17 +120,67 @@
 		} ).catch( function () {} );
 	}
 
-	check.addEventListener( 'change', update );
+	check.addEventListener( 'change', function () {
+		if ( need && complete( fields() ) ) {
+			need.hidden = true;
+		}
+		update();
+	} );
 	check.addEventListener( 'submit', function ( e ) {
 		e.preventDefault();
 	} );
 	cards.forEach( function ( c ) {
 		c.addEventListener( 'click', function () {
+			if ( open ) {
+				return;
+			}
 			chosen = c.getAttribute( 'data-path' );
 			showPath( chosen );
 			update();
 		} );
 	} );
+
+	// "See your plan": show the plan (once the form is filled in) and lock the cards.
+	if ( go ) {
+		go.addEventListener( 'click', function () {
+			var f = fields();
+			if ( ! complete( f ) ) {
+				if ( need ) {
+					need.hidden = false;
+				}
+				var empty = [ 'dob', 'grade', 'gender' ].filter( function ( k ) {
+					return ! f[ k ];
+				} )[ 0 ];
+				if ( empty ) {
+					check.elements[ empty ].focus();
+				}
+				return;
+			}
+			open = true;
+			lockPaths( true );
+			section.hidden = false;
+			if ( planLink ) {
+				planLink.hidden = false;
+			}
+			update().then( function () {
+				section.scrollIntoView( { behavior: 'smooth', block: 'start' } );
+			} );
+		} );
+	}
+
+	// "Change answers": hide the plan, unlock the cards, back to the form.
+	if ( again ) {
+		again.addEventListener( 'click', function () {
+			open = false;
+			lockPaths( false );
+			section.hidden = true;
+			if ( planLink ) {
+				planLink.hidden = true;
+			}
+			render();
+			root.querySelector( '#tj-check' ).scrollIntoView( { behavior: 'smooth', block: 'start' } );
+		} );
+	}
 
 	function resetEmail() {
 		if ( ! emailForm ) {

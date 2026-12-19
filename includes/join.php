@@ -114,6 +114,38 @@ function trp_join_defaults() {
 			)
 		),
 
+		// Two sections, each with photos and questions (0.4.19). The about_* texts above are
+		// used for them until the Join Page is saved again (trp_join_settings()).
+		'scouting_label'     => 'What is Scouting?',
+		'scouting_title'     => 'Scouts lead. Adults coach.',
+		'scouting_text'      => 'Scouts BSA is designed to be scout-led: scouts take on responsibility, make decisions, plan activities and learn by doing. It is built on four methods (ideals, patrols, the outdoors and advancement) and aims at character, citizenship and fitness.',
+		'scouting_photos'    => '',
+		'scouting_faq_title' => 'About Scouting',
+		'scouting_faqs'      => implode(
+			"\n",
+			array(
+				'What is Scouts BSA? | Scouts BSA is Scouting America’s program for youth up to 17. Scouts join a troop at 11, or at 10 with the Arrow of Light, and {unit} welcomes every 5th grader from March 1. Scouts learn outdoor skills, leadership and citizenship by doing, in small groups called patrols.',
+				'How is it different from Cub Scouts? | Cub Scouts is run by adults and families, den by den. In a troop, the scouts plan and run things themselves, and adults coach and keep everyone safe.',
+				'How do scouts advance? | Through the ranks of Scout, Tenderfoot, Second Class, First Class, Star, Life and Eagle, and by earning merit badges in subjects from camping to robotics.',
+				'How are scouts kept safe? | Every registered adult completes Scouting America’s Youth Protection training, and at least two registered adults are present at every activity.',
+				'What is an Eagle Scout? | Eagle is Scouting’s highest rank. Scouts earn it before 18 by holding leadership positions, earning at least 21 merit badges and leading a service project.',
+			)
+		),
+		'troop_label'        => 'About {unit}',
+		'troop_title'        => 'A big troop with room to lead.',
+		'troop_text'         => '{unit} has over 200 scouts, camps every month and sees 20–30 scouts earn Eagle each year. Being large means more leadership chances and more to do, from merit badge camps to high adventure trips across the US and abroad.',
+		'troop_photos'       => '',
+		'troop_faq_title'    => 'About {unit}',
+		'troop_faqs'         => implode(
+			"\n",
+			array(
+				'When does {unit} meet? | Every Tuesday: the First Class Trail at 6:15 pm and the troop meeting at 7:00 pm. The place is under “Every Tuesday” below.',
+				'How often do you camp? | About once a month through the school year, plus summer camp, and high adventure trips for older scouts.',
+				'How are new scouts looked after? | New scouts start in a New Scout Patrol with scouts their own age, led by an older scout and coached by an adult.',
+				'Do Troops 54 and 55 do things together? | Yes. They meet together every Tuesday, camp on the same weekends and share the First Class Trail.',
+			)
+		),
+
 		'check_text'     => 'There are four ways in. Tell us about your scout and we’ll pick one, or choose your own.',
 
 		'paths'          => array(
@@ -128,7 +160,7 @@ function trp_join_defaults() {
 			),
 			'new'      => array(
 				'title'     => 'New to Scouting',
-				'who'       => '11 or older, or 10 and finished 5th grade. No Cub Scout experience needed.',
+				'who'       => '11 or older, or any 5th grader from March 1. No Cub Scout experience needed.',
 				'head'      => 'Never been a Cub Scout? Perfect.',
 				'blurb'     => 'Many scouts start in 5th, 6th or even later grades. Visit a Tuesday meeting, come to orientation, and we’ll teach your scout everything from the first night.',
 				'video'     => '',
@@ -137,9 +169,9 @@ function trp_join_defaults() {
 			),
 			'soon'     => array(
 				'title'     => 'Almost old enough',
-				'who'       => '5th graders who haven’t turned 11 or earned the Arrow of Light yet.',
+				'who'       => '5th graders before March 1 who haven’t turned 11 or earned the Arrow of Light yet.',
 				'head'      => 'Come visit now, join soon',
-				'blurb'     => 'Your scout can join at 11, or at 10 once they finish 5th grade. Visit meetings and orientation now so they’re ready on day one. The birthday check gives the exact date.',
+				'blurb'     => 'Every 5th grader can join from March 1, or sooner at 11 (10 with the Arrow of Light). Visit meetings and orientation now so they’re ready on day one. The birthday check gives the exact date.',
 				'video'     => '',
 				'faq_title' => 'For scouts new to Scouting',
 				'faqs'      => $new_faq,
@@ -173,11 +205,12 @@ function trp_join_defaults() {
 		'cross_step'     => 'From another pack? Cross over with your pack, then come see us.',
 		'fct_step'       => 'Rank advancement starts right away, every Tuesday at 6:15.',
 		'school_end'     => '', // Y-m-d: last day of 5th grade this school year.
+		'fifth_join'     => '', // Y-m-d (only month and day are used): every 5th grader can join from then. Blank: March 1.
 
 		'girls_name'     => 'Troop 54',
 		'girls_text'     => 'Troop 54 is our girls’ troop. Troops 54 and 55 meet together every Tuesday, camp on the same weekends and share the same First Class Trail, so everything on this page applies.',
 		'girls_url'      => '',
-		'young_text'     => 'Scouts can join a troop at 11, or at 10 after finishing 5th grade or earning the Arrow of Light. Until then, Cub Scouts with Pack 55 is the place to start, and you’re welcome to visit a Tuesday meeting any time.',
+		'young_text'     => 'Scouts can join a troop from March 1 of 5th grade, or at 11 (10 with the Arrow of Light). Until then, Cub Scouts with Pack 55 is the place to start, and you’re welcome to visit a Tuesday meeting any time.',
 		'adult_text'     => 'Scouts BSA youth membership ends at 18, but we always need adult leaders.',
 
 		'parents_title'  => 'For parents',
@@ -211,6 +244,20 @@ function trp_join_settings() {
 	$paths = trp_join_defaults()['paths'];
 	foreach ( $paths as $key => $default ) {
 		$out['paths'][ $key ] = array_merge( $default, isset( $saved['paths'][ $key ] ) && is_array( $saved['paths'][ $key ] ) ? $saved['paths'][ $key ] : array() );
+	}
+	// Saved before the Scouting / troop sections (0.4.19): keep what was typed in About.
+	if ( ! isset( $saved['scouting_text'] ) ) {
+		$map = array(
+			'about_label' => 'scouting_label',
+			'about_title' => 'scouting_title',
+			'about_text'  => 'scouting_text',
+			'about_side'  => 'troop_text',
+		);
+		foreach ( $map as $old => $new ) {
+			if ( isset( $saved[ $old ] ) ) {
+				$out[ $new ] = $saved[ $old ];
+			}
+		}
 	}
 	return $out;
 }
@@ -255,6 +302,23 @@ function trp_join_lines( $text ) {
 }
 
 /**
+ * Photo IDs saved as "12,34,56": images in the Media Library, in order.
+ *
+ * @param string $text Saved IDs.
+ * @return int[]
+ */
+function trp_join_photo_ids( $text ) {
+	$out = array();
+	foreach ( preg_split( '/[\s,]+/', (string) $text ) as $id ) {
+		$id = absint( $id );
+		if ( $id && ! in_array( $id, $out, true ) && wp_attachment_is_image( $id ) ) {
+			$out[] = $id;
+		}
+	}
+	return array_slice( $out, 0, 30 );
+}
+
+/**
  * "SCOUTS BSA · TROOP 55 · HOUSTON" unless one is typed.
  *
  * @param array $s Join settings.
@@ -280,6 +344,25 @@ function trp_join_school_end( $today ) {
 	$guard = 0;
 	while ( $date < $today && $guard++ < 50 ) {
 		$date = trp_join_add_years( $date, 1 );
+	}
+	return $date;
+}
+
+/**
+ * The day 5th graders can join, in the same school year as $end_5th:
+ * the month and day saved on the Join Page ("5th graders can join from"),
+ * blank: March 1.
+ *
+ * @param string $end_5th Last day of 5th grade (trp_join_school_end()).
+ * @return string Y-m-d
+ */
+function trp_join_fifth_date( $end_5th ) {
+	$saved = (string) trp_join_settings()['fifth_join'];
+	$md    = preg_match( '/^\d{4}-(\d{2}-\d{2})$/', $saved, $m ) ? $m[1] : '03-01';
+	$year  = (int) substr( $end_5th, 0, 4 );
+	$date  = $year . '-' . $md;
+	if ( $date > $end_5th ) {
+		$date = ( $year - 1 ) . '-' . $md; // A date after the end of school is the autumn before.
 	}
 	return $date;
 }
@@ -381,10 +464,11 @@ function trp_join_events( $today = null ) {
 }
 
 /**
- * Google events ticked for new scouts (Join Page > Calendar), by event ID.
- * Ticking a repeating event ticks every date of it.
+ * Google events ticked for new scouts (Join Page > Calendar). Keys are an
+ * event ID (a one-off event, or every date of a repeating one) or one date
+ * of a repeating event ("uid|Y-m-d", the occurrence key from includes/ical.php).
  *
- * @return array uid => true
+ * @return array key => true
  */
 function trp_join_gcal_flags() {
 	$flags = get_option( 'trp_join_gcal', array() );
@@ -432,7 +516,10 @@ function trp_join_gcal_events( $from, $to ) {
 			'start'      => $o['start_date'],
 			'end'        => $o['end_date'],
 			'repeats'    => $o['repeats'],
-			'flagged'    => isset( $flags[ $o['uid'] ] ) || false !== stripos( $o['description'], '#newscout' ),
+			// 'flagged'    => isset( $flags[ $o['uid'] ] ) || false !== stripos( $o['description'], '#newscout' ),
+			'flagged'    => isset( $flags[ $o['uid'] ] ) || isset( $flags[ $o['key'] ] ) || false !== stripos( $o['description'], '#newscout' ),
+			'all_dates'  => isset( $flags[ $o['uid'] ] ), // Ticked as a whole (every date, later ones too).
+			'tagged'     => false !== stripos( $o['description'], '#newscout' ),
 			'sort_time'  => '' !== $o['start_time'] ? $o['start_time'] : '00:00',
 		);
 	}
@@ -471,9 +558,9 @@ function trp_join_when( $start, $end = null ) {
 /**
  * Work out a scout's plan from the birthday check.
  *
- * Who can join (Scouts BSA): 11 or older; or 10 and finished 5th grade; or
- * 10 with the Arrow of Light. A 5th grader can join at 11 or at the end of
- * 5th grade if they are 10 by then, whichever comes first. 18 and up: adult.
+ * Who can join: 11 or older; or 10 with the Arrow of Light; or any 5th grader
+ * from March 1 of 5th grade (the Join Page's "5th graders can join from"),
+ * whatever their age, whichever comes first. 18 and up: adult.
  *
  * @param array       $in    dob (Y-m-d), grade (4-9), aol (yes|no|none), gender (boy|girl), path (optional choice).
  * @param string|null $today Y-m-d (default: today).
@@ -507,11 +594,20 @@ function trp_join_plan( $in, $today = null ) {
 		$elig = $b10;
 		$why  = $aol ? __( 'their 10th birthday, with the Arrow of Light', 'troop_press' ) : __( 'their 10th birthday', 'troop_press' );
 	} elseif ( 5 === $grade ) {
-		$elig = min( $b11, max( $b10, $end_5th ) );
-		$why  = __( 'their 11th birthday or the end of 5th grade, whichever comes first', 'troop_press' );
+		// $elig = min( $b11, max( $b10, $end_5th ) );
+		// $why  = __( 'their 11th birthday or the end of 5th grade, whichever comes first', 'troop_press' );
+		$elig = $b11; // Or the 5th-grade date, below.
+		$why  = __( 'their 11th birthday', 'troop_press' );
 	} else {
 		$elig = $b11;
 		$why  = __( 'their 11th birthday', 'troop_press' );
+	}
+	// Any 5th grader can join from March 1 of 5th grade (Join Page setting), whatever their age.
+	$fifth = trp_join_fifth_date( $end_5th );
+	if ( 5 === $grade && $fifth < $elig ) {
+		$elig = $fifth;
+		/* translators: %s: e.g. March 1 */
+		$why = sprintf( __( 'every 5th grader can join from %s', 'troop_press' ), date_i18n( 'F j', strtotime( $fifth . ' 12:00 UTC' ) ) );
 	}
 	if ( $grade <= 4 && $elig > $end_5th ) {
 		return array( 'kind' => 'young' );

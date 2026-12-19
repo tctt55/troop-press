@@ -77,6 +77,17 @@ body.trp-join-page .post-meta-wrapper { display: none; }
 #trp-join .tj-coming-row.is-hot { background: var(--tj-gold); border-radius: 12px; margin: 4px -14px; padding: 12px 14px; border-bottom: 0; }
 #trp-join .tj-coming-when { flex: 0 0 104px; font-weight: 700; }
 #trp-join .tj-coming .tj-btn-block { margin-top: 12px; }
+/* Every event: a scrolling list on wide screens, the first four on phones. */
+#trp-join .tj-coming-list { padding: 0 14px; margin: 0 -14px; }
+@media (min-width: 900px) {
+	#trp-join .tj-coming-list { max-height: 340px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tj-brown) transparent; }
+	#trp-join .tj-coming-list::-webkit-scrollbar { width: 8px; }
+	#trp-join .tj-coming-list::-webkit-scrollbar-thumb { background: var(--tj-brown); border-radius: 8px; }
+	#trp-join .tj-coming-list:focus-visible { outline: 3px solid var(--tj-gold); }
+}
+@media (max-width: 899px) {
+	#trp-join .tj-coming-row:nth-child(n+5) { display: none; }
+}
 #trp-join .tj-muted { color: var(--tj-muted); white-space: pre-line; }
 #trp-join .tj-small { font-size: 13px; color: var(--tj-muted); margin-top: 8px; }
 
@@ -108,6 +119,22 @@ body.trp-join-page .post-meta-wrapper { display: none; }
 #trp-join .tj-tile-title { font-family: var(--tj-head); font-weight: 800; font-size: 22px; margin-bottom: 8px; line-height: 1.2; }
 #trp-join .tj-tile p { font-size: 16px; line-height: 1.55; }
 
+/* Scouting and troop sections (0.4.19): text and questions, then a filmstrip. */
+#trp-join .tj-about { padding-bottom: 48px; }
+#trp-join .tj-about-troop { background: var(--tj-card); border-top: 2px solid var(--tj-line); border-bottom: 2px solid var(--tj-line); }
+#trp-join .tj-about .tj-detail-faq { padding-top: 8px; }
+#trp-join .tj-strip { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x proximity; padding: 8px 0 14px; margin-top: 36px; scrollbar-width: thin; scrollbar-color: var(--tj-brown) transparent; }
+#trp-join .tj-strip::-webkit-scrollbar { height: 8px; }
+#trp-join .tj-strip::-webkit-scrollbar-thumb { background: var(--tj-brown); border-radius: 8px; }
+#trp-join .tj-strip:focus-visible { outline: 3px solid var(--tj-gold); }
+#trp-join .tj-strip-item { flex: 0 0 auto; margin: 0; scroll-snap-align: start; }
+#trp-join .tj-strip-img { display: block; height: 230px; width: auto; max-width: none; border-radius: 14px; object-fit: cover; box-shadow: 0 6px 0 var(--tj-line); }
+#trp-join .tj-strip-item figcaption { font-size: 14px; color: var(--tj-muted); margin-top: 8px; max-width: 340px; }
+#trp-join .tj-about-cards { margin-top: 36px; }
+@media (max-width: 600px) {
+	#trp-join .tj-strip-img { height: 170px; }
+}
+
 /* Birthday check and paths */
 #trp-join .tj-check-row { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
 #trp-join .tj-form { flex: 1 1 340px; min-width: 0; max-width: 440px; background: var(--tj-card); border: 2px solid var(--tj-line); box-shadow: 0 10px 0 var(--tj-brown); display: flex; flex-direction: column; gap: 16px; margin: 0; }
@@ -117,6 +144,16 @@ body.trp-join-page .post-meta-wrapper { display: none; }
 #trp-join .tj-paths { flex: 2 1 520px; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
 #trp-join .tj-path { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 6px; min-height: 180px; padding: 24px; border-radius: 20px; background: var(--tj-card); color: var(--tj-ink); border: 3px solid var(--tj-line); font-family: inherit; text-align: left; }
 #trp-join .tj-path:hover { border-color: var(--tj-brown); }
+/* Locked while the plan shows: the plan's path stays lit, the others fade. */
+#trp-join .tj-path:disabled { cursor: default; opacity: .5; }
+#trp-join .tj-path:disabled:hover { border-color: var(--tj-line); }
+#trp-join .tj-path.is-on:disabled { opacity: 1; border-color: var(--tj-ink); }
+#trp-join button.tj-btn { cursor: pointer; font-family: inherit; text-transform: none; letter-spacing: normal; width: 100%; }
+#trp-join .tj-need { background: #fdecef; color: var(--tj-red-text); border-radius: 8px; padding: 8px 12px; font-size: 15px; font-weight: 600; }
+#trp-join .tj-plan { position: relative; }
+#trp-join .tj-again { all: unset; cursor: pointer; position: absolute; top: 20px; right: 24px; font-size: 15px; font-weight: 600; color: var(--tj-red-text); text-decoration: underline; }
+#trp-join .tj-again:hover { color: var(--tj-ink); }
+#trp-join .tj-again:focus-visible { outline: 3px solid var(--tj-gold); }
 #trp-join .tj-path:focus-visible { outline: 3px solid var(--tj-gold); outline-offset: 2px; }
 #trp-join .tj-path.is-on { background: var(--tj-green); color: var(--tj-cream); border-color: var(--tj-ink); box-shadow: 0 8px 0 var(--tj-brown); }
 #trp-join .tj-path-num { font-size: 13px; font-weight: 700; letter-spacing: .1em; opacity: .8; }

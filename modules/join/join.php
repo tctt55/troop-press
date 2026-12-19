@@ -66,6 +66,57 @@ function trp_join_video( $url ) {
 }
 
 /**
+ * A Scouting or troop section: text and questions side by side (like a
+ * path's), then a filmstrip of photos.
+ *
+ * @param string $id     Section id.
+ * @param array  $s      Join settings.
+ * @param string $prefix scouting or troop.
+ * @param string $extra  HTML after the photos (already escaped).
+ * @return string
+ */
+function trp_join_about_section( $id, $s, $prefix, $extra = '' ) {
+	$t      = 'trp_join_text';
+	$faqs   = trp_join_pairs( $s[ $prefix . '_faqs' ] );
+	$photos = trp_join_photo_ids( $s[ $prefix . '_photos' ] );
+	ob_start();
+	?>
+	<section id="<?php echo esc_attr( $id ); ?>" class="tj-section tj-about tj-about-<?php echo esc_attr( $prefix ); ?>">
+		<div class="tj-wrap">
+			<div class="tj-detail-row">
+				<div class="tj-detail-main">
+					<div class="tj-label"><?php echo esc_html( $t( $s[ $prefix . '_label' ] ) ); ?></div>
+					<h2 class="tj-h2"><?php echo esc_html( $t( $s[ $prefix . '_title' ] ) ); ?></h2>
+					<p class="tj-p-lg"><?php echo esc_html( $t( $s[ $prefix . '_text' ] ) ); ?></p>
+				</div>
+				<?php if ( $faqs ) : ?>
+					<div class="tj-detail-faq">
+						<h3 class="tj-h4"><?php echo esc_html( $t( $s[ $prefix . '_faq_title' ] ) ); ?></h3>
+						<?php foreach ( $faqs as $faq ) : ?>
+							<details class="tj-faq"><summary><?php echo esc_html( $faq[0] ); ?></summary><p><?php echo esc_html( $faq[1] ); ?></p></details>
+						<?php endforeach; ?>
+					</div>
+				<?php endif; ?>
+			</div>
+			<?php if ( $photos ) : ?>
+				<div class="tj-strip" tabindex="0" role="region" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: section heading */ __( 'Photos: %s', 'troop_press' ), $t( $s[ $prefix . '_label' ] ) ) ); ?>">
+					<?php foreach ( $photos as $pid ) : ?>
+						<?php $cap = wp_get_attachment_caption( $pid ); ?>
+						<figure class="tj-strip-item">
+							<?php echo wp_get_attachment_image( $pid, 'medium_large', false, array( 'loading' => 'lazy', 'class' => 'tj-strip-img' ) ); ?>
+							<?php if ( $cap ) : ?><figcaption><?php echo esc_html( $cap ); ?></figcaption><?php endif; ?>
+						</figure>
+					<?php endforeach; ?>
+				</div>
+			<?php endif; ?>
+			<?php echo $extra; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by the caller. ?>
+		</div>
+	</section>
+	<?php
+	return ob_get_clean();
+}
+
+/**
  * @param array $atts Shortcode attributes (none yet).
  * @return string
  */
@@ -87,6 +138,7 @@ function trp_join_shortcode( $atts ) {
 				'ajax'    => admin_url( 'admin-ajax.php' ),
 				'emailOn' => ! empty( $s['email_on'] ),
 				'words'   => array(
+					'need'    => __( 'Fill in the birthday, grade and “Your scout is a” first.', 'troop_press' ),
 					'sending' => __( 'Sending…', 'troop_press' ),
 					'send'    => __( 'Send my plan', 'troop_press' ),
 					'failed'  => __( 'Sorry, something went wrong. Please try again.', 'troop_press' ),
@@ -102,9 +154,11 @@ function trp_join_shortcode( $atts ) {
 <div id="trp-join" class="trp-join alignfull">
 
 	<nav class="tj-nav" aria-label="<?php esc_attr_e( 'On this page', 'troop_press' ); ?>"><div class="tj-wrap">
-		<a href="#tj-about"><?php esc_html_e( 'About', 'troop_press' ); ?></a>
+		<?php /* <a href="#tj-about"><?php esc_html_e( 'About', 'troop_press' ); ?></a> */ ?>
+		<a href="#tj-scouting"><?php esc_html_e( 'Scouting', 'troop_press' ); ?></a>
+		<a href="#tj-troop"><?php echo esc_html( trp_unit_name() ); ?></a>
 		<a href="#tj-check"><?php esc_html_e( 'Find your path', 'troop_press' ); ?></a>
-		<a href="#tj-plan"><?php esc_html_e( 'Your plan', 'troop_press' ); ?></a>
+		<a href="#tj-plan" data-tj-planlink hidden><?php esc_html_e( 'Your plan', 'troop_press' ); ?></a>
 		<?php if ( $events ) : ?><a href="#tj-dates"><?php echo esc_html( $t( $s['events_title'] ) ); ?></a><?php endif; ?>
 		<a href="#tj-parents"><?php esc_html_e( 'Parents', 'troop_press' ); ?></a>
 		<a href="#trp-join-register" class="tj-nav-cta"><?php esc_html_e( 'Register', 'troop_press' ); ?></a>
@@ -121,26 +175,40 @@ function trp_join_shortcode( $atts ) {
 				<?php if ( $chips ) : ?>
 					<div class="tj-chips"><?php foreach ( $chips as $chip ) : ?><span><?php echo esc_html( $chip ); ?></span><?php endforeach; ?></div>
 				<?php endif; ?>
-				<a class="tj-hero-link" href="#tj-about"><?php echo esc_html( $t( $s['about_label'] ) ); ?> ↓</a>
+				<?php /* <a class="tj-hero-link" href="#tj-about"><?php echo esc_html( $t( $s['about_label'] ) ); ?> ↓</a> (hard to see; the nav has Scouting) */ ?>
 			</div>
 			<div class="tj-card tj-coming">
 				<div class="tj-card-title"><?php echo esc_html( $t( $s['hero_card'] ) ); ?></div>
 				<?php if ( $events ) : ?>
-					<?php foreach ( array_slice( $events, 0, 4 ) as $e ) : ?>
+					<?php // Every upcoming event: the list scrolls on wide screens; phones show the first four (join.css). ?>
+					<div class="tj-coming-list" tabindex="0">
+					<?php // foreach ( array_slice( $events, 0, 4 ) as $e ) : ?>
+					<?php foreach ( $events as $e ) : ?>
 						<div class="tj-coming-row<?php echo $e['hot'] ? ' is-hot' : ''; ?>">
 							<div class="tj-coming-when"><?php echo esc_html( $e['when'] ); ?></div>
 							<div><?php echo $e['hot'] ? '<strong>' . esc_html( $e['title'] ) . '</strong>' : esc_html( $e['title'] ); ?><?php if ( '' !== $e['sub'] ) : ?><br><span class="tj-muted"><?php echo esc_html( $e['sub'] ); ?></span><?php endif; ?></div>
 						</div>
 					<?php endforeach; ?>
+					</div>
 				<?php else : ?>
 					<p class="tj-muted"><?php echo esc_html( trp_join_meeting_text( $s ) ); ?></p>
 				<?php endif; ?>
-				<a class="tj-btn tj-btn-block" href="#tj-check"><?php esc_html_e( 'Build our plan', 'troop_press' ); ?> ↓</a>
+				<a class="tj-btn tj-btn-block" href="#tj-check"><?php esc_html_e( 'Build your plan', 'troop_press' ); ?> ↓</a>
 				<div class="tj-small"><?php esc_html_e( 'Takes 30 seconds: birthday, grade and Arrow of Light.', 'troop_press' ); ?></div>
 			</div>
 		</div>
 	</section>
 
+	<?php
+	// What Scouting is, then the troop (with its cards), each with photos and questions.
+	echo trp_join_about_section( 'tj-scouting', $s, 'scouting' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside.
+	$cards = '';
+	foreach ( trp_join_pairs( $s['about_cards'] ) as $card ) {
+		$cards .= '<div class="tj-tile"><div class="tj-tile-title">' . esc_html( $card[0] ) . '</div><p>' . esc_html( $card[1] ) . '</p></div>';
+	}
+	echo trp_join_about_section( 'tj-troop', $s, 'troop', $cards ? '<div class="tj-grid tj-about-cards">' . $cards . '</div>' : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above and inside.
+	?>
+	<?php if ( false ) : // The single About section before 0.4.19. ?>
 	<section id="tj-about" class="tj-section">
 		<div class="tj-wrap">
 			<div class="tj-about-head">
@@ -160,6 +228,7 @@ function trp_join_shortcode( $atts ) {
 			</div>
 		</div>
 	</section>
+	<?php endif; ?>
 
 	<section id="tj-check" class="tj-section tj-check">
 		<div class="tj-wrap">
@@ -193,14 +262,17 @@ function trp_join_shortcode( $atts ) {
 							<option value="boy"><?php esc_html_e( 'Boy', 'troop_press' ); ?></option>
 							<option value="girl"><?php esc_html_e( 'Girl', 'troop_press' ); ?></option>
 						</select></div>
-					<a class="tj-btn tj-btn-block" href="#tj-plan"><?php esc_html_e( 'See our plan', 'troop_press' ); ?> ↓</a>
+					<?php /* <a class="tj-btn tj-btn-block" href="#tj-plan"><?php esc_html_e( 'See our plan', 'troop_press' ); ?> ↓</a> */ ?>
+					<button type="button" class="tj-btn tj-btn-block" data-tj-go><?php esc_html_e( 'See your plan', 'troop_press' ); ?> ↓</button>
+					<p class="tj-need" data-tj-need role="alert" hidden><?php esc_html_e( 'Fill in the birthday, grade and “Your scout is a” first.', 'troop_press' ); ?></p>
 					<div class="tj-small"><?php esc_html_e( 'Nothing you type here is saved.', 'troop_press' ); ?></div>
 				</form>
 				<div class="tj-paths" role="group" aria-label="<?php esc_attr_e( 'Ways to join', 'troop_press' ); ?>">
 					<?php $n = 0; ?>
 					<?php foreach ( $paths as $key => $label ) : ?>
 						<?php $p = $s['paths'][ $key ]; ?>
-						<button type="button" class="tj-path<?php echo 0 === $n ? ' is-on' : ''; ?>" data-path="<?php echo esc_attr( $key ); ?>" aria-pressed="<?php echo 0 === $n ? 'true' : 'false'; ?>">
+						<?php // Nothing chosen until a family clicks a card (or sees their plan). ?>
+						<button type="button" class="tj-path" data-path="<?php echo esc_attr( $key ); ?>" aria-pressed="false">
 							<span class="tj-path-num"><?php echo esc_html( sprintf( '%02d', ++$n ) ); ?></span>
 							<span class="tj-path-title"><?php echo esc_html( $t( $p['title'] ) ); ?></span>
 							<span class="tj-path-who"><?php echo esc_html( $t( $p['who'] ) ); ?></span>
@@ -211,9 +283,11 @@ function trp_join_shortcode( $atts ) {
 		</div>
 	</section>
 
-	<section id="tj-plan" class="tj-section tj-plan-section">
+	<?php // Hidden until "See your plan" is clicked (join.js). ?>
+	<section id="tj-plan" class="tj-section tj-plan-section" hidden>
 		<div class="tj-wrap">
 			<div class="tj-plan" aria-live="polite">
+				<button type="button" class="tj-again" data-tj-again><?php esc_html_e( 'Change answers', 'troop_press' ); ?></button>
 				<div data-tj-show="none">
 					<h2 class="tj-h3"><?php esc_html_e( 'Your plan', 'troop_press' ); ?></h2>
 					<p class="tj-intro"><?php esc_html_e( 'Fill in the birthday check above and your scout’s plan appears here: when they can join, which meetings to visit and their first campout.', 'troop_press' ); ?></p>
@@ -279,7 +353,8 @@ function trp_join_shortcode( $atts ) {
 				$video = trp_join_video( $p['video'] );
 				$faqs  = trp_join_pairs( $p['faqs'] );
 				?>
-				<div class="tj-detail-row" data-tj-path="<?php echo esc_attr( $key ); ?>"<?php echo 0 === $n++ ? '' : ' hidden'; ?>>
+				<?php /* Until 0.4.19 the first path's panel showed before anything was clicked. */ ?>
+				<div class="tj-detail-row" data-tj-path="<?php echo esc_attr( $key ); ?>" hidden>
 					<div class="tj-detail-main">
 						<div class="tj-label"><?php echo esc_html( $t( $p['title'] ) ); ?></div>
 						<h2 class="tj-h3"><?php echo esc_html( $t( $p['head'] ) ); ?></h2>
