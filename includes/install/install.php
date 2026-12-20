@@ -35,7 +35,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.25.0' ); // 1.25.0: positions.ongoing (not limited to terms); adult assignments become runs.
 // define( 'TRP_DB_VERSION', '1.26.0' ); // 1.26.0: trp_join_plans (Join page: emailed plans).
 // define( 'TRP_DB_VERSION', '1.27.0' ); // 1.27.0: roster date_left, left_reason, left_note.
-define( 'TRP_DB_VERSION', '1.28.0' ); // 1.28.0: sub-positions have their own permissions.
+// define( 'TRP_DB_VERSION', '1.28.0' ); // 1.28.0: sub-positions have their own permissions.
+define( 'TRP_DB_VERSION', '1.29.0' ); // 1.29.0: troop meeting planner (trp_mtg_* tables).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -236,6 +237,7 @@ function trp_create_tables() {
 	trp_create_expense_tables( $charset ); // includes/expenses.php (1.22.0).
 	trp_create_access_tables( $charset ); // includes/permissions.php (1.24.0).
 	trp_create_join_tables( $charset ); // includes/join.php (1.26.0).
+	trp_create_planner_tables( $charset ); // includes/planner.php (1.29.0).
 }
 
 /**
