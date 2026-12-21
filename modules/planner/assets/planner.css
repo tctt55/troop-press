@@ -51,6 +51,12 @@
 .tp-col-sub { font-size: 13px; color: var(--tp-soft); margin-bottom: 4px; }
 
 /* Meetings */
+.tp-term { font-family: Bitter, Georgia, serif; font-weight: 800; font-size: 16px; margin: 8px 0 0; padding-top: 8px; border-top: 2px solid var(--tp-line); }
+.tp-earlier { align-self: flex-start; }
+@media (max-width: 860px) {
+	.tp-term { display: none; }
+	.tp-earlier { flex: 0 0 auto; }
+}
 .tp-meet { text-align: left; cursor: pointer; border-radius: 14px; padding: 12px 14px; border: 2px solid var(--tp-line); background: var(--tp-card); display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 56px; width: 100%; }
 .tp-meet:hover { border-color: var(--tp-brown); }
 .tp-meet.is-past { opacity: .7; }

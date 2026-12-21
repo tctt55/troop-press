@@ -61,13 +61,28 @@ function trp_planner_page_data( $editor ) {
 		'minutes'  => (int) $s['minutes'],
 		'meetings' => trp_planner_meetings(),
 		'modules'  => trp_planner_modules( true ),
-		'runBy'    => trp_planner_run_groups(),
+		'runSets'  => array(), // Run by lists; each meeting's runSet picks the one for its date.
 		'edit'     => null !== $editor,
 		'manage'   => $editor && $editor['manage'],
 		'who'      => $editor ? $editor['name'] : '',
 		'byLink'   => $editor && $editor['link'],
 		'csrf'     => $editor ? trp_planner_csrf( $editor ) : '',
 	);
+	// People in each position on each meeting's date (so next term's meetings
+	// list next term's holders). Meetings with the same people share a list.
+	$seen = array();
+	$set  = function ( $groups ) use ( &$data, &$seen ) {
+		$key = md5( wp_json_encode( $groups ) );
+		if ( ! isset( $seen[ $key ] ) ) {
+			$seen[ $key ]      = count( $data['runSets'] );
+			$data['runSets'][] = $groups;
+		}
+		return $seen[ $key ];
+	};
+	$data['runNow'] = $set( trp_planner_run_groups() ); // Module library and editor.
+	foreach ( $data['meetings'] as $i => $m ) {
+		$data['meetings'][ $i ]['runSet'] = $set( trp_planner_run_groups( $m['date'] ) );
+	}
 	if ( $data['manage'] ) {
 		$data['people']    = trp_planner_link_people();
 		$data['settings']  = $s;

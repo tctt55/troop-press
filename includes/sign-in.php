@@ -9,6 +9,8 @@
  *     "Sign out") once signed in.
  *   - A menu item (Appearance > Menus, Custom Link) with the URL #trp-sign-in
  *     becomes the same link.
+ *   - WooCommerce: TroopPress users may open wp-admin, keep the toolbar, and
+ *     signing in on My Account takes them to TroopPress too.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -175,3 +177,57 @@ function trp_sign_in_menu_items( $items ) {
 	return $items;
 }
 add_filter( 'wp_nav_menu_objects', 'trp_sign_in_menu_items' );
+
+/* ----- WooCommerce -----
+ * WooCommerce keeps everyone out of wp-admin who can't edit posts or run the
+ * shop (it sends them to My Account), hides their toolbar, and its My Account
+ * sign-in form skips login_redirect. TroopPress members need all three.
+ */
+
+/**
+ * Let TroopPress users into wp-admin.
+ *
+ * @param bool $prevent Keep them out.
+ * @return bool
+ */
+function trp_wc_admin_access( $prevent ) {
+	return $prevent && ! trp_user_has_troop_press( get_current_user_id() );
+}
+add_filter( 'woocommerce_prevent_admin_access', 'trp_wc_admin_access', 20 );
+
+/**
+ * Keep the toolbar (its TroopPress menu) for TroopPress users.
+ *
+ * @param bool $disable Hide it.
+ * @return bool
+ */
+function trp_wc_admin_bar( $disable ) {
+	return $disable && ! trp_user_has_troop_press( get_current_user_id() );
+}
+add_filter( 'woocommerce_disable_admin_bar', 'trp_wc_admin_bar', 20 );
+
+/**
+ * Signing in on My Account: TroopPress users go to TroopPress, the same as
+ * the WordPress sign-in page (trp_sign_in_redirect). A page they were sent
+ * from (other than My Account) still wins.
+ *
+ * @param string  $redirect Where WooCommerce will go.
+ * @param WP_User $user     Who signed in.
+ * @return string
+ */
+function trp_wc_login_redirect( $redirect, $user ) {
+	if ( ! $user instanceof WP_User || user_can( $user, trp_admin_capability() ) || ! user_can( $user, 'trp_access' ) ) {
+		return $redirect;
+	}
+	$account = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : '';
+	$same    = function ( $a, $b ) {
+		$pa = wp_parse_url( (string) $a );
+		$pb = wp_parse_url( (string) $b );
+		return isset( $pa['path'], $pb['path'] ) && untrailingslashit( $pa['path'] ) === untrailingslashit( $pb['path'] );
+	};
+	if ( '' === (string) $redirect || ( $account && $same( $redirect, $account ) ) || $same( $redirect, admin_url() ) ) {
+		return trp_start_url();
+	}
+	return $redirect;
+}
+add_filter( 'woocommerce_login_redirect', 'trp_wc_login_redirect', 20, 2 );

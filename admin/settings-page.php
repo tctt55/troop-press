@@ -387,6 +387,7 @@ function trp_settings_render_page() {
 				'new-scouts'   => __( 'New Scouts', 'troop_press' ),
 				'expenses'     => __( 'Expenses', 'troop_press' ),
 				'emails'       => __( 'Emails', 'troop_press' ),
+				'shortcodes'   => __( 'Shortcodes', 'troop_press' ),
 			);
 			?>
 			<nav class="nav-tab-wrapper trp-settings-nav" aria-label="<?php esc_attr_e( 'Settings sections', 'troop_press' ); ?>" hidden>
@@ -924,6 +925,11 @@ function trp_settings_render_page() {
 					</p>
 				</div>
 			<?php endforeach; ?>
+			</div>
+
+			<div class="trp-settings-panel" data-tab="shortcodes">
+			<h2 id="shortcodes"><?php esc_html_e( 'Shortcodes', 'troop_press' ); ?></h2>
+			<?php trp_shortcodes_panel(); // admin/shortcodes.php ?>
 			</div>
 
 			<?php submit_button(); ?>

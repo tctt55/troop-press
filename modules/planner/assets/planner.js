@@ -23,6 +23,7 @@
 	var note = '';
 	var panel = ''; // '', 'modules', 'links', 'settings'
 	var draft = null; // Modules being edited.
+	var showPast = false;
 
 	var IN = '\u00a0\u00a0\u00a0';
 
@@ -79,9 +80,16 @@
 		}
 		return (m.items && m.items.length) || m.theme ? 'draft' : 'open';
 	}
-	function runLabel(value) {
+	// Run by choices: the meeting's own list (people in each position on its
+	// date); now: today's list (module library and editor).
+	function runGroups(now) {
+		var sets = D.runSets || [];
+		var m = cur();
+		return sets[now || !m ? D.runNow : m.runSet] || [];
+	}
+	function runLabel(value, now) {
 		var out = '';
-		(D.runBy || []).forEach(function (g) {
+		runGroups(now).forEach(function (g) {
 			g.opts.forEach(function (o) {
 				if (o.value === value) {
 					out = o.text;
@@ -90,11 +98,11 @@
 		});
 		return out;
 	}
-	function runOptions(value, fallback) {
+	function runOptions(value, fallback, now) {
 		var h = '<option value="">' + esc('—') + '</option>';
 		var found = value === '';
 		var groups = '';
-		(D.runBy || []).forEach(function (g) {
+		runGroups(now).forEach(function (g) {
 			groups += '<optgroup label="' + esc(g.label) + '">';
 			g.opts.forEach(function (o) {
 				var on = o.value === value;
@@ -218,7 +226,24 @@
 		if (!meetings.length) {
 			h += '<p class="tp-muted">No meetings found.</p>';
 		}
+		// Past meetings fold away under "Earlier meetings" (open while one of them is picked).
+		var past = meetings.filter(function (m) {
+			return m.past;
+		}).length;
+		var open = showPast || (cur() && cur().past);
+		var term = '';
+		if (past) {
+			h += '<button type="button" class="tp-link tp-earlier" data-act="earlier" aria-expanded="' + !!open + '">' +
+				(open ? 'Hide earlier meetings' : 'Earlier meetings (' + past + ')') + '</button>';
+		}
 		meetings.forEach(function (m, i) {
+			if (m.past && !open) {
+				return;
+			}
+			if (m.term && m.term !== term) {
+				term = m.term;
+				h += '<div class="tp-term">' + esc(term) + '</div>';
+			}
 			var st = status(m);
 			h += '<button type="button" class="tp-meet' + (i === sel ? ' is-on' : '') + (m.past ? ' is-past' : '') + '" data-act="pick" data-i="' + i + '">' +
 				'<span class="tp-meet-t"><span class="tp-meet-d">' + esc(m.label) + '</span><span class="tp-meet-th">' + esc(m.theme || (st === 'open' ? 'Not planned' : 'No theme yet')) + '</span></span>' +
@@ -308,7 +333,7 @@
 			if (!md.active) {
 				return;
 			}
-			var who = runLabel(md.run) || md.runLabel;
+			var who = runLabel(md.run, true) || md.runLabel;
 			h += '<button type="button" class="tp-lib" draggable="true" data-act="add" data-mod="' + md.id + '">' +
 				'<span class="tp-lib-c" style="background:' + esc(md.color) + '"></span>' +
 				'<span class="tp-lib-t"><span class="tp-lib-n">' + esc(md.name) + '</span><span class="tp-lib-m">' + md.minutes + ' min' + (who ? ' · ' + esc(who.replace(/^\s+/, '')) : '') + '</span></span>' +
@@ -358,7 +383,7 @@
 					'<label>Name<input type="text" data-ed="name" data-i="' + i + '" maxlength="80" value="' + esc(md.name) + '"></label>' +
 					'<label class="tp-ed-s">Colour<input type="color" data-ed="color" data-i="' + i + '" value="' + esc(md.color) + '"></label>' +
 					'<label class="tp-ed-s">Minutes<input type="number" min="1" max="180" data-ed="minutes" data-i="' + i + '" value="' + md.minutes + '"></label>' +
-					'<label>Run by<select data-ed="run" data-i="' + i + '">' + runOptions(md.run, md.runLabel) + '</select></label>' +
+					'<label>Run by<select data-ed="run" data-i="' + i + '">' + runOptions(md.run, md.runLabel, true) + '</select></label>' +
 					'<label class="tp-ed-w">Details<textarea rows="2" data-ed="details" data-i="' + i + '" maxlength="1000">' + esc(md.details) + '</textarea></label>' +
 					'<div class="tp-acts"><button type="button" data-act="ed-up" data-i="' + i + '" aria-label="Move up"' + (i ? '' : ' disabled') + '>' + icon('up') + '</button>' +
 					'<button type="button" data-act="ed-down" data-i="' + i + '" aria-label="Move down"' + (i < draft.length - 1 ? '' : ' disabled') + '>' + icon('down') + '</button>' +
@@ -393,7 +418,7 @@
 				}).join('') + '</select></label>' +
 				'<label>Starts<input type="time" data-set="start" value="' + esc(s.start) + '"></label>' +
 				'<label>Minutes<input type="number" min="15" max="240" data-set="minutes" value="' + esc(s.minutes) + '"></label>' +
-				'<label>Weeks ahead to list<input type="number" min="1" max="26" data-set="weeks" value="' + esc(s.weeks) + '"></label></div>' +
+				'<label>Show the next term this many weeks before it starts<input type="number" min="1" max="26" data-set="weeks" value="' + esc(s.weeks) + '"></label></div>' +
 				'<fieldset class="tp-fs"><legend>Who gets planner links</legend><p class="tp-muted">Holders of these positions and their sub-positions. With none ticked: positions with "Senior Patrol Leader" in the title.</p>';
 			(D.positions || []).forEach(function (p) {
 				var on = (s.link_positions || []).indexOf(p.id) > -1;
@@ -464,6 +489,13 @@
 			case 'pick':
 				sel = i;
 				note = '';
+				draw();
+				break;
+			case 'earlier':
+				showPast = !(showPast || (m && m.past));
+				if (!showPast && m && m.past) {
+					sel = pickStart();
+				}
 				draw();
 				break;
 			case 'ready':

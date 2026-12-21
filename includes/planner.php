@@ -318,16 +318,20 @@ function trp_planner_run_label( $row ) {
 /**
  * Choices for "Run by": each position with its holders, then its
  * sub-positions with theirs; youth positions first, then adults; Guest last.
+ * Holders are the people in each position on the meeting's date (that term's
+ * assignments), so meetings in the next term list the next term's people.
  *
+ * @param string $date Y-m-d (default today).
  * @return array[] Groups: label, opts (value, text, depth 0-2).
  */
-function trp_planner_run_groups() {
+function trp_planner_run_groups( $date = '' ) {
 	global $wpdb;
-	$P = $wpdb->prefix;
+	$P    = $wpdb->prefix;
+	$date = $date ? $date : current_time( 'Y-m-d' );
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$positions = (array) $wpdb->get_results( "SELECT id, parent_id, title, category FROM {$P}trp_positions WHERE is_active = 1 ORDER BY ( category = 'adult' ), sort_order, title", ARRAY_A );
 	$holders   = array();
-	foreach ( (array) $wpdb->get_results( "SELECT DISTINCT a.position_id, r.id, r.first_name, r.last_name, r.goes_by FROM {$P}trp_assignments a JOIN {$P}trp_roster r ON r.id = a.roster_id WHERE r.status = 'active' AND " . trp_assignment_now_sql( 'a' ) . ' ORDER BY r.last_name, r.first_name', ARRAY_A ) as $h ) {
+	foreach ( (array) $wpdb->get_results( "SELECT DISTINCT a.position_id, r.id, r.first_name, r.last_name, r.goes_by FROM {$P}trp_assignments a JOIN {$P}trp_roster r ON r.id = a.roster_id WHERE r.status = 'active' AND " . trp_assignment_now_sql( 'a', $date ) . ' ORDER BY r.last_name, r.first_name', ARRAY_A ) as $h ) {
 		$holders[ (int) $h['position_id'] ][] = $h;
 	}
 	// phpcs:enable
@@ -470,7 +474,23 @@ function trp_planner_save_modules( $rows ) {
 /* ----- Meetings ----- */
 
 /**
- * Meeting dates to list: from a week ago to the weeks ahead in Settings.
+ * Dates the planner covers: the whole current term, and the whole next term
+ * once it is within the weeks in Settings (default 8).
+ *
+ * @param string $today Y-m-d.
+ * @return array from, to (Y-m-d)
+ */
+function trp_planner_range( $today ) {
+	$weeks = (int) trp_planner_settings()['weeks'];
+	$ahead = gmdate( 'Y-m-d', strtotime( $today . ' +' . $weeks . ' weeks UTC' ) );
+	return array(
+		'from' => trp_term_for_date( $today )['start'],
+		'to'   => max( trp_term_for_date( $today )['end'], trp_term_for_date( $ahead )['end'] ),
+	);
+}
+
+/**
+ * Meeting dates to list: the terms from trp_planner_range().
  * Google events with the meeting word; without Google (or none found),
  * every meeting weekday. Dates already planned are always listed.
  *
@@ -481,8 +501,12 @@ function trp_planner_dates( $today = null ) {
 	global $wpdb;
 	$s     = trp_planner_settings();
 	$today = $today ? $today : current_time( 'Y-m-d' );
-	$from  = gmdate( 'Y-m-d', strtotime( $today . ' -7 days UTC' ) );
-	$to    = gmdate( 'Y-m-d', strtotime( $today . ' +' . (int) $s['weeks'] . ' weeks UTC' ) );
+	// Before 0.4.22: a week ago to the weeks ahead.
+	// $from = gmdate( 'Y-m-d', strtotime( $today . ' -7 days UTC' ) );
+	// $to   = gmdate( 'Y-m-d', strtotime( $today . ' +' . (int) $s['weeks'] . ' weeks UTC' ) );
+	$range = trp_planner_range( $today );
+	$from  = $range['from'];
+	$to    = $range['to'];
 	$out   = array();
 	$url   = function_exists( 'trp_join_settings' ) ? trim( (string) trp_join_settings()['gcal_url'] ) : '';
 	$word  = trim( (string) $s['title_word'] );
@@ -582,6 +606,7 @@ function trp_planner_meetings( $today = null ) {
 			'label'   => date_i18n( 'D, M j', $ts ),
 			'long'    => date_i18n( 'l, F j, Y', $ts ),
 			'key'     => $key,
+			'term'    => trp_term_for_date( $date )['label'],
 			'theme'   => $m ? $m['theme'] : '',
 			'status'  => $m ? $m['status'] : 'draft',
 			'past'    => $date < $today,
