@@ -1,6 +1,24 @@
 /* Eagles' Nest ([trp_eagles]). */
 .trp-nest { --trp-nest-accent: #7a1f1f; }
 .trp-nest-total { font-size: 1.15em; font-weight: 600; margin: 0 0 .4em; }
+.trp-nest-search { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 1em; }
+.trp-nest-q { flex: 1 1 260px; max-width: 420px; padding: 8px 12px; font-size: 1em; border: 1px solid #c9c3b8; border-radius: 6px; box-sizing: border-box; }
+.trp-nest-q:focus { outline: 2px solid var(--trp-nest-accent); outline-offset: 1px; border-color: transparent; }
+.trp-nest-found { font-size: .9em; opacity: .75; }
+.trp-nest-none { font-style: italic; opacity: .8; }
+.trp-nest [hidden] { display: none !important; }
+.trp-nest-zoom { display: block; width: 100%; height: 100%; cursor: zoom-in; }
+.trp-nest-zoom:focus-visible { outline: 2px solid var(--trp-nest-accent); outline-offset: 2px; }
+.trp-nest-name a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.trp-nest-box { position: fixed; inset: 0; z-index: 100000; background: rgba(15, 15, 15, .88); display: flex; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out; }
+.trp-nest-box[hidden] { display: none; }
+.trp-nest-box figure { margin: 0; text-align: center; max-width: 100%; }
+.trp-nest-box img { display: block; margin: 0 auto; max-width: min(92vw, 900px); max-height: 82vh; width: auto; height: auto; border-radius: 6px; box-shadow: 0 8px 40px rgba(0, 0, 0, .5); cursor: default; background: #222; }
+.trp-nest-box figcaption { color: #fff; margin-top: 10px; font-weight: 600; }
+.trp-nest-box-x { position: absolute; top: 12px; right: 16px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .15); color: #fff; font-size: 26px; line-height: 40px; cursor: pointer; }
+.trp-nest-box-x:hover, .trp-nest-box-x:focus-visible { background: rgba(255, 255, 255, .3); }
+html.trp-nest-noscroll { overflow: hidden; }
+.trp-nest-photo img.is-generic { object-fit: contain; opacity: .85; }
 .trp-nest-jump { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 1.4em; font-size: .9em; }
 .trp-nest-jump a { text-decoration: none; }
 .trp-nest-year { margin: 0 0 1.8em; scroll-margin-top: 80px; }

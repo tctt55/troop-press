@@ -5,6 +5,9 @@
  *
  * Public: names, Eagle date, unit, photo and (if recorded) deceased only.
  * Nothing else from the tracker (dates of birth, emails, notes) is shown.
+ * Eagle privacy (tracker, 0.4.23): first name and last initial, no photo.
+ * With no photo, the picture from Settings > Eagle Tracker is shown.
+ * A search box at the top filters by name or year.
  *
  * Attributes:
  *   order="desc"   newest first (default) or "asc"
@@ -95,6 +98,10 @@ function trp_eagles_shortcode( $atts ) {
 	$photos = ! in_array( strtolower( (string) $atts['photos'] ), array( 'no', '0', 'false' ), true );
 	$by     = trp_eagles_nest_data( $order );
 	wp_enqueue_style( 'trp-eagles', TRP_EAGLES_URL . 'assets/eagles.css', array(), TRP_VERSION );
+	wp_enqueue_script( 'trp-eagles', TRP_EAGLES_URL . 'assets/eagles.js', array(), TRP_VERSION, true ); // The name search (0.4.23).
+	$fallback = $photos ? trp_eagle_default_photo( 'medium' ) : '';
+	// TroopPress admins: each name links to its Eagle Tracker record (0.4.23).
+	$admin    = is_user_logged_in() && current_user_can( trp_admin_capability() );
 
 	$total = 0;
 	foreach ( $by as $list ) {
@@ -119,6 +126,12 @@ function trp_eagles_shortcode( $atts ) {
 			);
 			?>
 		</p>
+		<div class="trp-nest-search" role="search">
+			<label class="screen-reader-text" for="trp-nest-q"><?php esc_html_e( 'Search Eagle Scouts by name', 'troop_press' ); ?></label>
+			<input type="search" id="trp-nest-q" class="trp-nest-q" placeholder="<?php esc_attr_e( 'Search by name or year…', 'troop_press' ); ?>" autocomplete="off">
+			<span class="trp-nest-found" aria-live="polite"></span>
+		</div>
+		<p class="trp-nest-none" hidden><?php esc_html_e( 'No Eagle Scouts match that search.', 'troop_press' ); ?></p>
 		<nav class="trp-nest-jump" aria-label="<?php esc_attr_e( 'Jump to a decade', 'troop_press' ); ?>">
 			<?php
 			$decades = array();
@@ -139,19 +152,35 @@ function trp_eagles_shortcode( $atts ) {
 				<ul>
 					<?php
 					foreach ( $list as $e ) :
-						$photo = $photos ? trp_eagle_photo( $e, 'medium' ) : '';
-						$unit  = $e['unit'] && trp_eagle_key( $e['unit'] ) !== $home ? trim( $e['unit'], '? ' ) : '';
+						// $photo = $photos ? trp_eagle_photo( $e, 'medium' ) : '';
+						// Eagle privacy (0.4.23): first name and last initial, no photo. Nothing more is sent to the page.
+						$private = ! empty( $e['nest_private'] );
+						$name    = $private ? trp_eagles_private_name( $e ) : trp_eagles_nest_name( $e );
+						$photo   = $photos && ! $private ? trp_eagle_photo( $e, 'medium' ) : '';
+						$generic = $photos && '' === $photo ? $fallback : '';
+						$unit    = $e['unit'] && trp_eagle_key( $e['unit'] ) !== $home ? trim( $e['unit'], '? ' ) : '';
+						$find    = strtolower( remove_accents( $name . ' ' . ( $private ? '' : (string) $e['goes_by'] ) . ' ' . ( $year ? $year : '' ) ) );
 						?>
-						<li class="trp-nest-eagle">
+						<li class="trp-nest-eagle" data-find="<?php echo esc_attr( $find ); ?>">
 							<?php if ( $photos ) : ?>
 								<span class="trp-nest-photo">
 									<?php if ( $photo ) : ?>
-										<img src="<?php echo esc_url( $photo ); ?>" alt="<?php echo esc_attr( trp_eagles_nest_name( $e ) ); ?>" loading="lazy">
+										<?php // <img src="<?php echo esc_url( $photo ); ? >" alt="<?php echo esc_attr( $name ); ? >" loading="lazy"> ?>
+										<?php // Click for a larger copy (0.4.23); without script the link opens it. ?>
+										<a class="trp-nest-zoom" href="<?php echo esc_url( trp_eagle_photo( $e, 'large' ) ); ?>" data-caption="<?php echo esc_attr( $name . ( $year ? ' · ' . $year : '' ) ); ?>" aria-label="<?php /* translators: %s: name */ echo esc_attr( sprintf( __( 'Larger photo of %s', 'troop_press' ), $name ) ); ?>"><img src="<?php echo esc_url( $photo ); ?>" alt="<?php echo esc_attr( $name ); ?>" loading="lazy"></a>
+									<?php elseif ( $generic ) : ?>
+										<img src="<?php echo esc_url( $generic ); ?>" alt="" class="is-generic" loading="lazy">
 									<?php endif; ?>
 								</span>
 							<?php endif; ?>
 							<span class="trp-nest-text">
-								<span class="trp-nest-name"><?php echo esc_html( trp_eagles_nest_name( $e ) ); ?>
+								<?php /* <span class="trp-nest-name"><?php echo esc_html( $name ); ?> */ ?>
+								<span class="trp-nest-name">
+									<?php if ( $admin ) : ?>
+										<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-eagle-tracker&action=edit&id=' . (int) $e['id'] ) ); ?>" title="<?php esc_attr_e( 'Open in the Eagle Tracker', 'troop_press' ); ?>"><?php echo esc_html( $name ); ?></a>
+									<?php else : ?>
+										<?php echo esc_html( $name ); ?>
+									<?php endif; ?>
 									<?php if ( $e['deceased'] ) : ?>
 										<?php /* translators: %s: year or date */ ?>
 										<span class="trp-nest-dec" title="<?php echo esc_attr( sprintf( __( 'Deceased %s', 'troop_press' ), $e['deceased'] ) ); ?>">†</span>

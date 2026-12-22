@@ -25,6 +25,8 @@
 /* Top rank (Eagle): dark red with a red, white and blue stripe along the bottom. */
 .trp-tl-seg.trp-tl-r7{background:linear-gradient(to bottom,#8e1520 0 calc(100% - 7px),#c8102e calc(100% - 7px) calc(100% - 5px),#fff calc(100% - 5px) calc(100% - 3px),#1f3a6e calc(100% - 3px));line-height:26px}
 .trp-tl-seg.is-future.is-top{background:repeating-linear-gradient(135deg,#e7b8bd 0 6px,transparent 6px 11px);border-color:#8e1520;color:#8e1520}
+.trp-tl-seg.is-future.is-rest{border-left:0;border-radius:0 3px 3px 0;padding:0}
+.trp-tl-seg.is-future.is-end{width:auto;overflow:visible;padding:0 8px;border-radius:3px 12px 12px 3px}
 .trp-tl-seg.is-current{box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}
 .trp-tl-seg.is-future{background:repeating-linear-gradient(135deg,var(--tl-gray) 0 6px,transparent 6px 11px);border:1.5px dashed #8c9483;color:var(--tl-mute)}
 .trp-tl-flag{position:absolute;top:5px;transform:translateX(-50%);font-size:11px;color:var(--tl-mute);white-space:nowrap}

@@ -36,7 +36,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.26.0' ); // 1.26.0: trp_join_plans (Join page: emailed plans).
 // define( 'TRP_DB_VERSION', '1.27.0' ); // 1.27.0: roster date_left, left_reason, left_note.
 // define( 'TRP_DB_VERSION', '1.28.0' ); // 1.28.0: sub-positions have their own permissions.
-define( 'TRP_DB_VERSION', '1.29.0' ); // 1.29.0: troop meeting planner (trp_mtg_* tables).
+// define( 'TRP_DB_VERSION', '1.29.0' ); // 1.29.0: troop meeting planner (trp_mtg_* tables).
+define( 'TRP_DB_VERSION', '1.30.0' ); // 1.30.0: trp_eagles.nest_private (Eagle privacy on the Eagles' Nest).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).

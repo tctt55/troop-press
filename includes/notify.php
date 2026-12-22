@@ -1,0 +1,133 @@
+<?php
+/**
+ * Emails to the admin (Settings > Emails > "Tell me when"):
+ *   - someone used their TroopPress invite (made a sign-in or linked one);
+ *   - a scout opened their meeting planner link for the first time.
+ * Each says who it was and which roster person and positions it is
+ * connected to. Wording: Settings > Emails ("Admin: …").
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Who gets the notifications: Settings, else the site admin address.
+ *
+ * @return string[]
+ */
+function trp_notify_recipients() {
+	$to = array_filter( array_map( 'trim', explode( ',', (string) trp_get_setting( 'notify_to' ) ) ), 'is_email' );
+	if ( ! $to && is_email( get_option( 'admin_email' ) ) ) {
+		$to = array( get_option( 'admin_email' ) );
+	}
+	return array_values( $to );
+}
+
+/**
+ * The words about a roster person every notification can use.
+ *
+ * @param int $roster_id Roster ID.
+ * @return array name, positions, profile_url
+ */
+function trp_notify_person_vars( $roster_id ) {
+	global $wpdb;
+	$p = $wpdb->get_row( $wpdb->prepare( "SELECT first_name, last_name, goes_by FROM {$wpdb->prefix}trp_roster WHERE id = %d", $roster_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$positions = function_exists( 'trp_invite_positions_text' ) ? trp_invite_positions_text( (int) $roster_id ) : '';
+	return array(
+		'name'        => $p ? trim( ( $p['goes_by'] ? $p['goes_by'] : $p['first_name'] ) . ' ' . $p['last_name'] ) : __( '(not on the roster any more)', 'troop_press' ),
+		'positions'   => '' !== $positions ? $positions : __( 'no position right now', 'troop_press' ),
+		'profile_url' => admin_url( 'admin.php?page=trp-roster&action=view&id=' . (int) $roster_id ),
+		'when'        => date_i18n( 'D, M j, Y g:i a' ),
+	);
+}
+
+/**
+ * An invite was used.
+ *
+ * @param array $invite   Invite row.
+ * @param int   $user_id  The sign-in it made or linked.
+ * @param bool  $existing They linked a sign-in they already had.
+ */
+function trp_notify_invite_used( $invite, $user_id, $existing ) {
+	if ( empty( trp_get_setting( 'notify_signins' ) ) ) {
+		return;
+	}
+	$user = get_userdata( (int) $user_id );
+	$by   = ! empty( $invite['invited_by'] ) ? get_userdata( (int) $invite['invited_by'] ) : null;
+	trp_email_send(
+		'admin_signin',
+		trp_notify_recipients(),
+		trp_notify_person_vars( (int) $invite['roster_id'] ) + array(
+			'how'        => $existing ? __( 'linked the sign-in they already had', 'troop_press' ) : __( 'made a new sign-in', 'troop_press' ),
+			'user'       => $user ? $user->display_name . ' (' . $user->user_login . ')' : '',
+			'email'      => $user ? $user->user_email : '',
+			'invited_by' => $by ? $by->display_name : __( 'unknown', 'troop_press' ),
+			'invited_to' => (string) $invite['sent_to'],
+		)
+	);
+}
+add_action( 'trp_invite_accepted', 'trp_notify_invite_used', 10, 3 );
+
+/**
+ * A planner link was opened for the first time.
+ *
+ * @param array $link Planner link row.
+ */
+function trp_notify_planner_opened( $link ) {
+	if ( empty( trp_get_setting( 'notify_planner' ) ) ) {
+		return;
+	}
+	trp_email_send(
+		'admin_planner',
+		trp_notify_recipients(),
+		trp_notify_person_vars( (int) $link['roster_id'] ) + array(
+			'sent_to'     => (string) $link['sent_to'],
+			'planner_url' => function_exists( 'trp_planner_page_url' ) ? trp_planner_page_url() : home_url( '/' ),
+		)
+	);
+}
+add_action( 'trp_planner_link_first_open', 'trp_notify_planner_opened' );
+
+/**
+ * The wording, editable in Settings > Emails.
+ *
+ * @param array $templates Templates.
+ * @return array
+ */
+function trp_notify_email_templates( $templates ) {
+	$common                     = array(
+		'name'        => __( 'The roster person it is connected to', 'troop_press' ),
+		'positions'   => __( 'Their positions now', 'troop_press' ),
+		'profile_url' => __( 'Their TroopPress profile', 'troop_press' ),
+		'when'        => __( 'Date and time', 'troop_press' ),
+		'unit'        => __( 'Your unit, e.g. Troop 55', 'troop_press' ),
+	);
+	$templates['admin_signin']  = array(
+		'label'       => __( 'Admin: someone used their TroopPress invite', 'troop_press' ),
+		'description' => __( 'Sent when someone uses their invite link to make a sign-in or link one they had (turn on under "Tell me when" above).', 'troop_press' ),
+		'to'          => __( 'The notification addresses above.', 'troop_press' ),
+		'subject'     => __( 'TroopPress: {name} has signed up', 'troop_press' ),
+		'body'        => __( "{name} has {how}.\n\nConnected to: {name} on the roster ({positions})\nSign-in: {user}, {email}\nInvite sent to: {invited_to}, by {invited_by}\nWhen: {when}\n\nProfile: {profile_url}\n\nWhat they can see comes from their positions (TroopPress > Permissions).", 'troop_press' ),
+		'tags'        => $common + array(
+			'how'        => __( '"made a new sign-in" or "linked the sign-in they already had"', 'troop_press' ),
+			'user'       => __( 'Their WordPress name and username', 'troop_press' ),
+			'email'      => __( 'The email address on their sign-in', 'troop_press' ),
+			'invited_to' => __( 'Where the invite was sent', 'troop_press' ),
+			'invited_by' => __( 'Who sent the invite', 'troop_press' ),
+		),
+	);
+	$templates['admin_planner'] = array(
+		'label'       => __( 'Admin: a planner link was opened', 'troop_press' ),
+		'description' => __( 'Sent the first time a scout opens their meeting planner link (turn on under "Tell me when" above).', 'troop_press' ),
+		'to'          => __( 'The notification addresses above.', 'troop_press' ),
+		'subject'     => __( 'TroopPress: {name} opened their planner link', 'troop_press' ),
+		'body'        => __( "{name} ({positions}) opened their meeting planner link for the first time.\n\nThe link was sent to: {sent_to}\nWhen: {when}\n\nPlanner: {planner_url}\nProfile: {profile_url}", 'troop_press' ),
+		'tags'        => $common + array(
+			'sent_to'     => __( 'Where the link was sent', 'troop_press' ),
+			'planner_url' => __( 'The meeting planner page', 'troop_press' ),
+		),
+	);
+	return $templates;
+}
+add_filter( 'trp_email_templates', 'trp_notify_email_templates' );

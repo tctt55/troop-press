@@ -52,12 +52,14 @@ function trp_timeline_rank_rules() {
  * previous rank, or from joining for the first rank. Cached for an hour;
  * recording a rank clears it.
  *
- * @return array rank number => { days, n } (ranks with fewer than 3 scouts left out)
+ * @return array rank number => { days, n, gaps } (ranks with fewer than 3 scouts left out)
  */
 function trp_timeline_medians() {
 	global $wpdb;
 	$cached = get_transient( 'trp_rank_medians' );
-	if ( is_array( $cached ) ) {
+	// if ( is_array( $cached ) ) {
+	// Each rank also keeps its sorted gaps (0.4.23, for scouts already past the median); older cached copies lack them.
+	if ( is_array( $cached ) && ( ! $cached || isset( reset( $cached )['gaps'] ) ) ) {
 		return $cached;
 	}
 	$P    = $wpdb->prefix;
@@ -92,6 +94,7 @@ function trp_timeline_medians() {
 		$out[ $level ] = array(
 			'days' => $n % 2 ? $list[ $mid ] : (int) round( ( $list[ $mid - 1 ] + $list[ $mid ] ) / 2 ),
 			'n'    => $n,
+			'gaps' => $list, // Sorted, in days.
 		);
 	}
 	set_transient( 'trp_rank_medians', $out, HOUR_IN_SECONDS );
@@ -335,6 +338,9 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 	$turns18 = $p['dob'] ? gmdate( 'Y-m-d', strtotime( $p['dob'] . ' +18 years UTC' ) ) : null;
 	$project = 'active' === $p['status'] && 'youth' === $p['member_type'] && ( ! $turns18 || $turns18 > $today );
 	$from    = null !== $top ? $earned[ $top ] : $joined;
+	/*
+	Before 0.4.23 each future bar was named for the rank it led to, and the next
+	rank came at the median, or 14 days from today once past it:
 	if ( $project && $from ) {
 		$prev = $from;
 		foreach ( $levels as $level ) {
@@ -357,6 +363,49 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 			$prev = $at;
 		}
 	}
+	*/
+	// 0.4.23: the expected date of each rank not earned yet. The next one from
+	// trp_timeline_next_eta() (median; past it, how long scouts who waited as
+	// long took; at least 30 days; not before months still needed), then
+	// chained troop medians. Drawn like earned ranks: each bar is the rank held.
+	$future = array();
+	$next_up = null;
+	foreach ( $levels as $level ) {
+		if ( null === $top || $level > $top ) {
+			$next_up = $level;
+			break;
+		}
+	}
+	$eta = $project && $from ? trp_timeline_next_eta( $d, $top, $next_up, $from ) : null;
+	if ( $eta ) {
+		$prev = $eta['date'];
+		foreach ( $levels as $level ) {
+			if ( $level < $next_up ) {
+				continue;
+			}
+			if ( $level > $next_up ) {
+				if ( empty( $d['medians'][ $level ] ) ) {
+					break; // Not enough history to say.
+				}
+				$prev = trp_timeline_add_days( $prev, $d['medians'][ $level ]['days'] );
+			}
+			$med      = $d['medians'][ $level ];
+			$future[] = array(
+				'level' => $level,
+				'at'    => $prev,
+				'days'  => $med['days'],
+				'n'     => $med['n'],
+				'after' => null === $top && $level === $next_up ? __( 'joining', 'troop_press' ) : $name( $level - 1 ),
+				'eta'   => $level === $next_up ? $eta : null,
+			);
+		}
+		// Each bar runs from its rank's expected date to the next one's.
+		foreach ( $future as $i => &$f ) {
+			$f['from'] = $f['at'];
+			$f['to']   = isset( $future[ $i + 1 ] ) ? $future[ $i + 1 ]['at'] : null;
+		}
+		unset( $f );
+	}
 
 	// Range: from the first thing on record to a little past the last.
 	$starts = array_filter( array_merge( array( $joined ), array_values( $earned ), wp_list_pluck( $d['patrols'], 'start' ), wp_list_pluck( $d['positions'], 'start' ), wp_list_pluck( $d['events'], 'date' ) ) );
@@ -366,7 +415,7 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 	}
 	$first = min( $starts );
 	$t0    = substr( $first, 5, 2 ) >= '07' ? substr( $first, 0, 4 ) . '-07-01' : substr( $first, 0, 4 ) . '-01-01';
-	$ends  = array_merge( array( $today ), $left ? array( $left ) : array(), wp_list_pluck( $d['events'], 'date' ), wp_list_pluck( $d['patrols'], 'end' ), wp_list_pluck( $d['positions'], 'end' ), $future ? array( end( $future )['to'] ) : array() );
+	$ends  = array_merge( array( $today ), $left ? array( $left ) : array(), wp_list_pluck( $d['events'], 'date' ), wp_list_pluck( $d['patrols'], 'end' ), wp_list_pluck( $d['positions'], 'end' ), $future ? array( trp_timeline_add_days( end( $future )['at'], 240 ) ) : array() ); // Room after the last expected rank for its label (0.4.23).
 	$t1    = gmdate( 'Y-m-01', strtotime( max( $ends ) . ' +3 months UTC' ) );
 	$span  = strtotime( $t1 ) - strtotime( $t0 );
 	$x     = function ( $date ) use ( $t0, $span ) {
@@ -460,10 +509,51 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 		$shade = max( 1, min( 7, (int) round( ( $level - min( $levels ) ) / max( 1, max( $levels ) - min( $levels ) ) * 6 ) + 1 ) );
 		$html .= $mark( 'trp-tl-seg trp-tl-r' . $shade . ( $next ? '' : ' is-current' ), 'left:' . $x( $earned[ $level ] ) . '%;width:' . $w( $earned[ $level ], $to ) . '%', $tip, $abbr( $level ) );
 	}
+	/*
+	Before 0.4.23:
 	foreach ( $future as $f ) {
-		/* translators: 1: rank, 2: days, 3: previous rank or "joining", 4: number of scouts, 5: month */
 		$tip   = sprintf( __( '%1$s not earned yet · troop median %2$d days after %3$s (%4$d scouts) · typical %5$s', 'troop_press' ), $name( $f['level'] ), $f['days'], $f['after'], $f['n'], trp_timeline_month( $f['to'] ) );
 		$html .= $mark( 'trp-tl-seg is-future' . ( max( $levels ) === $f['level'] ? ' is-top' : '' ),'left:' . $x( $f['from'] ) . '%;width:' . $w( $f['from'], $f['to'] ) . '%', $tip, $abbr( $f['level'] ) . ' ~' . trp_timeline_month( $f['to'] ) );
+	}
+	*/
+	if ( $future ) {
+		$first = $future[0];
+		$why   = function ( $f ) use ( $name ) {
+			$e = $f['eta'];
+			if ( $e && 'past' === $e['basis'] ) {
+				/* translators: 1: scouts, 2: days, 3: month */
+				return sprintf( __( 'past the troop median (%3$s): %1$d scouts who waited this long took %2$d more days, typically', 'troop_press' ), $e['n'], $e['more'], trp_timeline_month( $e['median'] ) );
+			}
+			if ( $e && 'floor' === $e['basis'] ) {
+				/* translators: %s: month */
+				return sprintf( __( 'past the troop median (%s): at least 30 days from today', 'troop_press' ), trp_timeline_month( $e['median'] ) );
+			}
+			if ( $e && 'needs' === $e['basis'] ) {
+				return __( 'once the months still needed are done', 'troop_press' );
+			}
+			/* translators: 1: days, 2: previous rank or "joining", 3: scouts */
+			return sprintf( __( 'troop median %1$d days after %2$s (%3$d scouts)', 'troop_press' ), $f['days'], $f['after'], $f['n'] );
+		};
+		// The current rank, still to go until the next is expected.
+		if ( $first['from'] > $today ) {
+			$tip   = null !== $top
+				/* translators: 1: rank held, 2: next rank, 3: month, 4: why */
+				? sprintf( __( '%1$s, still to go · %2$s expected ~%3$s · %4$s', 'troop_press' ), $name( $top ), $name( $first['level'] ), trp_timeline_month( $first['from'] ), $why( $first ) )
+				/* translators: 1: first rank, 2: month, 3: why */
+				: sprintf( __( '%1$s expected ~%2$s · %3$s', 'troop_press' ), $name( $first['level'] ), trp_timeline_month( $first['from'] ), $why( $first ) );
+			$html .= $mark( 'trp-tl-seg is-future is-rest', 'left:' . $x( $today ) . '%;width:' . $w( $today, $first['from'] ) . '%', $tip, '' );
+		}
+		foreach ( $future as $f ) {
+			/* translators: 1: rank, 2: month, 3: why */
+			$tip = sprintf( __( '%1$s not earned yet · expected ~%2$s · %3$s', 'troop_press' ), $name( $f['level'] ), trp_timeline_month( $f['from'] ), $why( $f ) );
+			if ( $f['to'] ) {
+				// Held until the next rank is expected: a bar, like an earned rank.
+				$html .= $mark( 'trp-tl-seg is-future', 'left:' . $x( $f['from'] ) . '%;width:' . $w( $f['from'], $f['to'] ) . '%', $tip, $abbr( $f['level'] ) . ' ~' . trp_timeline_month( $f['from'] ) );
+			} else {
+				// The last one (Eagle): a marker where it is expected.
+				$html .= $mark( 'trp-tl-seg is-future is-end' . ( max( $levels ) === $f['level'] ? ' is-top' : '' ), 'left:' . $x( $f['from'] ) . '%', $tip, $abbr( $f['level'] ) . ' ~' . trp_timeline_month( $f['from'] ) );
+			}
+		}
 	}
 	if ( $turns18 && $turns18 >= $t0 && $turns18 <= $t1 ) {
 		/* translators: %s: date */
@@ -559,7 +649,8 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 			<ul class="trp-tl-legend">
 				<li><span class="trp-tl-sw trp-tl-r5"></span><?php esc_html_e( 'Rank held, from its board date to the next', 'troop_press' ); ?></li>
 				<?php if ( $future ) : ?>
-					<li><span class="trp-tl-sw is-future"></span><?php esc_html_e( 'Not earned yet: troop median time to that rank', 'troop_press' ); ?></li>
+					<?php /* <li><span class="trp-tl-sw is-future"></span><?php esc_html_e( 'Not earned yet: troop median time to that rank', 'troop_press' ); ?></li> */ ?>
+					<li><span class="trp-tl-sw is-future"></span><?php esc_html_e( 'Expected: rank held from when it is likely (troop medians, at least 30 days out)', 'troop_press' ); ?></li>
 				<?php endif; ?>
 				<li><span class="trp-tl-sw is-por"></span><?php esc_html_e( 'Position of responsibility (main position)', 'troop_press' ); ?></li>
 				<li><span class="trp-tl-sw is-term"></span><?php esc_html_e( 'Patrol or position still to come', 'troop_press' ); ?></li>
@@ -586,6 +677,32 @@ function trp_timeline_next_rank( $d, $top, $next_level, $project ) {
 	if ( null === $top || null === $next_level || ! $project || ! $rule || ! ( $rule['camps'] || $rule['months'] || $rule['por'] ) ) {
 		echo '<div class="trp-tl-next"></div>';
 		return;
+	}
+	$today = $d['today'];
+	$since = $d['earned'][ $top ];
+	$name  = $d['ranks'];
+	// The rows are worked out in trp_timeline_requirements() (0.4.23: the projection uses them too).
+	$rows  = trp_timeline_requirements( $d, $top, $next_level );
+	$met   = 0;
+	foreach ( $rows as $r ) {
+		$met += $r[1] >= $r[2] ? 1 : 0;
+	}
+	trp_timeline_next_rank_html( $d, $top, $next_level, $rows, $met, $since, $today, $name );
+}
+
+/**
+ * Progress rows toward the next rank, counted from the current rank's board
+ * date to today: [ label, have, need, is months, registered campouts ].
+ *
+ * @param array    $d          From trp_timeline_data().
+ * @param int|null $top        Highest rank earned.
+ * @param int|null $next_level Next rank.
+ * @return array[]
+ */
+function trp_timeline_requirements( $d, $top, $next_level ) {
+	$rule = null !== $top && null !== $next_level && isset( $d['rules'][ $next_level ] ) ? $d['rules'][ $next_level ] : null;
+	if ( ! $rule ) {
+		return array();
 	}
 	$today = $d['today'];
 	$since = $d['earned'][ $top ];
@@ -638,10 +755,86 @@ function trp_timeline_next_rank( $d, $top, $next_level, $project ) {
 		/* translators: %s: rank */
 		$rows[] = array( sprintf( __( 'Campouts as %s', 'troop_press' ), $name[ $top ] ), $n, $rule['camps'], false, $soon );
 	}
-	$met = 0;
-	foreach ( $rows as $r ) {
-		$met += $r[1] >= $r[2] ? 1 : 0;
+	return $rows;
+}
+
+/**
+ * When the next rank can be expected (0.4.23):
+ *  - the troop median after the current rank, when that is still ahead;
+ *  - once a scout is past it: how much longer past scouts who had waited as
+ *    long took (their median), when at least 3 did;
+ *  - never sooner than 30 days from today, nor before the months still
+ *    needed for time active and in a position.
+ *
+ * @param array    $d          From trp_timeline_data().
+ * @param int|null $top        Highest rank earned.
+ * @param int|null $next_level Next rank.
+ * @param string   $since      Board date of the current rank (or date joined).
+ * @return array|null date, basis (median|past|floor|needs), median (date), n, more (days)
+ */
+function trp_timeline_next_eta( $d, $top, $next_level, $since ) {
+	if ( null === $next_level || ! $since || empty( $d['medians'][ $next_level ] ) ) {
+		return null;
 	}
+	$today  = $d['today'];
+	$floor  = trp_timeline_add_days( $today, (int) apply_filters( 'trp_timeline_min_days', 30 ) );
+	$med    = $d['medians'][ $next_level ];
+	$median = trp_timeline_add_days( $since, $med['days'] );
+	$out    = array(
+		'date'   => $median,
+		'basis'  => 'median',
+		'median' => $median,
+		'n'      => $med['n'],
+		'more'   => 0,
+	);
+	if ( $median < $floor ) {
+		// Past (or nearly past) the median: how much longer did scouts take who had waited this long?
+		$waited = (int) round( ( strtotime( $today . ' UTC' ) - strtotime( $since . ' UTC' ) ) / DAY_IN_SECONDS );
+		$rest   = array();
+		foreach ( isset( $med['gaps'] ) ? $med['gaps'] : array() as $g ) {
+			if ( $g > $waited ) {
+				$rest[] = $g - $waited;
+			}
+		}
+		if ( count( $rest ) >= 3 ) {
+			sort( $rest );
+			$k           = count( $rest );
+			$out['more'] = $k % 2 ? $rest[ intdiv( $k, 2 ) ] : (int) round( ( $rest[ $k / 2 - 1 ] + $rest[ $k / 2 ] ) / 2 );
+			$out['n']    = $k;
+			$out['date'] = max( trp_timeline_add_days( $today, $out['more'] ), $floor );
+			$out['basis'] = $out['date'] === $floor ? 'floor' : 'past';
+		} else {
+			$out['date']  = $floor;
+			$out['basis'] = 'floor';
+		}
+	}
+	// Requirements not met yet: not before the months still needed.
+	foreach ( null !== $top ? trp_timeline_requirements( $d, $top, $next_level ) : array() as $r ) {
+		if ( $r[3] && $r[1] < $r[2] ) {
+			$left = $r[2] - $r[1];
+			$when = trp_timeline_add_days( $today, (int) ceil( $left * 30.44 ) );
+			if ( $when > $out['date'] ) {
+				$out['date']  = $when;
+				$out['basis'] = 'needs';
+			}
+		}
+	}
+	return $out;
+}
+
+/**
+ * The "Toward …" box (split from trp_timeline_next_rank() in 0.4.23).
+ *
+ * @param array  $d          From trp_timeline_data().
+ * @param int    $top        Highest rank earned.
+ * @param int    $next_level Next rank.
+ * @param array  $rows       From trp_timeline_requirements().
+ * @param int    $met        Rows met.
+ * @param string $since      Board date of the current rank.
+ * @param string $today      Today.
+ * @param array  $name       Rank names.
+ */
+function trp_timeline_next_rank_html( $d, $top, $next_level, $rows, $met, $since, $today, $name ) {
 	?>
 	<div class="trp-tl-next">
 		<h3>
@@ -679,12 +872,31 @@ function trp_timeline_next_rank( $d, $top, $next_level, $project ) {
 				<?php endif; ?>
 			</div>
 		<?php endforeach; ?>
-		<?php if ( ! empty( $d['medians'][ $next_level ] ) ) : ?>
+		<?php $eta = trp_timeline_next_eta( $d, $top, $next_level, $since ); ?>
+		<?php if ( $eta ) : ?>
 			<p class="trp-tl-eta">
 				<?php
-				$typical = max( trp_timeline_add_days( $since, $d['medians'][ $next_level ]['days'] ), $today );
-				/* translators: 1: rank, 2: month */
-				echo esc_html( sprintf( __( 'Troop median for %1$s: %2$s', 'troop_press' ), $name[ $next_level ], trp_timeline_month( $typical ) ) );
+				// $typical = max( trp_timeline_add_days( $since, $d['medians'][ $next_level ]['days'] ), $today );
+				// echo esc_html( sprintf( __( 'Troop median for %1$s: %2$s', 'troop_press' ), $name[ $next_level ], trp_timeline_month( $typical ) ) );
+				// 0.4.23: the expected date, and why, when it is no longer the median.
+				if ( 'median' === $eta['basis'] ) {
+					/* translators: 1: rank, 2: month */
+					echo esc_html( sprintf( __( 'Troop median for %1$s: %2$s', 'troop_press' ), $name[ $next_level ], trp_timeline_month( $eta['date'] ) ) );
+				} else {
+					/* translators: 1: rank, 2: month */
+					echo esc_html( sprintf( __( 'Expected %1$s: ~%2$s', 'troop_press' ), $name[ $next_level ], trp_timeline_month( $eta['date'] ) ) );
+					echo ' <span class="trp-tl-muted">';
+					if ( 'past' === $eta['basis'] ) {
+						/* translators: 1: month, 2: scouts, 3: days */
+						echo esc_html( sprintf( __( '(past the troop median, %1$s: %2$d scouts who waited this long took %3$d more days, typically)', 'troop_press' ), trp_timeline_month( $eta['median'] ), $eta['n'], $eta['more'] ) );
+					} elseif ( 'needs' === $eta['basis'] ) {
+						echo esc_html__( '(once the months still needed are done)', 'troop_press' );
+					} else {
+						/* translators: %s: month */
+						echo esc_html( sprintf( __( '(past the troop median, %s)', 'troop_press' ), trp_timeline_month( $eta['median'] ) ) );
+					}
+					echo '</span>';
+				}
 				?>
 			</p>
 		<?php endif; ?>

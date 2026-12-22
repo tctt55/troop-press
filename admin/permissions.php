@@ -198,6 +198,14 @@ function trp_perm_render_page() {
 			.trp-perm-areas{margin:0 0 0 1.2em;list-style:disc}
 			.trp-perm-grid tr.is-sub td.pos{padding-left:26px}
 			.trp-perm-grid tr.is-sub td.pos .trp-perm-sub:first-child{margin:0 0 2px}
+			/* Frozen header row and Position column: the grid scrolls inside its own box. */
+			.trp-perm-scroll{overflow:auto;max-height:calc(100vh - 140px);min-height:240px;max-width:100%;display:inline-block;border:1px solid #dcdcde;margin-top:8px;background:#fff}
+			.trp-perm-scroll:focus{outline:2px solid #2271b1;outline-offset:1px}
+			.trp-perm .trp-perm-scroll table.trp-perm-grid{border-collapse:separate;border-spacing:0;margin-top:0}
+			.trp-perm-scroll .trp-perm-grid th,.trp-perm-scroll .trp-perm-grid td{border:0;border-right:1px solid #dcdcde;border-bottom:1px solid #dcdcde}
+			.trp-perm-scroll .trp-perm-grid thead th{position:sticky;top:0;z-index:2;box-shadow:0 1px 0 #c3c4c7}
+			.trp-perm-scroll .trp-perm-grid td.pos{position:sticky;left:0;z-index:1;background:#fff;box-shadow:1px 0 0 #c3c4c7}
+			.trp-perm-scroll .trp-perm-grid thead th.pos{left:0;z-index:3}
 		</style>
 		<h1><?php esc_html_e( 'Permissions', 'troop_press' ); ?></h1>
 		<?php if ( ! empty( $_GET['trp_saved'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
@@ -236,7 +244,8 @@ function trp_perm_render_page() {
 				<input type="hidden" name="tab" value="<?php echo esc_attr( $tab ); ?>">
 				<input type="hidden" name="pids" value="<?php echo esc_attr( implode( ',', array_keys( $positions ) ) ); ?>">
 				<?php wp_nonce_field( 'trp_perm_save' ); ?>
-				<div style="overflow-x:auto">
+				<?php // Before 0.4.23: <div style="overflow-x:auto">. The box now scrolls both ways so the header and Position column stay in view. ?>
+				<div class="trp-perm-scroll" tabindex="0" role="region" aria-label="<?php esc_attr_e( 'Permissions by position', 'troop_press' ); ?>">
 				<table class="trp-perm-grid">
 					<thead>
 						<tr>

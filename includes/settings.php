@@ -60,6 +60,7 @@ function trp_settings_defaults() {
 		'scout_email'         => '',
 		'patrols_note'        => '', // Shown under the email buttons, e.g. "Parents are copied…".
 		'eagle_photo_folder'  => 'eagles', // Eagle portraits go in wp-content/uploads/{this}.
+		'eagle_default_photo' => 0, // Media ID: the Eagles' Nest picture for no photo / Eagle privacy.
 		'ns_form_register'    => 33, // WS Form "Registering Scout (Integrated)" (New Scouts dashboard).
 		'ns_form_transfer'    => 40, // WS Form "Transferring Scout (Integrated)".
 		'ns_since'            => '', // Y-m-d: bring in submissions from this day on ('' = the day it was first used).
@@ -67,6 +68,9 @@ function trp_settings_defaults() {
 		// Notification emails (includes/emails.php; wording is in the trp_email_templates option).
 		'email_from_name'     => '', // '' = the unit name.
 		'email_reply_to'      => '', // '' = whoever sends the email.
+		'notify_signins'      => 0,  // Email when someone uses a TroopPress invite (includes/invites.php).
+		'notify_planner'      => 0,  // Email the first time a planner link is opened (includes/planner.php).
+		'notify_to'           => '', // Who gets those ('' = the site admin address), comma-separated.
 
 		// Activity dots on Patrol Assignments (includes/activity.php). Counts over
 		// the last activity_months; '' = that count is not used.

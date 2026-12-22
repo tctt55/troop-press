@@ -870,6 +870,9 @@ function trp_planner_link_open() {
 	}
 	global $wpdb;
 	$wpdb->update( trp_planner_table( 'links' ), array( 'last_used_at' => current_time( 'mysql', true ) ), array( 'id' => (int) $link['id'] ) );
+	if ( empty( $link['last_used_at'] ) ) {
+		do_action( 'trp_planner_link_first_open', $link ); // includes/notify.php emails the admin.
+	}
 	if ( ! headers_sent() ) {
 		setcookie(
 			TRP_PLANNER_COOKIE,

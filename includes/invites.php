@@ -193,7 +193,8 @@ function trp_invite_accept( $invite, $in ) {
 	if ( $person['wp_user_id'] && get_userdata( (int) $person['wp_user_id'] ) ) {
 		return new WP_Error( 'linked', __( 'You already have a TroopPress sign-in. Sign in with it.', 'troop_press' ) );
 	}
-	if ( is_user_logged_in() ) {
+	$existing = is_user_logged_in();
+	if ( $existing ) {
 		$uid = get_current_user_id();
 	} else {
 		$email = isset( $in['email'] ) ? sanitize_email( $in['email'] ) : '';
@@ -235,6 +236,14 @@ function trp_invite_accept( $invite, $in ) {
 		return $linked;
 	}
 	trp_invite_mark_used( (int) $invite['id'], $uid );
+	/**
+	 * An invite was used (includes/notify.php emails the admin).
+	 *
+	 * @param array $invite   Invite row.
+	 * @param int   $uid      The sign-in it made or linked.
+	 * @param bool  $existing They linked a sign-in they already had.
+	 */
+	do_action( 'trp_invite_accepted', $invite, (int) $uid, $existing );
 	return (int) $uid;
 }
 

@@ -1058,6 +1058,7 @@ function trp_eagle_render_form( $id ) {
 				'unit'          => trp_eagle_default_unit(),
 				'skip_coh'      => 0,
 				'have_portrait' => 0,
+				'nest_private'  => 0,
 				'life_for_life' => 0,
 				'status'        => 0,
 				'is_archived'   => false,
@@ -1347,6 +1348,21 @@ function trp_eagle_render_form( $id ) {
 				</script>
 				<label><input type="checkbox" name="have_portrait" value="1" <?php checked( (int) $e['have_portrait'], 1 ); ?>> <?php esc_html_e( 'Portrait taken (framed portrait for the wall)', 'troop_press' ); ?></label>
 			</td></tr>
+			<tr><th scope="row"><?php esc_html_e( 'Eagle privacy', 'troop_press' ); ?></th><td>
+				<label><input type="checkbox" name="nest_private" value="1" <?php checked( ! empty( $e['nest_private'] ) ); ?>> <?php esc_html_e( 'On the public Eagles\' Nest page, show only first name and last initial, and no photo', 'troop_press' ); ?></label>
+				<?php
+				$first = trim( (string) $e['first_name'] );
+				$last  = trim( (string) $e['last_name'] );
+				if ( '' !== $first && '' !== $last ) :
+					?>
+					<p class="description">
+						<?php
+						/* translators: %s: name as shown, e.g. "Mason L." */
+						echo esc_html( sprintf( __( 'Shown as: %s', 'troop_press' ), trp_eagles_private_name( $e ) ) );
+						?>
+					</p>
+				<?php endif; ?>
+			</td></tr>
 			<?php $text( 'deceased', __( 'Deceased', 'troop_press' ), 'maxlength="10" placeholder="YYYY, YYYY-MM or YYYY-MM-DD"' ); ?>
 			<tr><th scope="row"><label for="trp-eg-notes"><?php esc_html_e( 'Notes', 'troop_press' ); ?></label></th><td>
 				<textarea id="trp-eg-notes" name="notes" rows="4" class="large-text"><?php echo esc_textarea( (string) $e['notes'] ); ?></textarea>
@@ -1514,6 +1530,7 @@ function trp_eagle_handle_save() {
 	$data['skip_coh']      = empty( $post['skip_coh'] ) ? 0 : 1;
 	$data['life_for_life'] = empty( $post['life_for_life'] ) ? 0 : 1;
 	$data['have_portrait'] = empty( $post['have_portrait'] ) ? 0 : 1;
+	$data['nest_private']  = empty( $post['nest_private'] ) ? 0 : 1;
 	$arch                  = isset( $post['archived'] ) ? (string) $post['archived'] : 'auto';
 	$data['archived']      = '1' === $arch ? 1 : ( '0' === $arch ? 0 : null );
 	if ( ! empty( $post['remove_photo'] ) ) {
@@ -1824,7 +1841,8 @@ function trp_eagle_render_import() {
 	?>
 	<h1><?php esc_html_e( 'Import Eagles', 'troop_press' ); ?></h1>
 	<p><a href="<?php echo esc_url( trp_eagle_url() ); ?>"><?php esc_html_e( '← Eagle Tracker', 'troop_press' ); ?></a></p>
-	<p><?php esc_html_e( 'A CSV with a header row. Both of these work, and can be imported one after the other:', 'troop_press' ); ?></p>
+	<?php /* <p><?php esc_html_e( 'A CSV with a header row. Both of these work, and can be imported one after the other:', 'troop_press' ); ?></p> */ ?>
+	<p><?php esc_html_e( 'A CSV with a header row, or a .sql file of INSERT statements (e.g. an export of the old T55Eagles table). Both of these work, and can be imported one after the other:', 'troop_press' ); ?></p>
 	<ul class="ul-disc">
 		<li><?php esc_html_e( 'The Eagles\' Nest list: EagleID, FirstName, MiddleName, LastName, Suffix, GoesBy, RankYear, RankDate, BSAID, Unit, ImageURL, COHDate, HavePortrait, SkipCOH, DOB, DeceasedYear, HighSchool, HSClass.', 'troop_press' ); ?></li>
 		<li><?php esc_html_e( 'The Eagle Tracker sheet: Archive, Status, BSA ID, First/Middle/Last Name, Suffix, Goes By, Date of Birth, Graduating Class, High School, Life BOR Date, Project Approved by T55 / District, Eagle SMC Date, Application Received…, Application Submit Date, Eagle BOR Date, Eagle COH Date.', 'troop_press' ); ?></li>
@@ -1834,7 +1852,7 @@ function trp_eagle_render_import() {
 	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data">
 		<input type="hidden" name="action" value="trp_eagle_import">
 		<?php wp_nonce_field( 'trp_eagle_import' ); ?>
-		<input type="file" name="csv" accept=".csv,text/csv" required>
+		<input type="file" name="csv" accept=".csv,text/csv,.sql" required>
 		<?php submit_button( __( 'Import', 'troop_press' ), 'primary', 'submit', false ); ?>
 	</form>
 	<?php
@@ -1862,6 +1880,8 @@ function trp_eagle_csv_columns() {
 		'eaglecohdate'                            => 'coh_date',
 		'eaglecoh'                                => 'coh_date',
 		'haveportrait'                            => 'have_portrait',
+		'eagleprivacy'                            => 'nest_private',
+		'privacy'                                 => 'nest_private',
 		'skipcoh'                                 => 'skip_coh',
 		'dob'                                     => 'dob',
 		'dateofbirth'                             => 'dob',
@@ -1949,7 +1969,7 @@ function trp_eagle_import_rows( $records ) {
 				if ( ! $value ) {
 					continue;
 				}
-			} elseif ( in_array( $col, array( 'have_portrait', 'skip_coh', 'archived' ), true ) ) {
+			} elseif ( in_array( $col, array( 'have_portrait', 'skip_coh', 'archived', 'nest_private' ), true ) ) {
 				$value = in_array( strtolower( $value ), array( '1', 'true', 'yes', 'y', 'x' ), true ) ? 1 : 0;
 			} elseif ( 'status' === $col ) {
 				if ( 0 === strpos( $value, '-1' ) ) {
@@ -2112,7 +2132,13 @@ function trp_eagle_handle_import() {
 	if ( ! $tmp || ! is_uploaded_file( $tmp ) ) {
 		wp_die( esc_html__( 'No file was uploaded.', 'troop_press' ) );
 	}
-	$records = trp_eagle_read_csv( $tmp );
+	// $records = trp_eagle_read_csv( $tmp );
+	// A .sql dump of the old T55Eagles table (INSERT statements) works too (0.4.23).
+	$name    = isset( $_FILES['csv']['name'] ) ? strtolower( (string) $_FILES['csv']['name'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+	$records = '.sql' === substr( $name, -4 ) ? trp_eagle_read_sql( $tmp ) : trp_eagle_read_csv( $tmp );
+	if ( ! $records ) {
+		wp_die( esc_html__( 'No rows found in that file. Use a CSV with a header row, or a .sql file of INSERT statements.', 'troop_press' ) );
+	}
 	$report  = trp_eagle_import_rows( $records );
 	set_transient( 'trp_eagle_msg_' . get_current_user_id(), $report, 300 );
 	wp_safe_redirect( trp_eagle_url( array( 'view' => 'all', 'trp_msg' => 'imported' ) ) );
@@ -2149,6 +2175,94 @@ function trp_eagle_read_csv( $path ) {
 		$out[] = $row;
 	}
 	fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+	return $out;
+}
+
+/**
+ * Read a .sql dump (INSERT INTO t (col, ...) VALUES (...), (...); as many
+ * statements as it has) into rows keyed by column name, like a CSV. NULL
+ * becomes ''. Nothing in the file is run: it is only read as text.
+ *
+ * @param string $path File.
+ * @return array[]
+ */
+function trp_eagle_read_sql( $path ) {
+	$sql = (string) file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+	$sql = preg_replace( '/^\xEF\xBB\xBF/', '', $sql );
+	$len = strlen( $sql );
+	$out = array();
+	$pos = 0;
+	while ( preg_match( '/INSERT\s+INTO\s+[^(]+?\(([^)]*)\)\s*VALUES\s*/i', $sql, $m, PREG_OFFSET_CAPTURE, $pos ) ) {
+		$cols = array_map(
+			function ( $c ) {
+				return trim( $c, " \t\r\n`\"[]" );
+			},
+			explode( ',', $m[1][0] )
+		);
+		$i    = $m[0][1] + strlen( $m[0][0] );
+		// Tuples until the closing semicolon.
+		while ( $i < $len ) {
+			while ( $i < $len && false !== strpos( " \t\r\n,", $sql[ $i ] ) ) {
+				++$i;
+			}
+			if ( $i >= $len || ';' === $sql[ $i ] || '(' !== $sql[ $i ] ) {
+				break;
+			}
+			++$i;
+			$vals = array();
+			while ( $i < $len ) {
+				while ( $i < $len && false !== strpos( " \t\r\n", $sql[ $i ] ) ) {
+					++$i;
+				}
+				if ( "'" === $sql[ $i ] ) {
+					$v = '';
+					++$i;
+					while ( $i < $len ) {
+						$ch = $sql[ $i ];
+						if ( '\\' === $ch && $i + 1 < $len ) {
+							$v .= $sql[ $i + 1 ];
+							$i += 2;
+							continue;
+						}
+						if ( "'" === $ch ) {
+							if ( $i + 1 < $len && "'" === $sql[ $i + 1 ] ) { // '' is a quote.
+								$v .= "'";
+								$i += 2;
+								continue;
+							}
+							++$i;
+							break;
+						}
+						$v .= $ch;
+						++$i;
+					}
+				} else {
+					$start = $i;
+					while ( $i < $len && ',' !== $sql[ $i ] && ')' !== $sql[ $i ] ) {
+						++$i;
+					}
+					$v = trim( substr( $sql, $start, $i - $start ) );
+					$v = 'NULL' === strtoupper( $v ) ? '' : $v;
+				}
+				$vals[] = $v;
+				while ( $i < $len && false !== strpos( " \t\r\n", $sql[ $i ] ) ) {
+					++$i;
+				}
+				if ( $i < $len && ',' === $sql[ $i ] ) {
+					++$i;
+					continue;
+				}
+				++$i; // The tuple's ")".
+				break;
+			}
+			$row = array();
+			foreach ( $cols as $n => $c ) {
+				$row[ $c ] = isset( $vals[ $n ] ) ? (string) $vals[ $n ] : '';
+			}
+			$out[] = $row;
+		}
+		$pos = $i;
+	}
 	return $out;
 }
 

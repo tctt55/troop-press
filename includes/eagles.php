@@ -73,6 +73,7 @@ function trp_create_eagle_tables( $charset ) {
   skip_coh tinyint(1) NOT NULL DEFAULT 0,
   have_portrait tinyint(1) NOT NULL DEFAULT 0,
   life_for_life tinyint(1) NOT NULL DEFAULT 0,
+  nest_private tinyint(1) NOT NULL DEFAULT 0,
   archived tinyint(1) DEFAULT NULL,
   photo_id bigint(20) unsigned DEFAULT NULL,
   photo_url varchar(255) DEFAULT NULL,
@@ -328,6 +329,32 @@ function trp_eagle_photo( $e, $size = 'thumbnail' ) {
 		}
 	}
 	return ! empty( $e['photo_url'] ) ? $e['photo_url'] : '';
+}
+
+/**
+ * Name for an Eagle with Eagle privacy on: first name and last initial,
+ * e.g. "Mason L.".
+ *
+ * @param array $e Eagle row.
+ * @return string
+ */
+function trp_eagles_private_name( $e ) {
+	$first = trim( (string) $e['first_name'] );
+	$last  = trim( (string) $e['last_name'] );
+	return trim( $first . ( '' !== $last ? ' ' . mb_strtoupper( mb_substr( $last, 0, 1 ) ) . '.' : '' ) );
+}
+
+/**
+ * The picture shown on the Eagles' Nest when an Eagle has no photo, or has
+ * Eagle privacy on (Settings > Eagle Tracker). '' when none is set.
+ *
+ * @param string $size Image size.
+ * @return string
+ */
+function trp_eagle_default_photo( $size = 'medium' ) {
+	$id  = (int) trp_get_setting( 'eagle_default_photo' );
+	$url = $id ? wp_get_attachment_image_url( $id, $size ) : '';
+	return $url ? $url : '';
 }
 
 /**
@@ -815,7 +842,7 @@ function trp_eagle_select_sql( $where = '1 = 1' ) {
 	global $wpdb;
 	$P     = $wpdb->prefix;
 	$table = trp_eagles_table();
-	$own   = array( 'id', 'roster_id', 'legacy_id', 'unit', 'project_t55', 'project_district', 'smc_date', 'app_received', 'app_submitted', 'project_t55_done', 'project_district_done', 'smc_done', 'app_received_done', 'app_submitted_done', 'eagle_year', 'coh_date', 'skip_coh', 'have_portrait', 'life_for_life', 'archived', 'photo_id', 'photo_url', 'deceased', 'notes', 'created_at', 'updated_at' );
+	$own   = array( 'id', 'roster_id', 'legacy_id', 'unit', 'project_t55', 'project_district', 'smc_date', 'app_received', 'app_submitted', 'project_t55_done', 'project_district_done', 'smc_done', 'app_received_done', 'app_submitted_done', 'eagle_year', 'coh_date', 'skip_coh', 'have_portrait', 'life_for_life', 'nest_private', 'archived', 'photo_id', 'photo_url', 'deceased', 'notes', 'created_at', 'updated_at' );
 	$cols  = array();
 	foreach ( $own as $c ) {
 		$cols[] = 'e.' . $c;

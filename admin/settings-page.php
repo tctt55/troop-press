@@ -113,6 +113,16 @@ function trp_email_sample_vars() {
 		'expires'        => mysql2date( get_option( 'date_format' ), $date ),
 		'expires_phrase' => sprintf( /* translators: %s: date */ __( 'expires on %s', 'troop_press' ), mysql2date( get_option( 'date_format' ), $date ) ),
 		'when'           => sprintf( /* translators: %d: days */ _n( 'in %d day', 'in %d days', 20, 'troop_press' ), 20 ),
+		// Admin notifications (includes/notify.php).
+		'positions'      => 'Assistant Scoutmaster',
+		'profile_url'    => admin_url( 'admin.php?page=trp-roster' ),
+		'how'            => __( 'made a new sign-in', 'troop_press' ),
+		'user'           => 'Alex Sample (alexsample)',
+		'email'          => 'alex@example.com',
+		'invited_to'     => 'alex@example.com',
+		'invited_by'     => 'Pat Leader',
+		'sent_to'        => 'alexsample@example.com',
+		'planner_url'    => home_url( '/meeting-planner/' ),
 	);
 }
 
@@ -247,6 +257,8 @@ function trp_settings_sanitize( $input ) {
 	$folder = trim( preg_replace( '#[^a-z0-9/_-]#', '', strtolower( $text( 'eagle_photo_folder', 80 ) ) ), '/' );
 	$folder = preg_replace( '#/+#', '/', $folder );
 	$clean['eagle_photo_folder'] = '' === $folder ? 'eagles' : $folder;
+	$pic                          = isset( $input['eagle_default_photo'] ) ? absint( $input['eagle_default_photo'] ) : 0;
+	$clean['eagle_default_photo'] = $pic && wp_attachment_is_image( $pic ) ? $pic : 0;
 
 	// New Scouts: WS Form form IDs and the first day to bring in.
 	$clean['ns_form_register'] = isset( $input['ns_form_register'] ) ? absint( $input['ns_form_register'] ) : 0;
@@ -276,6 +288,22 @@ function trp_settings_sanitize( $input ) {
 		/* translators: %s: what was entered */
 		add_settings_error( 'trp_settings', 'trp_email_reply_to', sprintf( __( '"%s" is not a valid reply-to address, so it was not saved.', 'troop_press' ), $reply ) );
 	}
+
+	// Admin notifications: on/off, and who gets them (addresses, comma-separated).
+	$clean['notify_signins'] = empty( $input['notify_signins'] ) ? 0 : 1;
+	$clean['notify_planner'] = empty( $input['notify_planner'] ) ? 0 : 1;
+	$notify_raw              = isset( $input['notify_to'] ) ? (string) $input['notify_to'] : '';
+	$notify_ok               = array();
+	foreach ( preg_split( '/[\s,;]+/', $notify_raw, -1, PREG_SPLIT_NO_EMPTY ) as $addr ) {
+		$addr = sanitize_email( $addr );
+		if ( is_email( $addr ) ) {
+			$notify_ok[] = $addr;
+		} else {
+			/* translators: %s: what was entered */
+			add_settings_error( 'trp_settings', 'trp_notify_to', sprintf( __( '"%s" is not an email address, so it was left out of the notification addresses.', 'troop_press' ), $addr ) );
+		}
+	}
+	$clean['notify_to'] = mb_substr( implode( ', ', array_unique( $notify_ok ) ), 0, 500 );
 
 	// Activity dots: months, and counts ('' = not used).
 	$months                   = isset( $input['activity_months'] ) ? absint( $input['activity_months'] ) : 12;
@@ -737,6 +765,46 @@ function trp_settings_render_page() {
 						<p class="description"><?php esc_html_e( 'Photos uploaded on the Eagle Tracker are saved here, named by Eagle date and name (e.g. 20250211-Mason-Lum.jpg), not in the monthly media folders.', 'troop_press' ); ?></p>
 					</td>
 				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Picture when there is no photo', 'troop_press' ); ?></th>
+					<td>
+						<?php
+						wp_enqueue_media();
+						$pic_id  = (int) $s['eagle_default_photo'];
+						$pic_url = $pic_id ? wp_get_attachment_image_url( $pic_id, 'medium' ) : '';
+						?>
+						<div class="trp-eg-default-pic">
+							<input type="hidden" name="trp_settings[eagle_default_photo]" value="<?php echo esc_attr( $pic_url ? $pic_id : '' ); ?>">
+							<span class="trp-eg-default-preview"><?php echo $pic_url ? '<img src="' . esc_url( $pic_url ) . '" alt="" style="max-width:90px;height:auto;display:block;margin-bottom:6px">' : ''; ?></span>
+							<button type="button" class="button trp-eg-default-choose"><?php esc_html_e( 'Choose picture', 'troop_press' ); ?></button>
+							<button type="button" class="button-link button-link-delete trp-eg-default-remove"<?php echo $pic_url ? '' : ' style="display:none"'; ?>><?php esc_html_e( 'Remove', 'troop_press' ); ?></button>
+						</div>
+						<p class="description"><?php esc_html_e( 'Shown on the Eagles\' Nest page for Eagles with no photo, and for Eagles with Eagle privacy on. A portrait shape (about 4 by 5) fits best, e.g. the Eagle badge or the troop logo.', 'troop_press' ); ?></p>
+						<script>
+						( function () {
+							var wrap = document.querySelector( ".trp-eg-default-pic" );
+							if ( ! wrap ) { return; }
+							var input = wrap.querySelector( "input" ), prev = wrap.querySelector( ".trp-eg-default-preview" ), rm = wrap.querySelector( ".trp-eg-default-remove" );
+							wrap.querySelector( ".trp-eg-default-choose" ).addEventListener( "click", function () {
+								if ( ! window.wp || ! wp.media ) { return; }
+								var frame = wp.media( { title: <?php echo wp_json_encode( __( 'Picture when there is no photo', 'troop_press' ) ); ?>, library: { type: "image" }, button: { text: <?php echo wp_json_encode( __( 'Use this picture', 'troop_press' ) ); ?> }, multiple: false } );
+								frame.on( "select", function () {
+									var a = frame.state().get( "selection" ).first().toJSON(), img = document.createElement( "img" );
+									img.src = a.sizes && a.sizes.medium ? a.sizes.medium.url : a.url;
+									img.alt = "";
+									img.style.cssText = "max-width:90px;height:auto;display:block;margin-bottom:6px";
+									input.value = a.id;
+									prev.innerHTML = "";
+									prev.appendChild( img );
+									rm.style.display = "";
+								} );
+								frame.open();
+							} );
+							rm.addEventListener( "click", function () { input.value = ""; prev.innerHTML = ""; rm.style.display = "none"; } );
+						} )();
+						</script>
+					</td>
+				</tr>
 			</table>
 			</div>
 
@@ -889,6 +957,23 @@ function trp_settings_render_page() {
 					<td>
 						<input type="text" id="trp-email-reply-to" name="trp_settings[email_reply_to]" value="<?php echo esc_attr( $s['email_reply_to'] ); ?>" class="regular-text" maxlength="150" placeholder="<?php esc_attr_e( 'e.g. membership@troop55htx.com', 'troop_press' ); ?>">
 						<p class="description"><?php esc_html_e( 'Blank: replies go to whoever sent the email.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Tell me when', 'troop_press' ); ?></th>
+					<td>
+						<fieldset>
+							<label><input type="checkbox" name="trp_settings[notify_signins]" value="1" <?php checked( ! empty( $s['notify_signins'] ) ); ?>> <?php esc_html_e( 'Someone uses their TroopPress invite (makes a sign-in, or links one they had)', 'troop_press' ); ?></label><br>
+							<label><input type="checkbox" name="trp_settings[notify_planner]" value="1" <?php checked( ! empty( $s['notify_planner'] ) ); ?>> <?php esc_html_e( 'A scout opens their meeting planner link for the first time', 'troop_press' ); ?></label>
+						</fieldset>
+						<p class="description"><?php esc_html_e( 'The email says who it was, which roster person and positions it is connected to, and links to their profile. Wording: "Admin: …" below.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-notify-to"><?php esc_html_e( 'Send them to', 'troop_press' ); ?></label></th>
+					<td>
+						<input type="text" id="trp-notify-to" name="trp_settings[notify_to]" value="<?php echo esc_attr( $s['notify_to'] ); ?>" class="regular-text" maxlength="500" placeholder="<?php echo esc_attr( get_option( 'admin_email' ) ); ?>">
+						<p class="description"><?php esc_html_e( 'One or more addresses, separated by commas. Blank: the site\'s admin address (Settings > General).', 'troop_press' ); ?></p>
 					</td>
 				</tr>
 			</table>

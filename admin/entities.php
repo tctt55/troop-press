@@ -740,6 +740,66 @@ function trp_admin_roster_options() {
 	return $options;
 }
 
+/**
+ * Add / Edit assignment: the Person list shows only people of the chosen
+ * position's age group (youth positions: youth; adult positions: adult
+ * leaders). "Show everyone" lists the rest too (e.g. a scout who turned 18),
+ * and whoever is already chosen always stays. Saving does not check this.
+ */
+function trp_admin_assignment_person_filter() {
+	$action = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( 'assignments' !== trp_admin_current_key() || ! in_array( $action, array( 'new', 'edit' ), true ) ) {
+		return;
+	}
+	global $wpdb;
+	$P    = $wpdb->prefix;
+	$data = array(
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		'pos'    => array_map( 'strval', wp_list_pluck( (array) $wpdb->get_results( "SELECT id, category FROM {$P}trp_positions", OBJECT_K ), 'category' ) ),
+		'people' => array_map( 'strval', wp_list_pluck( (array) $wpdb->get_results( "SELECT id, member_type FROM {$P}trp_roster", OBJECT_K ), 'member_type' ) ),
+		// phpcs:enable
+		'all'    => __( 'Show everyone', 'troop_press' ),
+		'youth'  => __( 'Showing youth, for a youth position.', 'troop_press' ),
+		'adult'  => __( 'Showing adult leaders, for an adult position.', 'troop_press' ),
+	);
+	wp_register_script( 'trp-assignment-person', false, array(), TRP_VERSION, true );
+	wp_enqueue_script( 'trp-assignment-person' );
+	wp_add_inline_script(
+		'trp-assignment-person',
+		'(function () {
+	var D = ' . wp_json_encode( $data ) . ';
+	function start() {
+		var pos = document.getElementById("trp-position_id"), who = document.getElementById("trp-roster_id");
+		if (!pos || !who) { return; }
+		var all = Array.prototype.slice.call(who.options).map(function (o) { return { value: o.value, text: o.text }; });
+		var note = document.createElement("p");
+		note.className = "description trp-person-filter";
+		note.innerHTML = "<span></span> <label><input type=\"checkbox\"> " + D.all.replace(/</g, "&lt;") + "</label>";
+		who.parentNode.insertBefore(note, who.nextSibling);
+		var msg = note.querySelector("span"), box = note.querySelector("input");
+		function apply() {
+			var cat = D.pos[pos.value] || "", keep = who.value, want = cat === "adult" ? "adult" : "youth";
+			var show = !cat || box.checked;
+			who.innerHTML = "";
+			all.forEach(function (o) {
+				if (show || o.value === "" || o.value === keep || D.people[o.value] === want) {
+					var opt = new Option(o.text, o.value);
+					who.add(opt);
+				}
+			});
+			who.value = keep;
+			msg.textContent = cat && !box.checked ? D[want] : "";
+		}
+		pos.addEventListener("change", apply);
+		box.addEventListener("change", apply);
+		apply();
+	}
+	if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", start); } else { start(); }
+}());'
+	);
+}
+add_action( 'admin_enqueue_scripts', 'trp_admin_assignment_person_filter' );
+
 function trp_admin_position_options() {
 	global $wpdb;
 	$table = $wpdb->prefix . 'trp_positions';

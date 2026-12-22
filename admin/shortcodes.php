@@ -92,7 +92,8 @@ function trp_shortcode_list() {
 		),
 		'trp_eagles'          => array(
 			'title'    => __( 'Eagles\' Nest', 'troop_press' ),
-			'what'     => __( 'Every Eagle Scout on record, by year, with photos. Only names, Eagle date, unit and photo are shown.', 'troop_press' ),
+			// 'what'     => __( 'Every Eagle Scout on record, by year, with photos. Only names, Eagle date, unit and photo are shown.', 'troop_press' ),
+			'what'     => __( 'Every Eagle Scout on record, by year, with photos and a search box. Only names, Eagle date, unit and photo are shown. Eagles with Eagle privacy on show as first name and last initial, with no photo.', 'troop_press' ),
 			'who'      => __( 'Everyone', 'troop_press' ),
 			'options'  => array(
 				'order'  => __( 'desc (newest first, default) or asc.', 'troop_press' ),
