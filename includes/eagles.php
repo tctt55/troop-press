@@ -135,11 +135,14 @@ function trp_can_eagles() {
  * @return array number => label
  */
 function trp_eagle_statuses() {
+	// Eagle SMC added as 3 and the later steps renumbered (0.4.25); the old
+	// spreadsheet had 6 Awarded, 5 BOR, 4 Submitted, 3 Received.
 	return array(
-		6  => __( 'Awarded Eagle', 'troop_press' ),
-		5  => __( 'Eagle BOR completed', 'troop_press' ),
-		4  => __( 'Application submitted', 'troop_press' ),
-		3  => __( 'Application received by T55', 'troop_press' ),
+		7  => __( 'Awarded Eagle', 'troop_press' ),
+		6  => __( 'Eagle BOR completed', 'troop_press' ),
+		5  => __( 'Application submitted', 'troop_press' ),
+		4  => __( 'Application received by T55', 'troop_press' ),
+		3  => __( 'Eagle SMC completed', 'troop_press' ),
 		2  => __( 'Project approved by District', 'troop_press' ),
 		1  => __( 'Project approved by T55', 'troop_press' ),
 		0  => __( 'Life Scout', 'troop_press' ),
@@ -201,11 +204,14 @@ function trp_eagle_status( $e ) {
 		// a COH still to come is never awarded yet, and with no COH date only an
 		// Eagle from long enough ago (before TroopPress) counts as awarded.
 		if ( ! empty( $e['skip_coh'] ) || ( $e['coh_date'] && $e['coh_date'] <= trp_eagle_today() ) || ( ! $e['coh_date'] && ! $current && trp_eagle_is_long_ago( $e ) ) ) {
-			return 6;
+			// return 6;
+			return 7;
 		}
-		return 5;
+		// return 5;
+		return 6;
 	}
-	foreach ( array( 'app_submitted' => 4, 'app_received' => 3, 'project_district' => 2, 'project_t55' => 1 ) as $field => $n ) {
+	// foreach ( array( 'app_submitted' => 4, 'app_received' => 3, 'project_district' => 2, 'project_t55' => 1 ) as $field => $n ) {
+	foreach ( array( 'app_submitted' => 5, 'app_received' => 4, 'smc_date' => 3, 'project_district' => 2, 'project_t55' => 1 ) as $field => $n ) {
 		// if ( ! empty( $e[ $field ] ) ) {
 		if ( trp_eagle_step_done( $e, $field ) ) {
 			return $n;

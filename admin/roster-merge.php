@@ -18,6 +18,10 @@
  *   ranks             by BSA ID: ranks under the BSA ID not kept move to the
  *                     kept one (same rank on both: the earlier date)
  *   Doubleknot        remembered rows that pointed at B point at A
+ *   Eagle record      one per person: B's moves, or with both A's values win,
+ *                     blanks filled from B, done flags / privacy if either, notes joined
+ *   history items, event roles   moved; duplicates dropped
+ *   email log, new scouts, planner links, invites   moved
  * B is then deleted. It all runs in one database transaction.
  *
  * @package TroopPress
@@ -127,6 +131,12 @@ function trp_merge_counts( $p ) {
 		__( 'Contacts', 'troop_press' )     => $q( "SELECT COUNT(*) FROM {$P}trp_contacts WHERE roster_id = %d" ),
 		__( 'Ranks', 'troop_press' )        => $p['bsa_id'] ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$P}trp_scout_ranks WHERE bsa_id = %d", $p['bsa_id'] ) ) : 0,
 	);
+	if ( function_exists( 'trp_eagles_table' ) ) {
+		$out[ __( 'Eagle record', 'troop_press' ) ] = $q( 'SELECT COUNT(*) FROM ' . trp_eagles_table() . ' WHERE roster_id = %d' );
+	}
+	if ( function_exists( 'trp_history_people_table' ) ) {
+		$out[ __( 'History items', 'troop_press' ) ] = $q( 'SELECT COUNT(*) FROM ' . trp_history_people_table() . ' WHERE roster_id = %d' );
+	}
 	// phpcs:enable
 	return $out;
 }
@@ -276,6 +286,40 @@ function trp_merge_people( $keep, $drop, $choose ) {
 	$run( $wpdb->query( $wpdb->prepare( "DELETE d FROM {$P}trp_contacts d JOIN {$P}trp_contacts k ON k.roster_id = %d AND k.type = d.type AND LOWER(k.value) = LOWER(d.value) WHERE d.roster_id = %d", $keep, $drop ) ) );
 	$run( $wpdb->update( $P . 'trp_contacts', array( 'roster_id' => $keep ), array( 'roster_id' => $drop ) ) );
 
+	// Eagle record (0.4.25): one per person. Moved, or combined with the kept one's.
+	trp_merge_eagles( $keep, $drop, $run );
+
+	// Newer links to a person (0.4.25): history items, event roles, emails sent,
+	// new-scout records, planner links and invites.
+	if ( function_exists( 'trp_history_people_table' ) ) {
+		$hp = trp_history_people_table();
+		$run( $wpdb->query( $wpdb->prepare( "DELETE d FROM {$hp} d JOIN {$hp} k ON k.item_id = d.item_id AND k.roster_id = %d WHERE d.roster_id = %d", $keep, $drop ) ) );
+		$run( $wpdb->update( $hp, array( 'roster_id' => $keep ), array( 'roster_id' => $drop ) ) );
+	}
+	$erp = $P . 'trp_event_role_people';
+	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $erp ) ) ) {
+		$run( $wpdb->query( $wpdb->prepare( "DELETE d FROM {$erp} d JOIN {$erp} k ON k.event_id = d.event_id AND k.role_id = d.role_id AND k.roster_id = %d WHERE d.roster_id = %d", $keep, $drop ) ) );
+		$run( $wpdb->update( $erp, array( 'roster_id' => $keep ), array( 'roster_id' => $drop ) ) );
+	}
+	$moves = array();
+	if ( function_exists( 'trp_email_log_table' ) ) {
+		$moves[] = trp_email_log_table();
+	}
+	if ( function_exists( 'trp_ns_table' ) ) {
+		$moves[] = trp_ns_table();
+	}
+	if ( function_exists( 'trp_invites_table' ) ) {
+		$moves[] = trp_invites_table();
+	}
+	if ( function_exists( 'trp_planner_table' ) ) {
+		$moves[] = trp_planner_table( 'links' );
+	}
+	foreach ( $moves as $table ) {
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) ) {
+			$run( $wpdb->update( $table, array( 'roster_id' => $keep ), array( 'roster_id' => $drop ) ) );
+		}
+	}
+
 	// The other record goes before the kept one takes its BSA ID (unique).
 	$run( $wpdb->delete( $P . 'trp_roster', array( 'id' => $drop ) ) );
 
@@ -328,6 +372,62 @@ function trp_merge_people( $keep, $drop, $choose ) {
 	}
 	delete_transient( 'trp_rank_medians' );
 	return true;
+}
+
+/**
+ * Eagle records when merging: the other person's moves over if the kept one
+ * has none. With both, they become one: the kept one's values win, blanks are
+ * filled from the other, done flags and privacy are kept if either has them,
+ * and notes are joined. The other Eagle record is then removed.
+ *
+ * @param int      $keep Roster ID kept.
+ * @param int      $drop Roster ID removed.
+ * @param callable $run  Records database errors.
+ */
+function trp_merge_eagles( $keep, $drop, $run ) {
+	global $wpdb;
+	if ( ! function_exists( 'trp_eagles_table' ) ) {
+		return;
+	}
+	$t = trp_eagles_table();
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$k = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$t} WHERE roster_id = %d", $keep ), ARRAY_A );
+	$d = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$t} WHERE roster_id = %d", $drop ), ARRAY_A );
+	// phpcs:enable
+	if ( ! $d ) {
+		return;
+	}
+	if ( ! $k ) {
+		$run( $wpdb->update( $t, array( 'roster_id' => $keep ), array( 'id' => (int) $d['id'] ) ) );
+		return;
+	}
+	$either = array( 'project_t55_done', 'project_district_done', 'smc_done', 'app_received_done', 'app_submitted_done', 'skip_coh', 'have_portrait', 'life_for_life', 'nest_private' );
+	$data   = array();
+	foreach ( $k as $col => $val ) {
+		if ( in_array( $col, array( 'id', 'roster_id', 'created_at', 'updated_at', 'notes' ), true ) ) {
+			continue;
+		}
+		if ( in_array( $col, $either, true ) ) {
+			if ( ! (int) $val && (int) $d[ $col ] ) {
+				$data[ $col ] = 1;
+			}
+		} elseif ( ( null === $val || '' === $val || '0000-00-00' === $val ) && null !== $d[ $col ] && '' !== $d[ $col ] && '0000-00-00' !== $d[ $col ] ) {
+			$data[ $col ] = $d[ $col ];
+		}
+	}
+	$notes = array_unique( array_filter( array( trim( (string) $k['notes'] ), trim( (string) $d['notes'] ) ), 'strlen' ) );
+	if ( count( $notes ) > 1 ) {
+		$data['notes'] = implode( "\n\n", $notes );
+	} elseif ( '' === trim( (string) $k['notes'] ) && $notes ) {
+		$data['notes'] = reset( $notes );
+	}
+	if ( ! empty( $k['created_at'] ) && ! empty( $d['created_at'] ) && $d['created_at'] < $k['created_at'] ) {
+		$data['created_at'] = $d['created_at'];
+	}
+	// The other record goes first: roster_id is unique.
+	$run( $wpdb->delete( $t, array( 'id' => (int) $d['id'] ) ) );
+	$data['updated_at'] = current_time( 'mysql', true );
+	$run( $wpdb->update( $t, $data, array( 'id' => (int) $k['id'] ) ) );
 }
 
 function trp_merge_handle() {

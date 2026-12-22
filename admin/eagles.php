@@ -159,7 +159,8 @@ function trp_eagle_dob_cell( $e ) {
 	$t18   = gmdate( 'Y-m-d', strtotime( $e['dob'] . ' +18 years UTC' ) );
 	$class = '';
 	$tip   = '';
-	if ( ! $e['is_archived'] && $e['status'] >= 0 && $e['status'] < 4 ) {
+	// if ( ! $e['is_archived'] && $e['status'] >= 0 && $e['status'] < 4 ) {
+	if ( ! $e['is_archived'] && $e['status'] >= 0 && $e['status'] < 5 ) { // Application not submitted yet (statuses renumbered, 0.4.25).
 		$days = (int) round( ( strtotime( $t18 ) - strtotime( $today ) ) / DAY_IN_SECONDS );
 		if ( $days < 0 ) {
 			$class = 'is-over';
@@ -190,7 +191,8 @@ function trp_eagle_life_cell( $e, $prog ) {
 		return '';
 	}
 	$date = esc_html( trp_eagle_short_date( $e['life_bor'] ) );
-	if ( $e['is_archived'] || $e['status'] < 0 || $e['status'] >= 5 ) {
+	// if ( $e['is_archived'] || $e['status'] < 0 || $e['status'] >= 5 ) {
+	if ( $e['is_archived'] || $e['status'] < 0 || $e['status'] >= 6 ) {
 		return $date; // Eagle board passed (or Life for Life / archived): no longer counting.
 	}
 	if ( $prog ) {
@@ -2301,26 +2303,31 @@ function trp_eagle_styles() {
 		.trp-eg-st.st--1 { background: #ececec; color: #50575e; }
 		*/
 		/* Status colours: Awarded blue, BOR red, Submitted green, Life for Life black; the earlier steps light tints. */
+		/* Renumbered with Eagle SMC as 3 (0.4.25): same colours moved up one; SMC a pale teal between District and Received.
 		.trp-eg { --eg6: #1f5fae; --eg5: #c62828; --eg4: #1e8a3c; --eg3: #b7e2c3; --eg2: #f9d29a; --eg1: #fbecb0; --eg0: #e4e6e8; --egm1: #1d2327; }
+		*/
+		.trp-eg { --eg7: #1f5fae; --eg6: #c62828; --eg5: #1e8a3c; --eg4: #b7e2c3; --eg3: #c4e6e6; --eg2: #f9d29a; --eg1: #fbecb0; --eg0: #e4e6e8; --egm1: #1d2327; }
+		.trp-eg-st.st-7 { background: var(--eg7); color: #fff; }
 		.trp-eg-st.st-6 { background: var(--eg6); color: #fff; }
 		.trp-eg-st.st-5 { background: var(--eg5); color: #fff; }
-		.trp-eg-st.st-4 { background: var(--eg4); color: #fff; }
-		.trp-eg-st.st-3 { background: var(--eg3); color: #0b3d1a; }
+		.trp-eg-st.st-4 { background: var(--eg4); color: #0b3d1a; }
+		.trp-eg-st.st-3 { background: var(--eg3); color: #0d3b3b; }
 		.trp-eg-st.st-2 { background: var(--eg2); color: #4d2a00; }
 		.trp-eg-st.st-1 { background: var(--eg1); color: #4a3b00; }
 		.trp-eg-st.st-0 { background: var(--eg0); color: #2c3338; }
 		.trp-eg-st.st--1 { background: var(--egm1); color: #fff; }
 		.trp-eg-table > tbody > tr > td.c-status { box-shadow: inset 5px 0 0 var(--eg0); padding-left: 12px; }
+		.trp-eg-table > tbody > tr.st-7 > td.c-status { box-shadow: inset 5px 0 0 var(--eg7); }
 		.trp-eg-table > tbody > tr.st-6 > td.c-status { box-shadow: inset 5px 0 0 var(--eg6); }
 		.trp-eg-table > tbody > tr.st-5 > td.c-status { box-shadow: inset 5px 0 0 var(--eg5); }
-		.trp-eg-table > tbody > tr.st-4 > td.c-status { box-shadow: inset 5px 0 0 var(--eg4); }
-		.trp-eg-table > tbody > tr.st-3 > td.c-status { box-shadow: inset 5px 0 0 #6cc488; }
+		.trp-eg-table > tbody > tr.st-4 > td.c-status { box-shadow: inset 5px 0 0 #6cc488; }
+		.trp-eg-table > tbody > tr.st-3 > td.c-status { box-shadow: inset 5px 0 0 #5fb3b3; }
 		.trp-eg-table > tbody > tr.st-2 > td.c-status { box-shadow: inset 5px 0 0 #f0a64a; }
 		.trp-eg-table > tbody > tr.st-1 > td.c-status { box-shadow: inset 5px 0 0 #e8c840; }
 		.trp-eg-table > tbody > tr.st--1 > td.c-status { box-shadow: inset 5px 0 0 var(--egm1); }
-		.trp-eg-table > tbody > tr.st-6 { background-image: linear-gradient(90deg, rgba(31,95,174,.07), rgba(31,95,174,0) 40%); }
-		.trp-eg-table > tbody > tr.st-5 { background-image: linear-gradient(90deg, rgba(198,40,40,.08), rgba(198,40,40,0) 40%); }
-		.trp-eg-table > tbody > tr.st-4 { background-image: linear-gradient(90deg, rgba(30,138,60,.08), rgba(30,138,60,0) 40%); }
+		.trp-eg-table > tbody > tr.st-7 { background-image: linear-gradient(90deg, rgba(31,95,174,.07), rgba(31,95,174,0) 40%); }
+		.trp-eg-table > tbody > tr.st-6 { background-image: linear-gradient(90deg, rgba(198,40,40,.08), rgba(198,40,40,0) 40%); }
+		.trp-eg-table > tbody > tr.st-5 { background-image: linear-gradient(90deg, rgba(30,138,60,.08), rgba(30,138,60,0) 40%); }
 		.trp-eg-table > tbody > tr.st--1 { background-image: linear-gradient(90deg, rgba(29,35,39,.07), rgba(29,35,39,0) 40%); }
 		.trp-eg-legend .trp-eg-st { margin: 0 4px 4px 0; }
 		/* Step dots. */
