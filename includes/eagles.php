@@ -163,9 +163,27 @@ function trp_eagle_is_eagle( $e ) {
 }
 
 /**
+ * Did they make Eagle long enough ago that a missing COH date just means it
+ * was never recorded? Board date (else Eagle year) over 2 years back.
+ *
+ * @param array $e Eagle row.
+ * @return bool
+ */
+function trp_eagle_is_long_ago( $e ) {
+	$years  = (int) apply_filters( 'trp_eagle_coh_wait_years', 2 );
+	$cutoff = gmdate( 'Y-m-d', strtotime( trp_eagle_today() . ' -' . $years . ' years UTC' ) );
+	if ( ! empty( $e['eagle_bor'] ) && '0000-00-00' !== $e['eagle_bor'] ) {
+		return $e['eagle_bor'] < $cutoff;
+	}
+	// Year only: count from the end of that year.
+	return ! empty( $e['eagle_year'] ) && (int) $e['eagle_year'] . '-12-31' < $cutoff;
+}
+
+/**
  * Status number, from the furthest milestone reached. An Eagle counts as
- * awarded once the Court of Honor has happened, when the COH is skipped, or
- * when they are not a current roster scout (Eagles from before TroopPress).
+ * awarded once the Court of Honor has happened or when the COH is skipped.
+ * With no COH date, someone not a current roster scout counts as awarded only
+ * if they made Eagle over 2 years ago (Eagles from before TroopPress).
  *
  * @param array $e Eagle row (with roster_status from trp_eagle_rows()).
  * @return int
@@ -178,7 +196,11 @@ function trp_eagle_status( $e ) {
 		// $current = ! empty( $e['roster_id'] ) && isset( $e['roster_status'] ) && 'active' === $e['roster_status'];
 		// A current scout: active youth (an adult leader who is an Eagle is not waiting for a COH).
 		$current = ! empty( $e['roster_id'] ) && isset( $e['roster_status'] ) && 'active' === $e['roster_status'] && ( ! isset( $e['roster_type'] ) || 'youth' === $e['roster_type'] );
-		if ( ( $e['coh_date'] && $e['coh_date'] <= trp_eagle_today() ) || ! empty( $e['skip_coh'] ) || ! $current ) {
+		// if ( ( $e['coh_date'] && $e['coh_date'] <= trp_eagle_today() ) || ! empty( $e['skip_coh'] ) || ! $current ) {
+		// Scouts who age out (inactive or alumni) still wait for their COH (0.4.24):
+		// a COH still to come is never awarded yet, and with no COH date only an
+		// Eagle from long enough ago (before TroopPress) counts as awarded.
+		if ( ! empty( $e['skip_coh'] ) || ( $e['coh_date'] && $e['coh_date'] <= trp_eagle_today() ) || ( ! $e['coh_date'] && ! $current && trp_eagle_is_long_ago( $e ) ) ) {
 			return 6;
 		}
 		return 5;

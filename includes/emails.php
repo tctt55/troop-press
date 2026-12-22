@@ -177,18 +177,63 @@ function trp_email_render( $key, $vars, $template = null ) {
  *
  * @return string[]
  */
-function trp_email_headers() {
+function trp_email_headers( $opts = array() ) {
 	$headers = array( 'Content-Type: text/plain; charset=UTF-8' );
-	$reply   = trim( (string) trp_get_setting( 'email_reply_to' ) );
-	$user    = wp_get_current_user();
-	if ( '' === $reply && $user && $user->exists() && is_email( $user->user_email ) ) {
-		$reply = $user->display_name . ' <' . $user->user_email . '>';
-	}
+	// $reply   = trim( (string) trp_get_setting( 'email_reply_to' ) );
+	// $user    = wp_get_current_user();
+	// if ( '' === $reply && $user && $user->exists() && is_email( $user->user_email ) ) {
+	// 	$reply = $user->display_name . ' <' . $user->user_email . '>';
+	// }
+	// Reply-To and Cc can be set for one send (Expiring Members page, 0.4.24).
+	$reply = isset( $opts['reply_to'] ) && '' !== $opts['reply_to'] ? $opts['reply_to'] : trp_email_default_reply_to();
 	if ( '' !== $reply ) {
 		$headers[] = 'Reply-To: ' . $reply;
 	}
+	foreach ( isset( $opts['cc'] ) ? (array) $opts['cc'] : array() as $cc ) {
+		if ( is_email( $cc ) ) {
+			$headers[] = 'Cc: ' . $cc;
+		}
+	}
 	// return $headers;
 	return apply_filters( 'trp_email_headers', $headers ); // e.g. the Join page replies to its contact (includes/join.php).
+}
+
+/**
+ * The usual Reply-To: the setting, else the person sending.
+ *
+ * @return string "Name <email>", an email, or ''.
+ */
+function trp_email_default_reply_to() {
+	$reply = trim( (string) trp_get_setting( 'email_reply_to' ) );
+	$user  = wp_get_current_user();
+	if ( '' === $reply && $user && $user->exists() && is_email( $user->user_email ) ) {
+		$reply = $user->display_name . ' <' . $user->user_email . '>';
+	}
+	return $reply;
+}
+
+/**
+ * Clean a typed Reply-To: "Name <email>" or a bare email. One line only, so
+ * nothing can be slipped into the headers.
+ *
+ * @param string $text Typed value.
+ * @return string Cleaned value, '' if blank, false if not a valid address.
+ */
+function trp_email_clean_address( $text ) {
+	$text = trim( preg_replace( '/[\r\n\t]+/', ' ', (string) $text ) );
+	if ( '' === $text ) {
+		return '';
+	}
+	if ( preg_match( '/^(.*?)\s*<([^<>]+)>$/', $text, $m ) ) {
+		$name  = trim( str_replace( array( '"', '<', '>', ',' ), '', sanitize_text_field( $m[1] ) ) );
+		$email = sanitize_email( $m[2] );
+		if ( ! is_email( $email ) ) {
+			return false;
+		}
+		return '' !== $name ? $name . ' <' . $email . '>' : $email;
+	}
+	$email = sanitize_email( $text );
+	return is_email( $email ) && strtolower( $email ) === strtolower( $text ) ? $email : false;
 }
 
 /**
@@ -210,27 +255,36 @@ function trp_email_from_name() {
  * @param array      $vars      tag => value.
  * @param int        $roster_id Who it is about (for the log), 0 if no one.
  * @param array|null $template  Wording to use instead of the saved one.
+ * @param array      $opts      For this send only: from_name, reply_to, cc (emails).
  * @return bool Sent.
  */
-function trp_email_send( $key, $to, $vars, $roster_id = 0, $template = null ) {
+function trp_email_send( $key, $to, $vars, $roster_id = 0, $template = null, $opts = array() ) {
 	global $wpdb;
 	$to = array_values( array_unique( array_filter( array_map( 'trim', (array) $to ), 'is_email' ) ) );
 	if ( ! $to ) {
 		return false;
 	}
-	$mail      = trp_email_render( $key, $vars, $template );
-	$from_name = function () {
-		return trp_email_from_name();
+	$mail = trp_email_render( $key, $vars, $template );
+	// $from_name = function () {
+	// 	return trp_email_from_name();
+	// };
+	$name      = isset( $opts['from_name'] ) ? trim( preg_replace( '/[\r\n\t<>"]+/', ' ', (string) $opts['from_name'] ) ) : '';
+	$from_name = function () use ( $name ) {
+		return '' !== $name ? $name : trp_email_from_name();
 	};
+	// A copy to someone already on the To line is left off.
+	$cc = array_values( array_diff( array_map( 'strtolower', isset( $opts['cc'] ) ? (array) $opts['cc'] : array() ), array_map( 'strtolower', $to ) ) );
 	add_filter( 'wp_mail_from_name', $from_name );
-	$ok = wp_mail( $to, $mail['subject'], $mail['body'], trp_email_headers() );
+	// $ok = wp_mail( $to, $mail['subject'], $mail['body'], trp_email_headers() );
+	$ok = wp_mail( $to, $mail['subject'], $mail['body'], trp_email_headers( array( 'cc' => $cc ) + $opts ) );
 	remove_filter( 'wp_mail_from_name', $from_name );
 	$wpdb->insert(
 		trp_email_log_table(),
 		array(
 			'template'  => mb_substr( $key, 0, 40 ),
 			'roster_id' => $roster_id ? (int) $roster_id : null,
-			'sent_to'   => mb_substr( implode( ', ', $to ), 0, 500 ),
+			// 'sent_to'   => mb_substr( implode( ', ', $to ), 0, 500 ),
+			'sent_to'   => mb_substr( implode( ', ', $to ) . ( $cc ? ' (cc ' . implode( ', ', $cc ) . ')' : '' ), 0, 500 ),
 			'subject'   => mb_substr( $mail['subject'], 0, 255 ),
 			'ok'        => $ok ? 1 : 0,
 			'sent_by'   => get_current_user_id() ? get_current_user_id() : null,

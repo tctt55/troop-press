@@ -169,8 +169,28 @@ function trp_rx_handle_send() {
 	// Emails typed in for people who had none: saved to their roster record first.
 	$new    = isset( $_POST['new_email'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['new_email'] ) ) : array();
 	$labels = isset( $_POST['new_label'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['new_label'] ) ) : array();
+	// Sending as (0.4.24): From name, Reply-To and a copy to me, remembered for this user.
+	$reply = trp_email_clean_address( isset( $_POST['sender_reply'] ) ? wp_unslash( $_POST['sender_reply'] ) : '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- cleaned in trp_email_clean_address().
+	if ( false === $reply ) {
+		trp_admin_flash(
+			array(
+				array(
+					'type' => 'error',
+					'html' => esc_html__( 'Nothing was sent: the Reply-to address is not a valid email. Use name@example.com or Name <name@example.com>.', 'troop_press' ),
+				),
+			)
+		);
+		wp_safe_redirect( trp_rx_url( array( 'days' => $days ) ) );
+		exit;
+	}
+	$sender = trp_rx_save_sender(
+		isset( $_POST['sender_from'] ) ? sanitize_text_field( wp_unslash( $_POST['sender_from'] ) ) : '',
+		$reply,
+		! empty( $_POST['sender_cc'] )
+	);
 	$saved  = trp_rx_save_emails( $what, $ids, $new, $labels );
-	$result = trp_rx_send( $what, $ids );
+	// $result = trp_rx_send( $what, $ids );
+	$result = trp_rx_send( $what, $ids, trp_rx_sender_opts( $sender ) );
 	$parts  = array();
 	if ( $saved ) {
 		/* translators: %d: number of people */
@@ -179,6 +199,10 @@ function trp_rx_handle_send() {
 	if ( $result['sent'] ) {
 		/* translators: %d: number of people */
 		$parts[] = sprintf( _n( 'Reminder emailed to %d person.', 'Reminders emailed to %d people.', $result['sent'], 'troop_press' ), $result['sent'] );
+		if ( $sender['cc'] && '' !== $sender['cc_email'] ) {
+			/* translators: %s: email address */
+			$parts[] = sprintf( __( 'A copy of each went to %s.', 'troop_press' ), $sender['cc_email'] );
+		}
 	}
 	if ( $result['no_email'] ) {
 		/* translators: 1: number of people, 2: names */
@@ -200,6 +224,73 @@ function trp_rx_handle_send() {
 	exit;
 }
 add_action( 'admin_post_trp_rx_send', 'trp_rx_handle_send' );
+
+/** User meta: this user's Sending as choices on the Expiring page. */
+define( 'TRP_RX_SENDER_META', 'trp_rx_sender' );
+
+/**
+ * Who reminders go out as, for the current user: what they last used, else
+ * the defaults from Settings > Emails. A blank saved value means the default,
+ * so a later change in Settings still reaches them.
+ *
+ * @return array from_name, reply_to, cc (bool), cc_email, and the defaults.
+ */
+function trp_rx_sender() {
+	$user  = wp_get_current_user();
+	$saved = $user && $user->exists() ? get_user_meta( $user->ID, TRP_RX_SENDER_META, true ) : array();
+	$saved = is_array( $saved ) ? $saved : array();
+	$def   = array(
+		'from_name' => trp_email_from_name(),
+		'reply_to'  => trp_email_default_reply_to(),
+	);
+	return array(
+		'from_name'     => ! empty( $saved['from_name'] ) ? $saved['from_name'] : $def['from_name'],
+		'reply_to'      => ! empty( $saved['reply_to'] ) ? $saved['reply_to'] : $def['reply_to'],
+		'cc'            => ! empty( $saved['cc'] ),
+		'cc_email'      => $user && $user->exists() && is_email( $user->user_email ) ? strtolower( $user->user_email ) : '',
+		'default_from'  => $def['from_name'],
+		'default_reply' => $def['reply_to'],
+	);
+}
+
+/**
+ * Remember Sending as for the current user.
+ *
+ * @param string $from_name From name typed.
+ * @param string $reply_to  Cleaned Reply-To ('' for the default).
+ * @param bool   $cc        Copy me.
+ * @return array As trp_rx_sender().
+ */
+function trp_rx_save_sender( $from_name, $reply_to, $cc ) {
+	$now  = trp_rx_sender();
+	$from = trim( str_replace( array( '<', '>', '"' ), '', (string) $from_name ) );
+	if ( get_current_user_id() ) {
+		update_user_meta(
+			get_current_user_id(),
+			TRP_RX_SENDER_META,
+			array(
+				'from_name' => $from === $now['default_from'] ? '' : mb_substr( $from, 0, 100 ),
+				'reply_to'  => $reply_to === $now['default_reply'] ? '' : mb_substr( (string) $reply_to, 0, 200 ),
+				'cc'        => $cc ? 1 : 0,
+			)
+		);
+	}
+	return trp_rx_sender();
+}
+
+/**
+ * Sending as, in the form trp_email_send() takes.
+ *
+ * @param array $sender From trp_rx_sender().
+ * @return array
+ */
+function trp_rx_sender_opts( $sender ) {
+	return array(
+		'from_name' => $sender['from_name'],
+		'reply_to'  => $sender['reply_to'],
+		'cc'        => $sender['cc'] && '' !== $sender['cc_email'] ? array( $sender['cc_email'] ) : array(),
+	);
+}
 
 /**
  * Save emails typed on the Expiring page for ticked people who had none.
@@ -254,9 +345,10 @@ function trp_rx_save_emails( $what, $ids, $new, $labels = array() ) {
  *
  * @param string $what reg or ypt.
  * @param int[]  $ids  Roster IDs.
+ * @param array  $opts Sending as: from_name, reply_to, cc (see trp_email_send()).
  * @return array sent (count), no_email (names), failed (names)
  */
-function trp_rx_send( $what, $ids ) {
+function trp_rx_send( $what, $ids, $opts = array() ) {
 	$out  = array(
 		'sent'     => 0,
 		'no_email' => array(),
@@ -278,7 +370,8 @@ function trp_rx_send( $what, $ids ) {
 		$to   = trp_rx_recipients( $r, $emails );
 		if ( ! $to ) {
 			$out['no_email'][] = $vars['name'];
-		} elseif ( trp_email_send( trp_rx_template( $what, $r ), $to, $vars, (int) $r['id'] ) ) {
+		// } elseif ( trp_email_send( trp_rx_template( $what, $r ), $to, $vars, (int) $r['id'] ) ) {
+		} elseif ( trp_email_send( trp_rx_template( $what, $r ), $to, $vars, (int) $r['id'], null, $opts ) ) {
 			++$out['sent'];
 		} else {
 			$out['failed'][] = $vars['name'];
@@ -397,6 +490,33 @@ function trp_rx_render_page() {
 			<?php endforeach; ?>
 		</p>
 
+		<?php
+		// Sending as (0.4.24): copied into whichever table's form is sent.
+		$sender = trp_rx_sender();
+		if ( ( $reg || $ypt ) && trp_can( 'roster', 'edit' ) ) :
+			?>
+			<fieldset class="trp-rx-sender">
+				<legend><?php esc_html_e( 'Reminders are sent as', 'troop_press' ); ?></legend>
+				<label><span><?php esc_html_e( 'From name', 'troop_press' ); ?></span>
+					<input type="text" id="trp-rx-from" value="<?php echo esc_attr( $sender['from_name'] ); ?>" placeholder="<?php echo esc_attr( $sender['default_from'] ); ?>" maxlength="100"></label>
+				<label><span><?php esc_html_e( 'Reply-to', 'troop_press' ); ?></span>
+					<input type="text" id="trp-rx-reply" value="<?php echo esc_attr( $sender['reply_to'] ); ?>" placeholder="<?php esc_attr_e( 'Name <name@example.com>', 'troop_press' ); ?>" maxlength="200"></label>
+				<?php if ( '' !== $sender['cc_email'] ) : ?>
+					<label class="trp-rx-cc"><input type="checkbox" id="trp-rx-cc" value="1"<?php checked( $sender['cc'] ); ?>>
+						<?php
+						/* translators: %s: email address */
+						echo esc_html( sprintf( __( 'CC me at %s (a copy of each reminder)', 'troop_press' ), $sender['cc_email'] ) );
+						?>
+					</label>
+				<?php endif; ?>
+				<p class="description">
+					<?php esc_html_e( 'Remembered for you the next time you send. Leave a box empty to use the default from', 'troop_press' ); ?>
+					<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-settings#emails' ) ); ?>"><?php esc_html_e( 'Settings > Emails', 'troop_press' ); ?></a>.
+					<?php esc_html_e( 'The sending address stays the website\'s own, so the mail is not marked as spam; replies go to the Reply-to.', 'troop_press' ); ?>
+				</p>
+			</fieldset>
+		<?php endif; ?>
+
 		<h2>
 			<?php esc_html_e( 'Registration', 'troop_press' ); ?>
 			<span class="trp-rx-count">(<?php echo count( $reg ); ?>)</span>
@@ -452,10 +572,31 @@ function trp_rx_render_page() {
 					missing.input.focus();
 					return;
 				}
-				if ( ! n || ! confirm( form.dataset.confirm.replace( "%d", n ) ) ) { e.preventDefault(); }
+				if ( ! n || ! confirm( form.dataset.confirm.replace( "%d", n ) ) ) { e.preventDefault(); return; }
+				// Sending as: copy the boxes above into this form.
+				[ [ "trp-rx-from", "sender_from" ], [ "trp-rx-reply", "sender_reply" ], [ "trp-rx-cc", "sender_cc" ] ].forEach( function ( p ) {
+					var src = document.getElementById( p[0] ), h;
+					if ( ! src || ( "checkbox" === src.type && ! src.checked ) ) { return; }
+					h = form.querySelector( "input[name='" + p[1] + "']" ) || form.appendChild( document.createElement( "input" ) );
+					h.type = "hidden"; h.name = p[1]; h.value = src.value;
+				} );
 			} );
 			update();
 		} );
+		// Previews follow the Sending as boxes.
+		[ [ "trp-rx-from", ".trp-rx-pv-from" ], [ "trp-rx-reply", ".trp-rx-pv-reply" ] ].forEach( function ( p ) {
+			var src = document.getElementById( p[0] );
+			if ( ! src ) { return; }
+			src.addEventListener( "input", function () {
+				document.querySelectorAll( p[1] ).forEach( function ( s ) { s.textContent = src.value.trim() || src.placeholder; } );
+			} );
+		} );
+		var cc = document.getElementById( "trp-rx-cc" );
+		if ( cc ) {
+			cc.addEventListener( "change", function () {
+				document.querySelectorAll( ".trp-rx-pv-cc" ).forEach( function ( s ) { s.hidden = ! cc.checked; } );
+			} );
+		}
 	} )();
 	</script>
 	<style>
@@ -466,6 +607,13 @@ function trp_rx_render_page() {
 	.trp-rx-preview summary{cursor:pointer;color:#2271b1}
 	.trp-rx-preview pre{white-space:pre-wrap;background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:10px 12px;font-family:inherit;font-size:13px;max-width:760px}
 	.trp-rx-days a,.trp-rx-days strong{margin-left:8px}
+	.trp-rx-sender{max-width:1100px;border:1px solid #c3c4c7;background:#fff;border-radius:4px;padding:8px 14px 4px;margin:0 0 18px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:flex-end}
+	.trp-rx-sender legend{font-weight:600;padding:0 4px}
+	.trp-rx-sender label span{display:block;font-size:12px;color:#50575e}
+	.trp-rx-sender input[type=text]{width:280px}
+	.trp-rx-sender .trp-rx-cc{padding-bottom:6px}
+	.trp-rx-sender .description{flex-basis:100%;margin:2px 0 4px}
+	.trp-rx-head{color:#50575e}
 	.trp-rx-count{color:#646970;font-weight:400}
 	.trp-rx-table{max-width:1100px;margin-bottom:24px}
 	.trp-rx-table .is-expired{color:#b32d2e;font-weight:600}
@@ -604,7 +752,12 @@ function trp_rx_table( $rows, $emails, $types, $patrol, $what = 'reg', $days = T
 			echo esc_html( sprintf( __( 'Preview: the email %s would get', 'troop_press' ), trp_rx_vars( $first )['name'] ) );
 			?>
 		</summary>
-		<pre><strong><?php echo esc_html( $mail['subject'] ); ?></strong>
+		<?php $sender = trp_rx_sender(); ?>
+		<pre><span class="trp-rx-head"><?php esc_html_e( 'From:', 'troop_press' ); ?> <span class="trp-rx-pv-from"><?php echo esc_html( $sender['from_name'] ); ?></span>
+<?php esc_html_e( 'Reply-to:', 'troop_press' ); ?> <span class="trp-rx-pv-reply"><?php echo esc_html( $sender['reply_to'] ); ?></span><span class="trp-rx-pv-cc"<?php echo $sender['cc'] ? '' : ' hidden'; ?>>
+<?php esc_html_e( 'Cc:', 'troop_press' ); ?> <?php echo esc_html( $sender['cc_email'] ); ?></span></span>
+
+<strong><?php echo esc_html( $mail['subject'] ); ?></strong>
 
 <?php echo esc_html( $mail['body'] ); ?></pre>
 	</details>

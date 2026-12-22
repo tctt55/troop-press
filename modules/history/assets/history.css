@@ -1,0 +1,45 @@
+/* Troop history ([trp_history]). */
+.trp-hist { --trp-hist-accent: #7a1f1f; --trp-hist-line: #e3ddd2; }
+.trp-hist [hidden] { display: none !important; }
+.trp-hist-gate { padding: 1.4em 1.6em; border: 1px solid var(--trp-hist-line); border-radius: 8px; max-width: 520px; }
+.trp-hist-btn { display: inline-block; padding: .55em 1.2em; border-radius: 6px; background: var(--trp-hist-accent); color: #fff !important; text-decoration: none; font-weight: 600; }
+.trp-hist-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 1.2em; }
+.trp-hist-q { flex: 1 1 240px; max-width: 380px; padding: 8px 12px; border: 1px solid #c9c3b8; border-radius: 6px; font-size: 1em; box-sizing: border-box; }
+.trp-hist-tools select { padding: 7px 8px; border: 1px solid #c9c3b8; border-radius: 6px; font-size: .95em; }
+.trp-hist-found { font-size: .9em; opacity: .75; }
+.trp-hist-who { padding: .6em .9em; border-left: 3px solid var(--trp-hist-accent); background: #f8f5ef; }
+.trp-hist-all { margin-left: .5em; }
+.trp-hist-none, .trp-hist-empty { font-style: italic; opacity: .8; }
+.trp-hist-year { margin: 0 0 2em; }
+.trp-hist-year h3 { margin: 0 0 .7em; padding-bottom: 4px; border-bottom: 2px solid var(--trp-hist-accent); }
+.trp-hist-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.trp-hist-item { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--trp-hist-line); border-radius: 8px; background: #fff; }
+.trp-hist-cover { position: relative; flex: none; display: block; width: 96px; height: 120px; border-radius: 4px; overflow: hidden; background: #eee; cursor: zoom-in; }
+.trp-hist-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.trp-hist-more { position: absolute; right: 4px; bottom: 4px; padding: 0 6px; border-radius: 10px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 12px; line-height: 20px; }
+.trp-hist-body { min-width: 0; flex: 1; }
+.trp-hist-body h4 { margin: 0 0 .25em; font-size: 1.02em; line-height: 1.3; }
+.trp-hist-meta, .trp-hist-tags { margin: 0 0 .3em; font-size: .85em; opacity: .75; }
+.trp-hist-people { margin: 0 0 .3em; font-size: .9em; }
+.trp-hist-badge { display: inline-block; padding: 0 6px; border-radius: 3px; background: #fcf0f1; color: #8a2424; font-size: .7em; font-weight: 600; vertical-align: middle; }
+.trp-hist-item details { margin-top: .3em; font-size: .92em; }
+.trp-hist-item summary { cursor: pointer; color: var(--trp-hist-accent); font-weight: 600; }
+.trp-hist-text { margin-top: .5em; max-height: 420px; overflow: auto; }
+.trp-hist-gallery { display: flex; flex-wrap: wrap; gap: 6px; margin-top: .5em; }
+.trp-hist-gallery a { cursor: zoom-in; }
+.trp-hist-gallery img { width: 64px; height: 64px; object-fit: cover; border-radius: 3px; display: block; }
+.trp-hist-file { margin: .4em 0 0; }
+.trp-hist-zoom:focus-visible, .trp-hist-person:focus-visible { outline: 2px solid var(--trp-hist-accent); outline-offset: 2px; }
+.trp-hist-box { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 24px 64px; background: rgba(15, 15, 15, .9); cursor: zoom-out; }
+.trp-hist-box[hidden] { display: none; }
+.trp-hist-box figure { margin: 0; text-align: center; max-width: 100%; }
+.trp-hist-box img { display: block; margin: 0 auto; max-width: min(88vw, 1100px); max-height: 82vh; width: auto; height: auto; border-radius: 4px; background: #222; cursor: default; }
+.trp-hist-box figcaption { margin-top: 10px; color: #fff; font-weight: 600; }
+.trp-hist-box button { position: absolute; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .15); color: #fff; cursor: pointer; }
+.trp-hist-box button:hover, .trp-hist-box button:focus-visible { background: rgba(255, 255, 255, .3); }
+.trp-hist-box-x { top: 12px; right: 16px; width: 40px; height: 40px; font-size: 26px; line-height: 40px; }
+.trp-hist-box-nav { top: 50%; width: 44px; height: 44px; margin-top: -22px; font-size: 30px; line-height: 40px; }
+.trp-hist-box-nav.is-prev { left: 12px; }
+.trp-hist-box-nav.is-next { right: 12px; }
+html.trp-hist-noscroll { overflow: hidden; }
+@media (max-width: 600px) { .trp-hist-box { padding: 16px; } .trp-hist-box-nav { top: auto; bottom: 16px; } }

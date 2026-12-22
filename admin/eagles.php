@@ -1371,6 +1371,10 @@ function trp_eagle_render_form( $id ) {
 		</table>
 		<?php submit_button( $id ? __( 'Save', 'troop_press' ) : __( 'Add', 'troop_press' ) ); ?>
 	</form>
+	<?php if ( $linked && function_exists( 'trp_history_admin_list' ) && ( trp_history_can_view_restricted() || trp_history_can_edit() ) ) : // Troop history (0.4.24). ?>
+		<h2><?php esc_html_e( 'Troop history', 'troop_press' ); ?></h2>
+		<div style="max-width:900px"><?php echo trp_history_admin_list( (int) $e['roster_id'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built escaped. ?></div>
+	<?php endif; ?>
 	<?php if ( $id && $admin && ! $linked ) : ?>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" onsubmit="return confirm('<?php echo esc_js( __( 'Delete this record?', 'troop_press' ) ); ?>');">
 			<input type="hidden" name="action" value="trp_eagle_delete">

@@ -102,6 +102,9 @@ function trp_eagles_shortcode( $atts ) {
 	$fallback = $photos ? trp_eagle_default_photo( 'medium' ) : '';
 	// TroopPress admins: each name links to its Eagle Tracker record (0.4.23).
 	$admin    = is_user_logged_in() && current_user_can( trp_admin_capability() );
+	// Troop history (0.4.24): a link by Eagles who have items the visitor may see.
+	$hpage    = function_exists( 'trp_history_page_url' ) && trp_history_can_view() ? trp_history_page_url() : '';
+	$hcount   = $hpage ? trp_history_people_counts( trp_history_can_view_restricted() ) : array();
 
 	$total = 0;
 	foreach ( $by as $list ) {
@@ -180,6 +183,14 @@ function trp_eagles_shortcode( $atts ) {
 										<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-eagle-tracker&action=edit&id=' . (int) $e['id'] ) ); ?>" title="<?php esc_attr_e( 'Open in the Eagle Tracker', 'troop_press' ); ?>"><?php echo esc_html( $name ); ?></a>
 									<?php else : ?>
 										<?php echo esc_html( $name ); ?>
+									<?php endif; ?>
+									<?php
+									$rid = (int) $e['roster_id'];
+									if ( $rid && ! empty( $hcount[ $rid ] ) && ( ! $private || is_user_logged_in() ) ) :
+										/* translators: 1: name, 2: number of items */
+										$htip = sprintf( _n( 'History: %2$d item about %1$s', 'History: %2$d items about %1$s', $hcount[ $rid ], 'troop_press' ), $name, $hcount[ $rid ] );
+										?>
+										<a class="trp-nest-hist" href="<?php echo esc_url( add_query_arg( 'person', $rid, $hpage ) ); ?>" title="<?php echo esc_attr( $htip ); ?>" aria-label="<?php echo esc_attr( $htip ); ?>"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M4 2h9l3 3v13H4V2zm2 4v1.5h8V6H6zm0 3v1.5h8V9H6zm0 3v1.5h5V12H6z"/></svg></a>
 									<?php endif; ?>
 									<?php if ( $e['deceased'] ) : ?>
 										<?php /* translators: %s: year or date */ ?>

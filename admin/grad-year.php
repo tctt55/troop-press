@@ -39,7 +39,7 @@ function trp_grad_year_from_grade( $grade, $date ) {
 }
 
 /**
- * Year choices: a kindergartner's class down to 30 years back, newest first,
+ * Year choices: a kindergartner's class down to 1920, newest first,
  * plus the saved value if it falls outside that.
  *
  * @param string $value Saved year.
@@ -47,7 +47,9 @@ function trp_grad_year_from_grade( $grade, $date ) {
  */
 function trp_grad_year_options( $value ) {
 	$top   = trp_grad_year_from_grade( 0, current_time( 'Y-m-d' ) );
-	$years = range( $top, $top - 13 - 30 );
+	// $years = range( $top, $top - 13 - 30 );
+	// Back to 1920 (0.4.24): alumni Eagles go back to the 1930s.
+	$years = range( $top, (int) apply_filters( 'trp_grad_year_first', 1920 ) );
 	if ( '' !== $value && ! in_array( (int) $value, $years, true ) ) {
 		$years[] = (int) $value;
 		rsort( $years );

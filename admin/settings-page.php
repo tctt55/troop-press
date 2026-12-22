@@ -259,6 +259,7 @@ function trp_settings_sanitize( $input ) {
 	$clean['eagle_photo_folder'] = '' === $folder ? 'eagles' : $folder;
 	$pic                          = isset( $input['eagle_default_photo'] ) ? absint( $input['eagle_default_photo'] ) : 0;
 	$clean['eagle_default_photo'] = $pic && wp_attachment_is_image( $pic ) ? $pic : 0;
+	$clean['history_public']      = empty( $input['history_public'] ) ? 0 : 1;
 
 	// New Scouts: WS Form form IDs and the first day to bring in.
 	$clean['ns_form_register'] = isset( $input['ns_form_register'] ) ? absint( $input['ns_form_register'] ) : 0;
@@ -411,6 +412,7 @@ function trp_settings_render_page() {
 				'elections'    => __( 'Elections', 'troop_press' ),
 				'patrols'      => __( 'Patrol roster', 'troop_press' ),
 				'eagles'       => __( 'Eagle Tracker', 'troop_press' ),
+				'history'      => __( 'Troop history', 'troop_press' ),
 				'activity'     => __( 'Scout activity', 'troop_press' ),
 				'new-scouts'   => __( 'New Scouts', 'troop_press' ),
 				'expenses'     => __( 'Expenses', 'troop_press' ),
@@ -803,6 +805,20 @@ function trp_settings_render_page() {
 							rm.addEventListener( "click", function () { input.value = ""; prev.innerHTML = ""; rm.style.display = "none"; } );
 						} )();
 						</script>
+					</td>
+				</tr>
+			</table>
+			</div>
+
+			<div class="trp-settings-panel" data-tab="history">
+			<h2 id="history"><?php esc_html_e( 'Troop history', 'troop_press' ); ?></h2>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><?php esc_html_e( 'History page', 'troop_press' ); ?></th>
+					<td>
+						<label><input type="checkbox" name="trp_settings[history_public]" value="1" <?php checked( ! empty( $s['history_public'] ) ); ?>> <?php esc_html_e( 'Visitors who are not signed in can see it', 'troop_press' ); ?></label>
+						<p class="description"><?php esc_html_e( 'Off: only people signed in see the history page ([trp_history]) and the history links on the Eagles\' Nest. Items marked "Leaders only" are only ever seen by people with View or Edit for Troop history (Permissions). When on, current youth and Eagles with Eagle privacy are named as first name and last initial to visitors.', 'troop_press' ); ?></p>
+						<p class="description"><?php esc_html_e( 'Newspaper clippings and obituaries may still be under the paper\'s copyright, so think about that before making the page public.', 'troop_press' ); ?></p>
 					</td>
 				</tr>
 			</table>

@@ -101,6 +101,13 @@ function trp_shortcode_list() {
 			),
 			'examples' => array( '[trp_eagles order="asc" photos="no"]' ),
 		),
+		'trp_history'         => array(
+			'title'    => __( 'Troop history', 'troop_press' ),
+			'what'     => __( 'Articles, photos, obituaries and other history items (TroopPress > History), by year, with search and type / decade filters. Click a picture to see it larger. Add ?person=ID to the page address to show one person\'s items; the Eagles\' Nest and profiles link there.', 'troop_press' ),
+			'who'      => __( 'Anyone signed in, or everyone (Settings > Troop history). Leaders only items: Troop history View or Edit.', 'troop_press' ),
+			'options'  => array(),
+			'examples' => array(),
+		),
 		'trp_sign_in'         => array(
 			'title'    => __( 'Sign in link', 'troop_press' ),
 			'what'     => __( 'Sign in, or once signed in: Go to TroopPress (for people who have TroopPress) and Sign out.', 'troop_press' ),

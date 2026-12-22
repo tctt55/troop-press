@@ -9,6 +9,8 @@
 .trp-nest [hidden] { display: none !important; }
 .trp-nest-zoom { display: block; width: 100%; height: 100%; cursor: zoom-in; }
 .trp-nest-zoom:focus-visible { outline: 2px solid var(--trp-nest-accent); outline-offset: 2px; }
+.trp-nest-name a.trp-nest-hist { display: inline-block; margin-left: 4px; vertical-align: -1px; text-decoration: none; color: var(--trp-nest-accent); opacity: .8; }
+.trp-nest-name a.trp-nest-hist:hover, .trp-nest-name a.trp-nest-hist:focus-visible { opacity: 1; }
 .trp-nest-name a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .trp-nest-box { position: fixed; inset: 0; z-index: 100000; background: rgba(15, 15, 15, .88); display: flex; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out; }
 .trp-nest-box[hidden] { display: none; }

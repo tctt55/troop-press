@@ -3,7 +3,7 @@
  * Plugin Name:       TroopPress
  * Plugin URI:        https://www.troop55.org/troop-press
  * Description:       Custom features for Scout troop websites.
- * Version:           0.4.23
+ * Version:           0.4.24
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Thomas Thompson
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Keep in step with "Version:" in the header above.
-define( 'TRP_VERSION', '0.4.23' );
+define( 'TRP_VERSION', '0.4.24' );
 define( 'TRP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'TRP_URL', plugin_dir_url( __FILE__ ) );
 
@@ -70,6 +70,7 @@ require_once TRP_PATH . 'includes/ical.php';
 require_once TRP_PATH . 'includes/join.php';
 require_once TRP_PATH . 'includes/planner.php';
 require_once TRP_PATH . 'includes/notify.php';
+require_once TRP_PATH . 'includes/history.php';
 require_once TRP_PATH . 'modules/por-roster/por-roster.php';
 require_once TRP_PATH . 'modules/applications/form.php';
 require_once TRP_PATH . 'modules/patrols/patrols.php';
@@ -79,6 +80,7 @@ require_once TRP_PATH . 'modules/campouts/checkin.php';
 require_once TRP_PATH . 'modules/eagles/eagles.php';
 require_once TRP_PATH . 'modules/join/join.php';
 require_once TRP_PATH . 'modules/planner/planner.php';
+require_once TRP_PATH . 'modules/history/history.php';
 
 if ( is_admin() ) {
 	require_once TRP_PATH . 'admin/admin.php';
@@ -86,6 +88,7 @@ if ( is_admin() ) {
 	require_once TRP_PATH . 'admin/shortcodes.php';
 	require_once TRP_PATH . 'admin/permissions.php';
 	require_once TRP_PATH . 'admin/join.php';
+	require_once TRP_PATH . 'admin/history.php';
 }
 
 register_activation_hook( __FILE__, 'trp_activate' );
