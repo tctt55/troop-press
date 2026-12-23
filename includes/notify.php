@@ -2,7 +2,8 @@
 /**
  * Emails to the admin (Settings > Emails > "Tell me when"):
  *   - someone used their TroopPress invite (made a sign-in or linked one);
- *   - a scout opened their meeting planner link for the first time.
+ *   - a scout opened their meeting planner link for the first time;
+ *   - a scout saved their online patrol choices (0.4.30, on by default).
  * Each says who it was and which roster person and positions it is
  * connected to. Wording: Settings > Emails ("Admin: …").
  */
@@ -90,6 +91,44 @@ function trp_notify_planner_opened( $link ) {
 add_action( 'trp_planner_link_first_open', 'trp_notify_planner_opened' );
 
 /**
+ * A scout saved their online patrol choices (0.4.30).
+ *
+ * @param array $pick    Pick row (includes/patrol-picks.php).
+ * @param int[] $choices Patrol IDs in order; TRP_PICK_OSP = Move to OSP.
+ */
+function trp_notify_pick_saved( $pick, $choices ) {
+	global $wpdb;
+	if ( empty( trp_get_setting( 'notify_picks' ) ) ) {
+		return;
+	}
+	$round = function_exists( 'trp_pick_round_by_id' ) ? trp_pick_round_by_id( (int) $pick['round_id'] ) : null;
+	$ids   = array_filter(
+		array_map( 'intval', (array) $choices ),
+		function ( $id ) {
+			return $id > 0;
+		}
+	);
+	$names = $ids ? wp_list_pluck( $wpdb->get_results( "SELECT id, name FROM {$wpdb->prefix}trp_patrols WHERE id IN (" . implode( ',', $ids ) . ')', ARRAY_A ), 'name', 'id' ) : array(); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- integers.
+	$lines = array();
+	foreach ( array_values( (array) $choices ) as $i => $id ) {
+		$label   = defined( 'TRP_PICK_OSP' ) && TRP_PICK_OSP === (int) $id ? __( 'Move to OSP', 'troop_press' ) : ( isset( $names[ $id ] ) ? $names[ $id ] : '#' . $id );
+		$lines[] = trp_pick_ordinal( $i + 1 ) . ' ' . $label;
+	}
+	$term = $round ? $round['term_start'] : '';
+	trp_email_send(
+		'admin_patrol_pick',
+		trp_notify_recipients(),
+		trp_notify_person_vars( (int) $pick['roster_id'] ) + array(
+			'term'          => $term ? trp_term_label( $term ) : '',
+			'choices'       => implode( "\n", $lines ),
+			'changed'       => ! empty( $pick['submitted_at'] ) ? __( 'changed their choices', 'troop_press' ) : __( 'made their choices', 'troop_press' ),
+			'dashboard_url' => admin_url( 'admin.php?page=trp-patrol-picks' . ( $term ? '&term=' . rawurlencode( $term ) : '' ) ),
+		)
+	);
+}
+add_action( 'trp_pick_submitted', 'trp_notify_pick_saved', 10, 2 );
+
+/**
  * The wording, editable in Settings > Emails.
  *
  * @param array $templates Templates.
@@ -126,6 +165,19 @@ function trp_notify_email_templates( $templates ) {
 		'tags'        => $common + array(
 			'sent_to'     => __( 'Where the link was sent', 'troop_press' ),
 			'planner_url' => __( 'The meeting planner page', 'troop_press' ),
+		),
+	);
+	$templates['admin_patrol_pick'] = array(
+		'label'       => __( 'Admin: a scout saved their patrol choices', 'troop_press' ),
+		'description' => __( 'Sent each time a scout saves their choices in online patrol selection (turn on under "Tell me when" above).', 'troop_press' ),
+		'to'          => __( 'The notification addresses above.', 'troop_press' ),
+		'subject'     => __( 'TroopPress: {name} chose patrols for {term}', 'troop_press' ),
+		'body'        => __( "{name} {changed} for {term}:\n\n{choices}\n\nWhen: {when}\n\nOnline patrol selection: {dashboard_url}\nProfile: {profile_url}", 'troop_press' ),
+		'tags'        => $common + array(
+			'term'          => __( 'The term, e.g. Spring 2027', 'troop_press' ),
+			'choices'       => __( 'Their choices in order, one per line', 'troop_press' ),
+			'changed'       => __( '"made their choices" or "changed their choices"', 'troop_press' ),
+			'dashboard_url' => __( 'The online patrol selection page for the term', 'troop_press' ),
 		),
 	);
 	return $templates;

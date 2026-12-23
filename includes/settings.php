@@ -71,6 +71,7 @@ function trp_settings_defaults() {
 		'email_reply_to'      => '', // '' = whoever sends the email.
 		'notify_signins'      => 0,  // Email when someone uses a TroopPress invite (includes/invites.php).
 		'notify_planner'      => 0,  // Email the first time a planner link is opened (includes/planner.php).
+		'notify_picks'        => 1,  // Email when a scout saves their online patrol choices (includes/notify.php, 0.4.30).
 		'notify_to'           => '', // Who gets those ('' = the site admin address), comma-separated.
 
 		// Activity dots on Patrol Assignments (includes/activity.php). Counts over

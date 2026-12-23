@@ -293,6 +293,7 @@ function trp_settings_sanitize( $input ) {
 	// Admin notifications: on/off, and who gets them (addresses, comma-separated).
 	$clean['notify_signins'] = empty( $input['notify_signins'] ) ? 0 : 1;
 	$clean['notify_planner'] = empty( $input['notify_planner'] ) ? 0 : 1;
+	$clean['notify_picks']   = empty( $input['notify_picks'] ) ? 0 : 1;
 	$notify_raw              = isset( $input['notify_to'] ) ? (string) $input['notify_to'] : '';
 	$notify_ok               = array();
 	foreach ( preg_split( '/[\s,;]+/', $notify_raw, -1, PREG_SPLIT_NO_EMPTY ) as $addr ) {
@@ -1018,7 +1019,8 @@ function trp_settings_render_page() {
 					<td>
 						<fieldset>
 							<label><input type="checkbox" name="trp_settings[notify_signins]" value="1" <?php checked( ! empty( $s['notify_signins'] ) ); ?>> <?php esc_html_e( 'Someone uses their TroopPress invite (makes a sign-in, or links one they had)', 'troop_press' ); ?></label><br>
-							<label><input type="checkbox" name="trp_settings[notify_planner]" value="1" <?php checked( ! empty( $s['notify_planner'] ) ); ?>> <?php esc_html_e( 'A scout opens their meeting planner link for the first time', 'troop_press' ); ?></label>
+							<label><input type="checkbox" name="trp_settings[notify_planner]" value="1" <?php checked( ! empty( $s['notify_planner'] ) ); ?>> <?php esc_html_e( 'A scout opens their meeting planner link for the first time', 'troop_press' ); ?></label><br>
+							<label><input type="checkbox" name="trp_settings[notify_picks]" value="1" <?php checked( ! empty( $s['notify_picks'] ) ); ?>> <?php esc_html_e( 'A scout saves their choices in online patrol selection (each time they save)', 'troop_press' ); ?></label>
 						</fieldset>
 						<p class="description"><?php esc_html_e( 'The email says who it was, which roster person and positions it is connected to, and links to their profile. Wording: "Admin: …" below.', 'troop_press' ); ?></p>
 					</td>

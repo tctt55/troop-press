@@ -745,6 +745,19 @@ function trp_pick_save_choices( $pick, $round, $ranks, $osp_ok = false ) {
 	if ( ! $choices ) {
 		return new WP_Error( 'none', __( 'Choose at least one patrol (or Move to OSP), in order.', 'troop_press' ) );
 	}
+	// Every patrol has to be ranked (0.4.30), unless they chose Move to OSP.
+	$need = count( $round['patrols'] );
+	$have = count( array_diff( $choices, array( TRP_PICK_OSP ) ) );
+	if ( ! in_array( TRP_PICK_OSP, $choices, true ) && $have < $need ) {
+		return new WP_Error(
+			'all',
+			$osp_ok
+				/* translators: %d: number of patrols */
+				? sprintf( _n( 'Please rank the patrol, or choose Move to OSP.', 'Please rank all %d patrols (1st to last), or choose Move to OSP.', $need, 'troop_press' ), $need )
+				/* translators: %d: number of patrols */
+				: sprintf( _n( 'Please rank the patrol.', 'Please rank all %d patrols, 1st to last.', $need, 'troop_press' ), $need )
+		);
+	}
 	$wpdb->update(
 		trp_pick_table( 'scouts' ),
 		array(
@@ -922,6 +935,8 @@ h1{font-size:26px;margin:0 0 2px}
 .rank .tap{margin-left:auto;border:0;background:var(--brown);color:#fff;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer}
 .rank .tap.is-on{background:#7a7060}
 .save{position:sticky;bottom:0;background:linear-gradient(rgba(245,239,227,0),var(--cream) 30%);padding:18px 0 8px;margin-top:8px;text-align:center}
+.save button:disabled{background:#9a9384;cursor:not-allowed}
+.order .need{margin:6px 0 0;color:var(--crimson);font-weight:600}
 .save button{border:0;background:var(--green);color:#fff;font-size:18px;font-weight:700;padding:12px 28px;border-radius:10px;cursor:pointer}
 .order{font-size:15px;color:var(--ink);margin:0 auto 10px;max-width:420px;text-align:left;background:#fff;border:1px solid #e3d9c6;border-radius:10px;padding:8px 14px}
 .order ol{list-style:none;margin:4px 0 0;padding:0}
@@ -979,7 +994,8 @@ h1{font-size:26px;margin:0 0 2px}
 				<?php /* translators: %s: patrol */ ?>
 				<p><strong><?php echo esc_html( sprintf( __( 'You have been placed in %s.', 'troop_press' ), $placed ) ); ?></strong></p>
 			<?php elseif ( $open ) : ?>
-				<p class="small"><?php esc_html_e( 'Patrols are kept balanced, so each one has a few spots for each activity level. Spots for your level are highlighted. Number the patrols you would like to join: 1 for your first choice, 2 for your second, and so on. You don\'t have to number them all. A leader will place everyone after choices close.', 'troop_press' ); ?></p>
+				<?php /* <p class="small"><?php esc_html_e( 'Patrols are kept balanced, so each one has a few spots for each activity level. Spots for your level are highlighted. Number the patrols you would like to join: 1 for your first choice, 2 for your second, and so on. You don\'t have to number them all. A leader will place everyone after choices close.' */ ?>
+				<p class="small"><?php echo esc_html( $osp_card ? __( 'Patrols are kept balanced, so each one has a few spots for each activity level. Spots for your level are highlighted. Rank every patrol, from the one you would most like to join to the one you would least like, or choose Move to OSP. A leader will place everyone after choices close.', 'troop_press' ) : __( 'Patrols are kept balanced, so each one has a few spots for each activity level. Spots for your level are highlighted. Rank every patrol, from the one you would most like to join to the one you would least like. A leader will place everyone after choices close.', 'troop_press' ) ); ?></p>
 			<?php else : ?>
 				<p class="small"><?php esc_html_e( 'Choices are closed. A leader will let you know your patrol.', 'troop_press' ); ?></p>
 			<?php endif; ?>
@@ -1105,6 +1121,8 @@ h1{font-size:26px;margin:0 0 2px}
 	var nth = <?php echo wp_json_encode( array_map( 'trp_pick_ordinal', range( 1, max( 1, $n ) ) ) ); ?>;
 	var name = function ( c ) { return c.querySelector( "h2" ).textContent; };
 	var sel = function ( c ) { return c.querySelector( "select" ); };
+	var save = form.querySelector( 'button[name="trp_pick_save"]' ), need = cards.filter( function ( c ) { return "osp" !== c.dataset.id; } ).length;
+	var more = <?php echo wp_json_encode( array( 'one' => __( 'Rank 1 more patrol to save.', 'troop_press' ), 'many' => __( 'Rank %d more patrols to save.', 'troop_press' ), 'osp' => $osp_card ? __( '(Or choose Move to OSP.)', 'troop_press' ) : '' ) ); ?>;
 	// Keep the numbers 1, 2, 3… with no gaps or repeats; the one just changed wins its number.
 	function tidy( changed ) {
 		var list = cards.filter( function ( c ) { return +sel( c ).value > 0; } );
@@ -1135,6 +1153,16 @@ h1{font-size:26px;margin:0 0 2px}
 				ol.appendChild( li );
 			} );
 			out.appendChild( ol );
+		}
+		// Every patrol ranked (0.4.30), unless the older-scout card is chosen.
+		var osp = list.some( function ( c ) { return "osp" === c.dataset.id; } ), left = need - list.filter( function ( c ) { return "osp" !== c.dataset.id; } ).length;
+		var ready = osp || left <= 0;
+		save.disabled = ! ready;
+		if ( ! ready ) {
+			var hint = document.createElement( "p" );
+			hint.className = "need";
+			hint.textContent = ( 1 === left ? more.one : more.many.replace( "%d", left ) ) + ( cards.length > need ? " " + more.osp : "" );
+			out.appendChild( hint );
 		}
 	}
 	cards.forEach( function ( c ) {
