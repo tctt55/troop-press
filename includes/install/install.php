@@ -38,7 +38,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.28.0' ); // 1.28.0: sub-positions have their own permissions.
 // define( 'TRP_DB_VERSION', '1.29.0' ); // 1.29.0: troop meeting planner (trp_mtg_* tables).
 // define( 'TRP_DB_VERSION', '1.30.0' ); // 1.30.0: trp_eagles.nest_private (Eagle privacy on the Eagles' Nest).
-define( 'TRP_DB_VERSION', '1.31.0' ); // 1.31.0: trp_history_people (troop history items linked to roster people).
+// define( 'TRP_DB_VERSION', '1.31.0' ); // 1.31.0: trp_history_people (troop history items linked to roster people).
+define( 'TRP_DB_VERSION', '1.32.0' ); // 1.32.0: trp_pick_rounds, trp_pick_scouts (online patrol selection).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -241,6 +242,7 @@ function trp_create_tables() {
 	trp_create_join_tables( $charset ); // includes/join.php (1.26.0).
 	trp_create_planner_tables( $charset ); // includes/planner.php (1.29.0).
 	trp_create_history_tables( $charset ); // includes/history.php (1.31.0).
+	trp_create_pick_tables( $charset ); // includes/patrol-picks.php (1.32.0).
 }
 
 /**

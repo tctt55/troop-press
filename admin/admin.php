@@ -18,6 +18,7 @@ require_once __DIR__ . '/entities.php';
 require_once __DIR__ . '/class-trp-records-table.php';
 require_once __DIR__ . '/import.php';
 require_once __DIR__ . '/patrol-members.php';
+require_once __DIR__ . '/patrol-picks.php'; // Online patrol selection (0.4.26).
 require_once __DIR__ . '/applications.php';
 require_once __DIR__ . '/assignment-board.php';
 require_once __DIR__ . '/elections.php';

@@ -301,6 +301,13 @@ function trp_merge_people( $keep, $drop, $choose ) {
 		$run( $wpdb->query( $wpdb->prepare( "DELETE d FROM {$erp} d JOIN {$erp} k ON k.event_id = d.event_id AND k.role_id = d.role_id AND k.roster_id = %d WHERE d.roster_id = %d", $keep, $drop ) ) );
 		$run( $wpdb->update( $erp, array( 'roster_id' => $keep ), array( 'roster_id' => $drop ) ) );
 	}
+	if ( function_exists( 'trp_pick_table' ) ) {
+		$ps = trp_pick_table( 'scouts' );
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $ps ) ) ) {
+			$run( $wpdb->query( $wpdb->prepare( "DELETE d FROM {$ps} d JOIN {$ps} k ON k.round_id = d.round_id AND k.roster_id = %d WHERE d.roster_id = %d", $keep, $drop ) ) );
+			$run( $wpdb->update( $ps, array( 'roster_id' => $keep ), array( 'roster_id' => $drop ) ) );
+		}
+	}
 	$moves = array();
 	if ( function_exists( 'trp_email_log_table' ) ) {
 		$moves[] = trp_email_log_table();

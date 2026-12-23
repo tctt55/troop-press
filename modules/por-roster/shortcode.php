@@ -109,10 +109,43 @@ function trp_por_member_html( $member ) {
 	if ( $member['extras'] ) {
 		$html .= ' – ' . esc_html( implode( ', ', $member['extras'] ) );
 	}
+	// Part of the term only (0.4.26): the dates and note behind an icon.
+	if ( ! empty( $member['partial'] ) ) {
+		$tip   = $member['partial'];
+		$html .= ' <button type="button" class="trp-por-partial" aria-label="' . esc_attr( $tip ) . '" data-tip="' . esc_attr( $tip ) . '">'
+			. '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="7.2" y="7" width="1.6" height="5" rx=".8" fill="currentColor"/><circle cx="8" cy="4.6" r="1" fill="currentColor"/></svg>'
+			. '</button>';
+	}
 	if ( '' !== $member['sub'] ) {
 		$html .= '<span class="trp-por-sub">' . esc_html( $member['sub'] ) . '</span>';
 	}
 	return '<li>' . $html . '</li>';
+}
+
+/**
+ * The tip for someone who held a position for part of a term:
+ * "January 15 to March 31 (term: July 1 to December 31) · about 2.5 of 6 months · note".
+ *
+ * @param array $row Assignment row (term_start, start_date, end_date, note).
+ * @return string Plain text.
+ */
+function trp_por_partial_tip( $row ) {
+	$term  = trp_term_for_date( $row['term_start'] );
+	$start = $row['start_date'] ? $row['start_date'] : $term['start'];
+	$end   = $row['end_date'] ? $row['end_date'] : $term['end'];
+	$month = 30.436875 * DAY_IN_SECONDS;
+	$held  = max( 0, ( strtotime( $end . ' UTC' ) - strtotime( $start . ' UTC' ) + DAY_IN_SECONDS ) / $month );
+	$full  = max( 1, round( ( strtotime( $term['end'] . ' UTC' ) - strtotime( $term['start'] . ' UTC' ) + DAY_IN_SECONDS ) / $month ) );
+	$bits  = array(
+		/* translators: 1: dates held, 2: term dates */
+		sprintf( __( '%1$s (term: %2$s)', 'troop_press' ), trp_por_format_range( $start, $end ), trp_por_format_range( $term['start'], $term['end'] ) ),
+		/* translators: 1: months held, 2: months in the term */
+		sprintf( __( 'about %1$s of %2$d months', 'troop_press' ), number_format_i18n( round( $held * 2 ) / 2, 1 ), $full ),
+	);
+	if ( ! empty( $row['note'] ) ) {
+		$bits[] = (string) $row['note'];
+	}
+	return implode( ' · ', $bits );
 }
 
 function trp_por_roster_shortcode( $atts ) {
@@ -205,17 +238,25 @@ function trp_por_roster_shortcode( $atts ) {
 		if ( $row['patrol_name'] && empty( $grouped[ $main_id ] ) ) {
 			$extras[] = $row['patrol_name'];
 		}
-		if ( $row['note'] ) {
+		// if ( $row['note'] ) {
+		// 	$extras[] = $row['note'];
+		// }
+		// if ( $row['start_date'] || $row['end_date'] ) {
+		// 	$extras[] = trp_por_format_range( $row['start_date'] ? $row['start_date'] : $row['term_start'], $row['end_date'] );
+		// }
+		// Part of the term (0.4.26): dates and note go in the icon's tip; a full term shows its note as before.
+		$partial = '';
+		if ( $row['start_date'] || $row['end_date'] ) {
+			$partial = trp_por_partial_tip( $row );
+		} elseif ( $row['note'] ) {
 			$extras[] = $row['note'];
 		}
-		if ( $row['start_date'] || $row['end_date'] ) {
-			$extras[] = trp_por_format_range( $row['start_date'] ? $row['start_date'] : $row['term_start'], $row['end_date'] );
-		}
 		$filled[ $row['term_start'] ][ $main_id ][] = array(
-			'name'   => trp_por_display_name( $row, $names ),
-			'extras' => $extras,
-			'sub'    => $row['parent_id'] ? (string) $row['title'] : '', // e.g. "Camping" under ASPL.
-			'patrol' => (string) $row['patrol_name'],
+			'name'    => trp_por_display_name( $row, $names ),
+			'extras'  => $extras,
+			'sub'     => $row['parent_id'] ? (string) $row['title'] : '', // e.g. "Camping" under ASPL.
+			'patrol'  => (string) $row['patrol_name'],
+			'partial' => $partial,
 		);
 	}
 

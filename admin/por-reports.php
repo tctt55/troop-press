@@ -198,6 +198,19 @@ function trp_porr_needs_por_data() {
 			$nxt_t[ $rid ][] = $title;
 		}
 	}
+	// Applications for next term still being decided (0.4.26).
+	$apps = array();
+	foreach ( $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT id, roster_id, position_id, status FROM {$P}trp_applications
+			WHERE term_start = %s AND roster_id IN (" . implode( ',', $ids ) . ") AND status NOT IN ('accepted', 'declined', 'withdrawn', 'filled_other')
+			ORDER BY created_at",
+			$next['start']
+		),
+		ARRAY_A
+	) as $ap ) {
+		$apps[ (int) $ap['roster_id'] ][] = $ap;
+	}
 	// phpcs:enable
 
 	$out = array();
@@ -238,6 +251,7 @@ function trp_porr_needs_por_data() {
 			'current'   => isset( $now_t[ $rid ] ) ? array_values( array_unique( $now_t[ $rid ] ) ) : array(),
 			'next_term' => isset( $nxt_t[ $rid ] ) ? array_values( array_unique( $nxt_t[ $rid ] ) ) : array(),
 			'status'    => $status,
+			'apps'      => isset( $apps[ $rid ] ) ? $apps[ $rid ] : array(),
 		);
 	}
 	return $out;
@@ -337,7 +351,24 @@ function trp_porr_render_needs_por() {
 					?>
 				</td>
 				<td><?php echo esc_html( $r['current'] ? implode( ', ', $r['current'] ) : '—' ); ?></td>
-				<td><?php echo esc_html( $r['next_term'] ? implode( ', ', $r['next_term'] ) : '—' ); ?></td>
+				<?php /* <td><?php echo esc_html( $r['next_term'] ? implode( ', ', $r['next_term'] ) : '—' ); ?></td> */ ?>
+				<td>
+					<?php echo esc_html( $r['next_term'] ? implode( ', ', $r['next_term'] ) : ( $r['apps'] ? '' : '—' ) ); ?>
+					<?php foreach ( $r['apps'] as $ap ) : ?>
+						<?php $can_open = trp_can( 'por', 'view' ); // Applications are part of POR. ?>
+						<span class="trp-porr-app">
+							<?php
+							/* translators: 1: position, 2: application status */
+							$txt = sprintf( __( 'Applied: %1$s · %2$s', 'troop_press' ), trp_app_position_title( $ap['position_id'] ), trp_app_status_label( $ap['status'], $ap['position_id'] ) );
+							if ( $can_open ) {
+								echo '<a href="' . esc_url( admin_url( 'admin.php?page=trp-applications&action=edit&id=' . (int) $ap['id'] ) ) . '">' . esc_html( $txt ) . '</a>';
+							} else {
+								echo esc_html( $txt );
+							}
+							?>
+						</span>
+					<?php endforeach; ?>
+				</td>
 				<?php if ( $all ) : ?>
 					<td><span class="trp-porr-badge is-<?php echo esc_attr( $r['status'] ); ?>"><?php echo esc_html( $labels[ $r['status'] ] ); ?></span></td>
 				<?php endif; ?>
@@ -350,5 +381,5 @@ function trp_porr_render_needs_por() {
 }
 
 function trp_porr_styles() {
-	echo '<style>.trp-porr-table{max-width:1200px}.trp-porr-muted{color:#646970;font-size:12px}.trp-porr-short{color:#b32d2e;font-weight:600}.trp-porr-badge{display:inline-block;padding:2px 8px;border-radius:10px;margin:0 8px 4px 0;font-size:12px;background:#f0f0f1}.trp-porr-badge.is-short{background:#fcf0f1;color:#8a2424}.trp-porr-badge.is-next_term{background:#f0f6fc;color:#0a4b78}.trp-porr-badge.is-on_track,.trp-porr-badge.is-met{background:#edfaef;color:#005c12}</style>';
+	echo '<style>.trp-porr-table{max-width:1200px}.trp-porr-muted{color:#646970;font-size:12px}.trp-porr-short{color:#b32d2e;font-weight:600}.trp-porr-badge{display:inline-block;padding:2px 8px;border-radius:10px;margin:0 8px 4px 0;font-size:12px;background:#f0f0f1}.trp-porr-badge.is-short{background:#fcf0f1;color:#8a2424}.trp-porr-badge.is-next_term{background:#f0f6fc;color:#0a4b78}.trp-porr-badge.is-on_track,.trp-porr-badge.is-met{background:#edfaef;color:#005c12}.trp-porr-app{display:block;margin-top:2px;font-size:12px}.trp-porr-app a,.trp-porr-app{color:#8a5a00}.trp-porr-app::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#dba617;margin-right:5px}</style>';
 }

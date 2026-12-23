@@ -574,6 +574,15 @@ function trp_pm_render_page() {
 		</select>
 
 		<span class="trp-pm-status" role="status" aria-live="polite"></span>
+
+		<?php // Online patrol selection (0.4.26): let unassigned scouts choose. ?>
+		<a class="button" href="<?php echo esc_url( trp_pick_admin_url( array( 'term' => $term_id ) ) ); ?>">
+			<?php
+			$unplaced = count( $by_patrol[0] );
+			/* translators: %d: scouts without a patrol */
+			echo esc_html( $unplaced ? sprintf( _n( 'Online patrol selection (%d unassigned)', 'Online patrol selection (%d unassigned)', $unplaced, 'troop_press' ), $unplaced ) : __( 'Online patrol selection', 'troop_press' ) );
+			?>
+		</a>
 	</div>
 
 	<?php if ( ! $patrols ) : ?>

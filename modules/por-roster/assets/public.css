@@ -98,3 +98,10 @@
 	line-height: 1.3;
 	padding-left: 1em;
 }
+
+/* Part-of-term icon (0.4.26): hover, focus or tap shows the dates and note. */
+.trp-por-partial { position: relative; display: inline-flex; vertical-align: -2px; padding: 0 2px; margin: 0; border: 0; background: none; color: #996633; cursor: help; line-height: 1; }
+.trp-por-partial:hover, .trp-por-partial:focus { color: #132E24; outline: 0; }
+.trp-por-partial:focus-visible { box-shadow: 0 0 0 2px rgba(153,102,51,.45); border-radius: 50%; }
+.trp-por-partial::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); width: max-content; max-width: 260px; padding: 6px 9px; border-radius: 5px; background: #132E24; color: #F5EFE3; font-size: 12px; line-height: 1.4; font-weight: 400; text-align: left; white-space: normal; box-shadow: 0 2px 8px rgba(0,0,0,.2); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s; z-index: 20; }
+.trp-por-partial:hover::after, .trp-por-partial:focus::after { opacity: 1; visibility: visible; }
