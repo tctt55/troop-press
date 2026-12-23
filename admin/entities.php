@@ -273,7 +273,8 @@ function trp_admin_entities() {
 					'label'       => __( 'Active', 'troop_press' ),
 					'type'        => 'checkbox',
 					'default'     => 1,
-					'description' => __( 'Untick for a patrol that no longer meets. Its history is kept.', 'troop_press' ),
+					// 'description' => __( 'Untick for a patrol that no longer meets. Its history is kept.', 'troop_press' ),
+					'description' => __( 'The default for terms. To turn a patrol on or off for one term only, use "Use this term" / "Not this term" on Patrol Assignments. Its history is kept either way.', 'troop_press' ),
 				),
 				'email'        => array(
 					'section'     => __( 'Group email addresses', 'troop_press' ),

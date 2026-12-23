@@ -145,7 +145,8 @@ function trp_patrols_data( $term_start ) {
 	$ranks_t   = $wpdb->prefix . 'trp_scout_ranks';
 
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
-	$patrols = $wpdb->get_results( "SELECT * FROM {$patrols_t} WHERE is_active = 1 ORDER BY name", ARRAY_A );
+	// $patrols = $wpdb->get_results( "SELECT * FROM {$patrols_t} WHERE is_active = 1 ORDER BY name", ARRAY_A );
+	$patrols = $wpdb->get_results( "SELECT p.* FROM {$patrols_t} p WHERE " . trp_patrol_active_sql( $term_start, 'p' ) . ' ORDER BY p.name', ARRAY_A ); // Active in this term (0.4.27).
 	$order   = trp_name_order_sql( 'r' );
 	$scouts  = $wpdb->get_results(
 		$wpdb->prepare(

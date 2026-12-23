@@ -195,12 +195,13 @@ function trp_pm_handle_copy() {
 			SELECT %s, m.patrol_id, m.roster_id
 			FROM {$members} m
 			JOIN {$roster} r ON r.id = m.roster_id AND r.status = 'active'
-			JOIN {$patrols} p ON p.id = m.patrol_id AND p.is_active = 1
+			JOIN {$patrols} p ON p.id = m.patrol_id AND " . trp_patrol_active_sql( $to, 'p' ) . "
 			WHERE m.term_start = %s",
 			$to,
 			$from
 		)
 	);
+	// Was: JOIN ... AND p.is_active = 1 (now: patrols active in the term copied to, 0.4.27).
 
 	wp_safe_redirect(
 		trp_pm_page_url(
@@ -213,6 +214,35 @@ function trp_pm_handle_copy() {
 	exit;
 }
 add_action( 'admin_post_trp_patrol_copy', 'trp_pm_handle_copy' );
+
+/**
+ * A patrol on or off for one term (admin-post: trp_patrol_term). From a
+ * column's "Use this term" / "Not this term", or "Use a patrol this term".
+ */
+function trp_pm_handle_term_patrol() {
+	if ( ! trp_can( 'patrols', 'edit' ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	check_admin_referer( 'trp_patrol_term' );
+	$term = isset( $_POST['term'] ) ? sanitize_text_field( wp_unslash( $_POST['term'] ) ) : '';
+	if ( trp_term_is_locked( $term ) ) {
+		wp_die( esc_html( trp_term_locked_message( $term ) ), '', array( 'back_link' => true ) );
+	}
+	$id = 0;
+	$on = true;
+	if ( ! empty( $_POST['patrol_onoff'] ) && preg_match( '/^(\d+):([01])$/', sanitize_text_field( wp_unslash( $_POST['patrol_onoff'] ) ), $m ) ) {
+		$id = (int) $m[1];
+		$on = '1' === $m[2];
+	} elseif ( ! empty( $_POST['patrol_add'] ) ) {
+		$id = absint( $_POST['patrol_add'] );
+	}
+	if ( $id ) {
+		trp_patrol_set_term_active( $id, $term, $on );
+	}
+	wp_safe_redirect( trp_pm_page_url( array( 'term' => $term ) ) );
+	exit;
+}
+add_action( 'admin_post_trp_patrol_term', 'trp_pm_handle_term_patrol' );
 
 function trp_pm_removable_query_args( $args ) {
 	$args[] = 'trp_copied';
@@ -257,7 +287,8 @@ function trp_pm_assets() {
 .trp-pm-card.is-hidden{display:none}
 .trp-pm-placeholder{height:28px;margin:0 0 4px;border:1px dashed #2271b1;border-radius:3px;background:#f0f6fc}
 .trp-pm-status{min-height:1.5em;color:#646970}
-.trp-pm-status.is-error{color:#d63638}'
+.trp-pm-status.is-error{color:#d63638}
+.trp-pm-onoff{display:block;font-size:11px;font-weight:400;margin-top:1px}'
 	);
 
 	wp_register_script( 'trp-patrol-members', false, array( 'jquery', 'jquery-ui-sortable' ), TRP_VERSION, true );
@@ -375,6 +406,10 @@ jQuery( function ( $ ) {
 		}
 	} ).disableSelection();
 
+	$( ".trp-pm-onoff[data-confirm]" ).on( "click", function ( e ) {
+		if ( ! window.confirm( $( this ).data( "confirm" ) ) ) { e.preventDefault(); }
+	} );
+
 	$( "#trp-pm-filter" ).on( "input", function () {
 		var q = this.value.toLowerCase().trim();
 		$( ".trp-pm-card" ).each( function () {
@@ -425,6 +460,11 @@ function trp_pm_card( $person ) {
  * @param array|null $patrol    Patrol row.
  */
 function trp_pm_column( $patrol_id, $title, $people, $patrol = null ) {
+	// $classes = 'trp-pm-col' . ( $patrol && ! (int) $patrol['is_active'] ? ' is-inactive' : '' );
+	// Active in the term shown (0.4.27), not just the patrol's Active box.
+	if ( $patrol && isset( $patrol['term_active'] ) ) {
+		$patrol['is_active'] = (int) $patrol['term_active'];
+	}
 	$classes = 'trp-pm-col' . ( $patrol && ! (int) $patrol['is_active'] ? ' is-inactive' : '' );
 	?>
 	<div class="<?php echo esc_attr( $classes ); ?>">
@@ -437,7 +477,16 @@ function trp_pm_column( $patrol_id, $title, $people, $patrol = null ) {
 			<h2>
 				<?php echo esc_html( $title ); ?>
 				<?php if ( $patrol && ( $patrol['section'] || ! (int) $patrol['is_active'] ) ) : ?>
-					<span class="trp-pm-section"><?php echo esc_html( trim( $patrol['section'] . ( (int) $patrol['is_active'] ? '' : ' ' . __( '(inactive)', 'troop_press' ) ) ) ); ?></span>
+					<?php /* <span class="trp-pm-section"><?php echo esc_html( trim( $patrol['section'] . ( (int) $patrol['is_active'] ? '' : ' ' . __( '(inactive)', 'troop_press' ) ) ) ); ?></span> */ ?>
+					<span class="trp-pm-section"><?php echo esc_html( trim( $patrol['section'] . ( (int) $patrol['is_active'] ? '' : ' ' . __( '(not active this term)', 'troop_press' ) ) ) ); ?></span>
+				<?php endif; ?>
+				<?php if ( $patrol && isset( $patrol['term_active'], $patrol['term'] ) && ! empty( $patrol['can_edit'] ) ) : ?>
+					<?php // On or off for this term only. ?>
+					<button type="submit" form="trp-pm-term-patrol" name="patrol_onoff" value="<?php echo (int) $patrol_id . ':' . ( (int) $patrol['is_active'] ? 0 : 1 ); ?>" class="button-link trp-pm-onoff"
+						<?php if ( (int) $patrol['is_active'] && $people ) : ?>
+							data-confirm="<?php echo esc_attr( sprintf( /* translators: %s: patrol */ __( 'Turn off %s for this term? Its scouts stay in it until you move them.', 'troop_press' ), $title ) ); ?>"
+						<?php endif; ?>
+						><?php echo esc_html( (int) $patrol['is_active'] ? __( 'Not this term', 'troop_press' ) : __( 'Use this term', 'troop_press' ) ); ?></button>
 				<?php endif; ?>
 			</h2>
 			<span class="trp-pm-count"><?php echo count( $people ); ?></span>
@@ -482,14 +531,34 @@ function trp_pm_render_page() {
 
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	// Active patrols, plus any inactive patrol that still has scouts this term.
+	// $patrols = $wpdb->get_results(
+	// 	$wpdb->prepare(
+	// 		"SELECT * FROM {$patrols_t}
+	// 		WHERE is_active = 1 OR id IN ( SELECT patrol_id FROM {$members_t} WHERE term_start = %s )
+	// 		ORDER BY is_active DESC, section, name",
+	// 		$term_id
+	// 	),
+	// 	ARRAY_A
+	// );
+	// Active in this term (0.4.27: set per term), plus any other patrol that still has scouts this term.
+	$on_sql  = trp_patrol_active_sql( $term_id, 'p' );
 	$patrols = $wpdb->get_results(
 		$wpdb->prepare(
-			"SELECT * FROM {$patrols_t}
-			WHERE is_active = 1 OR id IN ( SELECT patrol_id FROM {$members_t} WHERE term_start = %s )
-			ORDER BY is_active DESC, section, name",
+			"SELECT p.*, ( {$on_sql} ) AS term_active FROM {$patrols_t} p
+			WHERE ( {$on_sql} ) OR p.id IN ( SELECT patrol_id FROM {$members_t} WHERE term_start = %s )
+			ORDER BY term_active DESC, p.section, p.name",
 			$term_id
 		),
 		ARRAY_A
+	);
+	// Patrols that could be used this term (not shown above).
+	$others = $wpdb->get_results( "SELECT p.id, p.name, p.section FROM {$patrols_t} p WHERE NOT ( {$on_sql} ) ORDER BY p.name", ARRAY_A );
+	$shown  = array_map( 'intval', wp_list_pluck( $patrols, 'id' ) );
+	$others = array_filter(
+		$others,
+		function ( $p ) use ( $shown ) {
+			return ! in_array( (int) $p['id'], $shown, true );
+		}
 	);
 	// Active youth, plus anyone already placed in a patrol this term.
 	$people = $wpdb->get_results(
@@ -575,6 +644,23 @@ function trp_pm_render_page() {
 
 		<span class="trp-pm-status" role="status" aria-live="polite"></span>
 
+		<?php // Patrols on or off for this term (0.4.27); the column buttons post this form too. ?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" id="trp-pm-term-patrol">
+			<input type="hidden" name="action" value="trp_patrol_term">
+			<input type="hidden" name="term" value="<?php echo esc_attr( $term_id ); ?>">
+			<?php wp_nonce_field( 'trp_patrol_term' ); ?>
+			<?php if ( $others && trp_can( 'patrols', 'edit' ) && ! $locked ) : ?>
+				<label for="trp-pm-add"><?php esc_html_e( 'Use a patrol this term', 'troop_press' ); ?></label>
+				<select id="trp-pm-add" name="patrol_add">
+					<option value=""><?php esc_html_e( '— Choose —', 'troop_press' ); ?></option>
+					<?php foreach ( $others as $p ) : ?>
+						<option value="<?php echo (int) $p['id']; ?>"><?php echo esc_html( $p['name'] . ( $p['section'] ? ' (' . $p['section'] . ')' : '' ) ); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<?php submit_button( __( 'Add', 'troop_press' ), 'secondary', '', false ); ?>
+			<?php endif; ?>
+		</form>
+
 		<?php // Online patrol selection (0.4.26): let unassigned scouts choose. ?>
 		<a class="button" href="<?php echo esc_url( trp_pick_admin_url( array( 'term' => $term_id ) ) ); ?>">
 			<?php
@@ -616,6 +702,9 @@ function trp_pm_render_page() {
 		<div class="trp-pm-patrols">
 			<?php
 			foreach ( $patrols as $patrol ) {
+				// trp_pm_column( (int) $patrol['id'], $patrol['name'], $by_patrol[ (int) $patrol['id'] ], $patrol );
+				$patrol['term']     = $term_id;
+				$patrol['can_edit'] = trp_can( 'patrols', 'edit' ) && ! $locked;
 				trp_pm_column( (int) $patrol['id'], $patrol['name'], $by_patrol[ (int) $patrol['id'] ], $patrol );
 			}
 			?>

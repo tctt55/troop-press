@@ -77,14 +77,17 @@ function trp_create_pick_tables( $charset ) {
 /* ----- Rounds ----- */
 
 /**
- * Patrols a new round starts with: active regular (RSP) patrols.
+ * Patrols a new round starts with: regular (RSP) patrols active in the term.
  *
+ * @param string $term Term start ('' = the patrols' Active box).
  * @return int[]
  */
-function trp_pick_default_patrols() {
+function trp_pick_default_patrols( $term = '' ) {
 	global $wpdb;
 	$ids = array();
-	foreach ( $wpdb->get_results( "SELECT id, section FROM {$wpdb->prefix}trp_patrols WHERE is_active = 1 ORDER BY name", ARRAY_A ) as $p ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// foreach ( $wpdb->get_results( "SELECT id, section FROM {$wpdb->prefix}trp_patrols WHERE is_active = 1 ORDER BY name", ARRAY_A ) as $p ) {
+	$on = '' !== $term && function_exists( 'trp_patrol_active_sql' ) ? trp_patrol_active_sql( $term, 'p' ) : 'p.is_active = 1';
+	foreach ( $wpdb->get_results( "SELECT p.id, p.section FROM {$wpdb->prefix}trp_patrols p WHERE {$on} ORDER BY p.name", ARRAY_A ) as $p ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 		if ( 0 === strcasecmp( trim( (string) $p['section'] ), 'RSP' ) ) {
 			$ids[] = (int) $p['id'];
 		}

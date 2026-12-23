@@ -210,14 +210,16 @@ function trp_pick_admin_render() {
 	$shown   = $round ? $round : array(
 		'id'         => 0,
 		'term_start' => $term,
-		'patrols'    => trp_pick_default_patrols(),
+		'patrols'    => trp_pick_default_patrols( $term ),
 		'deadline'   => null,
 		'max_size'   => null,
 		'status'     => 'open',
 	);
 	$scouts  = $round ? trp_pick_scouts( $round ) : array();
 	$pats    = $round ? trp_pick_patrols( $round, $scouts ) : array();
-	$all     = $wpdb->get_results( "SELECT id, name, section, is_active FROM {$wpdb->prefix}trp_patrols ORDER BY is_active DESC, section, name", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// $all     = $wpdb->get_results( "SELECT id, name, section, is_active FROM {$wpdb->prefix}trp_patrols ORDER BY is_active DESC, section, name", ARRAY_A );
+	// Active in this term (0.4.27); other patrols are added on Patrol Assignments with "Use a patrol this term".
+	$all     = $wpdb->get_results( 'SELECT p.id, p.name, p.section, ( ' . trp_patrol_active_sql( $term, 'p' ) . " ) AS is_active FROM {$wpdb->prefix}trp_patrols p ORDER BY is_active DESC, p.section, p.name", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 	$names   = wp_list_pluck( $all, 'name', 'id' );
 	$levels  = trp_pick_levels();
 	$waiting = array_filter(
@@ -253,6 +255,10 @@ function trp_pick_admin_render() {
 			<?php wp_nonce_field( 'trp_pick_settings' ); ?>
 			<fieldset>
 				<legend><?php esc_html_e( 'Patrols scouts can choose (regular RSP patrols to start):', 'troop_press' ); ?></legend>
+				<p class="trp-pk-muted" style="width:100%;margin:0 0 4px">
+					<?php esc_html_e( 'Patrols active this term are listed. To add one that is off this term, use "Use a patrol this term" on', 'troop_press' ); ?>
+					<a href="<?php echo esc_url( trp_pm_page_url( array( 'term' => $term ) ) ); ?>"><?php esc_html_e( 'Patrol Assignments', 'troop_press' ); ?></a>.
+				</p>
 				<?php foreach ( $all as $p ) : ?>
 					<?php
 					if ( ! (int) $p['is_active'] && ! in_array( (int) $p['id'], $shown['patrols'], true ) ) {

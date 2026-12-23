@@ -422,7 +422,9 @@ function trp_app_validate( $input ) {
  */
 function trp_app_patrol_options() {
 	global $wpdb;
-	$rows    = $wpdb->get_results( "SELECT id, name FROM {$wpdb->prefix}trp_patrols WHERE is_active = 1 ORDER BY name", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// $rows    = $wpdb->get_results( "SELECT id, name FROM {$wpdb->prefix}trp_patrols WHERE is_active = 1 ORDER BY name", ARRAY_A );
+	// Patrols active in the term being applied for (0.4.27).
+	$rows    = $wpdb->get_results( "SELECT p.id, p.name FROM {$wpdb->prefix}trp_patrols p WHERE " . trp_patrol_active_sql( trp_app_term()['start'], 'p' ) . ' ORDER BY p.name', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 	$options = array();
 	foreach ( (array) $rows as $row ) {
 		$options[ (int) $row['id'] ] = $row['name'];

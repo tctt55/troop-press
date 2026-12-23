@@ -99,14 +99,16 @@ function trp_el_register_entity( $entities ) {
 				'min'         => 1,
 				'max'         => 20,
 				'required'    => true,
-				'default'     => trp_el_default_seats(),
+				// 'default'     => trp_el_default_seats(),
+				'default'     => trp_el_default_seats( $next['start'] ), // Regular patrols active in the term being elected.
 				'description' => __( 'For the one-list method: the count stops when this many candidates remain (one per regular patrol).', 'troop_press' ),
 			),
 			'pl_patrols'    => array(
 				'label'       => __( 'Patrols that vote for patrol leader', 'troop_press' ),
 				'type'        => 'multi',
 				'options_cb'  => 'trp_admin_patrol_options',
-				'default'     => trp_el_default_pl_patrols( $s['elections_pl'] ),
+				// 'default'     => trp_el_default_pl_patrols( $s['elections_pl'] ),
+				'default'     => trp_el_default_pl_patrols( $s['elections_pl'], trp_term_shift( $next, -1 )['start'] ), // Voters' patrols: the term before.
 				'description' => __( 'Their scouts get the Patrol Leader section. You can also give it to other scouts one by one (e.g. new scouts moving up) under Voters.', 'troop_press' ),
 			),
 			'max_ranks'     => array(

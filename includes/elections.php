@@ -193,13 +193,16 @@ function trp_el_section_is( $section, $code ) {
  * every active patrol except new-scout (FCT) and leadership patrols.
  *
  * @param string $pl_method PL method.
+ * @param string $term      Voters' term (patrols active then, 0.4.27); '' = the Active box.
  * @return string Comma list of patrol IDs.
  */
-function trp_el_default_pl_patrols( $pl_method ) {
+function trp_el_default_pl_patrols( $pl_method, $term = '' ) {
 	global $wpdb;
 	$table = $wpdb->prefix . 'trp_patrols';
 	$ids   = array();
-	foreach ( $wpdb->get_results( "SELECT id, section FROM {$table} WHERE is_active = 1 ORDER BY name", ARRAY_A ) as $p ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// foreach ( $wpdb->get_results( "SELECT id, section FROM {$table} WHERE is_active = 1 ORDER BY name", ARRAY_A ) as $p ) {
+	$on = '' !== $term && function_exists( 'trp_patrol_active_sql' ) ? trp_patrol_active_sql( $term, 'p' ) : 'p.is_active = 1';
+	foreach ( $wpdb->get_results( "SELECT p.id, p.section FROM {$table} p WHERE {$on} ORDER BY p.name", ARRAY_A ) as $p ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 		$pool = trp_el_section_is( $p['section'], 'RSP' ) || trp_el_section_is( $p['section'], 'LDR' );
 		$own  = ! trp_el_section_is( $p['section'], 'FCT' ) && ! trp_el_section_is( $p['section'], 'LDR' );
 		if ( 'troop_pool' === $pl_method ? $pool : $own ) {
@@ -212,13 +215,16 @@ function trp_el_default_pl_patrols( $pl_method ) {
 /**
  * Default number of Patrol Leaders for the one-list method: active regular patrols.
  *
+ * @param string $term Term being elected (patrols active then, 0.4.27); '' = the Active box.
  * @return int
  */
-function trp_el_default_seats() {
+function trp_el_default_seats( $term = '' ) {
 	global $wpdb;
 	$table = $wpdb->prefix . 'trp_patrols';
 	$count = 0;
-	foreach ( $wpdb->get_col( "SELECT section FROM {$table} WHERE is_active = 1" ) as $section ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	// foreach ( $wpdb->get_col( "SELECT section FROM {$table} WHERE is_active = 1" ) as $section ) {
+	$on = '' !== $term && function_exists( 'trp_patrol_active_sql' ) ? trp_patrol_active_sql( $term, 'p' ) : 'p.is_active = 1';
+	foreach ( $wpdb->get_col( "SELECT p.section FROM {$table} p WHERE {$on}" ) as $section ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 		if ( trp_el_section_is( $section, 'RSP' ) ) {
 			++$count;
 		}
