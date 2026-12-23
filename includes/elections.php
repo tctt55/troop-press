@@ -147,14 +147,23 @@ function trp_el_age_months( $dob, $date ) {
  * A scout's rank: the highest in their rank records (trp_scout_ranks, by
  * BSA ID), or else the rank they gave on their most recent POR application.
  *
- * @param int $roster_id Person.
+ * With $on (0.4.29), only ranks earned by that date count when they have rank
+ * records; scouts with none still fall back to their POR application.
+ *
+ * @param int    $roster_id Person.
+ * @param string $on        Y-m-d (e.g. the term's first day); '' = any date.
  * @return int|null Rank number, or null if unknown.
  */
-function trp_el_known_rank( $roster_id ) {
+function trp_el_known_rank( $roster_id, $on = '' ) {
 	global $wpdb;
 	$record = trp_rank_on_record( $roster_id );
 	if ( $record ) {
-		return $record['rank'];
+		if ( '' === (string) $on ) {
+			return $record['rank'];
+		}
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$by = $wpdb->get_var( $wpdb->prepare( "SELECT MAX(sr.rank_level) FROM {$wpdb->prefix}trp_scout_ranks sr JOIN {$wpdb->prefix}trp_roster r ON r.bsa_id = sr.bsa_id WHERE r.id = %d AND sr.rank_date <= %s", $roster_id, $on ) );
+		return null === $by ? null : (int) $by;
 	}
 	$table = $wpdb->prefix . 'trp_applications';
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -163,16 +172,28 @@ function trp_el_known_rank( $roster_id ) {
 }
 
 /**
- * Old enough to be offered "Move to OS Patrol": 15½ at the start of the
- * term, or 15 and Star or higher. Filterable for other troops' rules.
+ * Old enough to be offered "Move to OS Patrol". Since 0.4.29 this is the rule
+ * in Settings > Scout activity > Older Scout Program, the same one online
+ * patrol selection uses (trp_pick_osp_eligible()): by default 15½ at the start
+ * of the term, or 15 and Star or higher.
  *
- * @param int|null $months Age in months at the start of the term.
- * @param int|null $rank   Rank number (null if unknown).
+ * Retired (hard-coded 186 / 180 months and Star):
+ * function trp_el_osp_eligible( $months, $rank ) {
+ * 	$star   = (int) apply_filters( 'trp_election_osp_min_rank', 5 ); // 5 = Star in trp_ranks.
+ * 	$result = null !== $months && ( $months >= 186 || ( $months >= 180 && null !== $rank && (int) $rank >= $star ) );
+ * 	return (bool) apply_filters( 'trp_election_osp_eligible', $result, $months, $rank );
+ * }
+ *
+ * @param int|null   $months Age in months at the start of the term (used if $age is not given).
+ * @param int|null   $rank   Rank number by the start of the term (null if unknown).
+ * @param float|null $age    Age at the start of the term in tenths (trp_pick_age()), as patrol selection counts it.
  * @return bool
  */
-function trp_el_osp_eligible( $months, $rank ) {
-	$star   = (int) apply_filters( 'trp_election_osp_min_rank', 5 ); // 5 = Star in trp_ranks.
-	$result = null !== $months && ( $months >= 186 || ( $months >= 180 && null !== $rank && (int) $rank >= $star ) );
+function trp_el_osp_eligible( $months, $rank, $age = null ) {
+	if ( null === $age && null !== $months ) {
+		$age = floor( $months / 12 * 10 + 1e-9 ) / 10;
+	}
+	$result = trp_pick_osp_eligible( $age, null === $rank ? 0 : (int) $rank );
 	return (bool) apply_filters( 'trp_election_osp_eligible', $result, $months, $rank );
 }
 

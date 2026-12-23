@@ -362,7 +362,9 @@ function trp_el_voter_defaults( $election, $person, $patrol, $plc ) {
 	$votes_pl   = $patrol && in_array( (int) $patrol['id'], $pl_patrols, true );
 	$osp        = $votes_pl
 		&& ! trp_el_section_is( $patrol['section'], 'OSP' )
-		&& trp_el_osp_eligible( trp_el_age_months( $person['dob'], $election['term_start'] ), trp_el_known_rank( (int) $person['id'] ) );
+		// && trp_el_osp_eligible( trp_el_age_months( $person['dob'], $election['term_start'] ), trp_el_known_rank( (int) $person['id'] ) );
+		// The Settings rule (0.4.29): age as patrol selection counts it, rank earned by the term's first day.
+		&& trp_el_osp_eligible( trp_el_age_months( $person['dob'], $election['term_start'] ), trp_el_known_rank( (int) $person['id'], $election['term_start'] ), trp_pick_age( $person['dob'], $election['term_start'] ) );
 	return array(
 		'votes_spl'  => 'plc' === $spl_rule['voters'] ? (int) in_array( (int) $person['id'], $plc, true ) : 1,
 		'votes_pl'   => (int) $votes_pl,

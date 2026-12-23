@@ -82,6 +82,13 @@ function trp_settings_defaults() {
 		'activity_red_campouts'    => 1, // Red: at most this many campouts (none at all is grey)...
 		'activity_red_meetings'    => '', // ...and at most this many meetings.
 
+		// "Move to OSP" in online patrol selection (includes/patrol-picks.php), on the
+		// term's first day: osp_age_rank and osp_rank or higher, or osp_age_any with
+		// any rank. '' age = that way is not used.
+		'osp_age_rank'             => 15,
+		'osp_rank'                 => 5, // Rank value (Star).
+		'osp_age_any'              => 15.5,
+
 		// Expenses dashboard (includes/expenses.php).
 		'expense_form_scout'       => 39, // WS Form "Grubmaster / Quartermaster / Other Expense Submission".
 		'expense_form_adult'       => 25, // WS Form "Expense Reimbursement Request".

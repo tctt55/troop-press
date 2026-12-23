@@ -314,6 +314,15 @@ function trp_settings_sanitize( $input ) {
 		$clean[ $key ] = '' === $raw ? '' : min( 999, absint( $raw ) );
 	}
 
+	// Move to OSP: ages to a tenth ('' = not used) and a rank value.
+	foreach ( array( 'osp_age_rank', 'osp_age_any' ) as $key ) {
+		$raw           = isset( $input[ $key ] ) ? trim( str_replace( ',', '.', (string) $input[ $key ] ) ) : '';
+		$age           = round( (float) $raw, 1 );
+		$clean[ $key ] = '' === $raw || ! is_numeric( $raw ) || $age <= 0 || $age > 25 ? '' : $age;
+	}
+	$osp_rank          = isset( $input['osp_rank'] ) ? absint( $input['osp_rank'] ) : 5;
+	$clean['osp_rank'] = array_key_exists( $osp_rank, trp_ranks() ) ? $osp_rank : 5;
+
 	// Expenses: WS Form IDs and the grub allowance per person.
 	foreach ( array( 'expense_form_scout', 'expense_form_adult' ) as $key ) {
 		if ( isset( $input[ $key ] ) ) {
@@ -907,6 +916,35 @@ function trp_settings_render_page() {
 			} )();
 			</script>
 			<style>.trp-act-preview{font-size:14px;background:#fff;border:1px solid #c3c4c7;border-left:4px solid #2271b1;padding:10px 12px;max-width:760px}.trp-act-count{margin-right:18px;white-space:nowrap}</style>
+
+			<?php /* <h3 id="osp"><?php esc_html_e( 'Move to OSP', 'troop_press' ); ?></h3> */ ?>
+			<h3 id="osp"><?php esc_html_e( 'Older Scout Program (ballots and patrol selection)', 'troop_press' ); ?></h3>
+			<p class="description" style="max-width:760px"><?php esc_html_e( 'Who can choose "Move to OSP", counted on the first day of the term. On election ballots, scouts who qualify (and are not already in an OSP patrol) get the Move to OS Patrol option. In online patrol selection they can rank Move to OSP with the patrols, and can be placed in an OSP patrol. Ages are in years to a tenth (15.5 is fifteen and a half). Leave an age blank to not use that way.', 'troop_press' ); ?></p>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><label for="trp-osp-age-rank"><?php esc_html_e( 'Age and rank', 'troop_press' ); ?></label></th>
+					<td>
+						<?php esc_html_e( 'At least', 'troop_press' ); ?>
+						<input type="number" min="0" max="25" step="0.1" class="small-text" id="trp-osp-age-rank" name="trp_settings[osp_age_rank]" value="<?php echo esc_attr( (string) $s['osp_age_rank'] ); ?>">
+						<?php esc_html_e( 'years old and', 'troop_press' ); ?>
+						<select id="trp-osp-rank" name="trp_settings[osp_rank]" aria-label="<?php esc_attr_e( 'Rank', 'troop_press' ); ?>">
+							<?php foreach ( trp_ranks() as $value => $label ) : ?>
+								<option value="<?php echo (int) $value; ?>" <?php selected( (int) $s['osp_rank'], (int) $value ); ?>><?php echo esc_html( $label ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<?php esc_html_e( 'or higher', 'troop_press' ); ?>
+						<p class="description"><?php esc_html_e( 'The rank has to be earned by the term\'s first day.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-osp-age-any"><?php esc_html_e( 'Or age alone', 'troop_press' ); ?></label></th>
+					<td>
+						<?php esc_html_e( 'At least', 'troop_press' ); ?>
+						<input type="number" min="0" max="25" step="0.1" class="small-text" id="trp-osp-age-any" name="trp_settings[osp_age_any]" value="<?php echo esc_attr( (string) $s['osp_age_any'] ); ?>">
+						<?php esc_html_e( 'years old, any rank', 'troop_press' ); ?>
+					</td>
+				</tr>
+			</table>
 			</div>
 
 			<div class="trp-settings-panel" data-tab="new-scouts">

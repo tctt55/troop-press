@@ -17,7 +17,7 @@
  * (nothing secret is stored); "New link" bumps link_ver so the old one stops.
  *
  * Other scouts' activity is never shown per person on the scout's page, only
- * as counts per patrol; names there are "First L.".
+ * as counts per patrol. Names there are full names (0.4.29; were "First L.").
  *
  * @package TroopPress
  */
@@ -255,12 +255,14 @@ function trp_pick_scouts( $round ) {
 	$list = $wpdb->get_results(
 		$wpdb->prepare(
 			"SELECT s.*, r.first_name, r.last_name, r.goes_by, r.dob, r.member_type, r.status AS roster_status, m.patrol_id,
-				( SELECT MAX(sr.rank_level) FROM {$P}trp_scout_ranks sr WHERE sr.bsa_id = r.bsa_id AND sr.rank_level > 0 ) AS rank_level
+				( SELECT MAX(sr.rank_level) FROM {$P}trp_scout_ranks sr WHERE sr.bsa_id = r.bsa_id AND sr.rank_level > 0 ) AS rank_level,
+				( SELECT MAX(sr.rank_level) FROM {$P}trp_scout_ranks sr WHERE sr.bsa_id = r.bsa_id AND sr.rank_level > 0 AND sr.rank_date <= %s ) AS term_rank
 			FROM " . trp_pick_table( 'scouts' ) . " s
 			JOIN {$P}trp_roster r ON r.id = s.roster_id
 			LEFT JOIN {$P}trp_patrol_members m ON m.roster_id = r.id AND m.term_start = %s
 			WHERE s.round_id = %d
 			ORDER BY m.patrol_id IS NOT NULL, " . trp_name_order_sql( 'r' ),
+			$round['term_start'],
 			$round['term_start'],
 			$round['id']
 		),
@@ -271,7 +273,12 @@ function trp_pick_scouts( $round ) {
 	foreach ( $list as $s ) {
 		$rid          = (int) $s['roster_id'];
 		$c            = isset( $counts[ $rid ] ) ? $counts[ $rid ] : array( 'campouts' => 0, 'meetings' => 0 );
+		$age          = trp_pick_age( $s['dob'], $round['term_start'] );
+		$term_rank    = null !== $s['term_rank'] ? (int) $s['term_rank'] : 0;
 		$rows[ $rid ] = array(
+			'age'        => $age,
+			'term_rank'  => $term_rank,
+			'osp'        => trp_pick_osp_eligible( $age, $term_rank ),
 			'id'         => $rid,
 			'first_name' => $s['first_name'],
 			'last_name'  => $s['last_name'],
@@ -316,6 +323,102 @@ function trp_pick_levels() {
 		'low'    => __( 'Not active', 'troop_press' ),
 		'none'   => __( 'Nothing recorded', 'troop_press' ),
 	);
+}
+
+/**
+ * Is meeting attendance being taken? Any attendance at a Troop Meeting in the
+ * activity window (Settings > Scout activity). If not, the scout's page
+ * leaves meetings out.
+ *
+ * @return bool
+ */
+function trp_pick_tracks_meetings() {
+	global $wpdb;
+	static $yes = null;
+	if ( null === $yes ) {
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- table names.
+		$yes = (bool) $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM ' . trp_ev_table( 'attendance' ) . ' a JOIN ' . trp_ev_table( 'events' ) . " e ON e.id = a.event_id WHERE e.type = 'troop_meeting' AND a.status IN ('present', 'day_only') AND e.start_date >= %s AND e.start_date <= %s LIMIT 1", trp_activity_from(), current_time( 'Y-m-d' ) ) );
+	}
+	return $yes;
+}
+
+/*
+ * "Move to OSP" (0.4.29). Older scouts can ask to move to the Older Scout
+ * Program instead of joining one of the round's patrols. In a scout's saved
+ * choices it is the entry -1, ranked like a patrol.
+ */
+if ( ! defined( 'TRP_PICK_OSP' ) ) {
+	define( 'TRP_PICK_OSP', -1 );
+}
+
+/**
+ * Can a scout ask to move to OSP? On the term's first day: at least 15 and
+ * Star or higher, or at least 15.5 with any rank (the defaults; set in
+ * Settings > Scout activity).
+ *
+ * @param float|null $age  Age at term start, in tenths (trp_pick_age()).
+ * @param int        $rank Highest rank earned by the term's first day (rank value; Star = 5).
+ * @return bool
+ */
+function trp_pick_osp_eligible( $age, $rank ) {
+	if ( null === $age ) {
+		return false;
+	}
+	$rule = trp_pick_osp_rule();
+	return ( '' !== $rule['age_any_rank'] && $age >= (float) $rule['age_any_rank'] )
+		|| ( '' !== $rule['age_with_rank'] && $age >= (float) $rule['age_with_rank'] && (int) $rank >= (int) $rule['rank'] );
+}
+
+/**
+ * The OSP rule from Settings > Scout activity ('' age = not used).
+ *
+ * @return array age_with_rank, rank, age_any_rank.
+ */
+function trp_pick_osp_rule() {
+	$num = function ( $v ) {
+		return '' === (string) $v || null === $v ? '' : (float) $v;
+	};
+	return apply_filters(
+		'trp_pick_osp_rule',
+		array(
+			'age_with_rank' => $num( trp_get_setting( 'osp_age_rank' ) ),
+			'rank'          => (int) trp_get_setting( 'osp_rank' ),
+			'age_any_rank'  => $num( trp_get_setting( 'osp_age_any' ) ),
+		)
+	);
+}
+
+/**
+ * The rule in words, e.g. "At term start: 15 and Star or higher, or 15.5 with any rank."
+ *
+ * @return string
+ */
+function trp_pick_osp_rule_text() {
+	$rule  = trp_pick_osp_rule();
+	$ranks = trp_ranks();
+	$bits  = array();
+	if ( '' !== $rule['age_with_rank'] ) {
+		/* translators: 1: age, 2: rank */
+		$bits[] = sprintf( __( '%1$s and %2$s or higher', 'troop_press' ), number_format_i18n( $rule['age_with_rank'], floor( $rule['age_with_rank'] ) == $rule['age_with_rank'] ? 0 : 1 ), isset( $ranks[ $rule['rank'] ] ) ? $ranks[ $rule['rank'] ] : $rule['rank'] ); // phpcs:ignore Universal.Operators.StrictComparisons
+	}
+	if ( '' !== $rule['age_any_rank'] ) {
+		/* translators: %s: age */
+		$bits[] = sprintf( __( '%s with any rank', 'troop_press' ), number_format_i18n( $rule['age_any_rank'], floor( $rule['age_any_rank'] ) == $rule['age_any_rank'] ? 0 : 1 ) ); // phpcs:ignore Universal.Operators.StrictComparisons
+	}
+	/* translators: %s: the ways to qualify, joined by "or" */
+	return $bits ? sprintf( __( 'At term start: %s (Settings > Scout activity).', 'troop_press' ), implode( __( ', or ', 'troop_press' ), $bits ) ) : __( 'Nobody qualifies: both ages are blank in Settings > Scout activity.', 'troop_press' );
+}
+
+/**
+ * OSP patrols active in a term (for placing a scout who asked to move to OSP).
+ *
+ * @param string $term Term start.
+ * @return array[] id, name.
+ */
+function trp_pick_osp_patrols( $term ) {
+	global $wpdb;
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+	return $wpdb->get_results( "SELECT p.id, p.name FROM {$wpdb->prefix}trp_patrols p WHERE UPPER(TRIM(p.section)) = 'OSP' AND " . trp_patrol_active_sql( $term, 'p' ) . ' ORDER BY p.name', ARRAY_A );
 }
 
 /** @return array level => 0 */
@@ -471,13 +574,15 @@ function trp_pick_patrols( $round, $scouts = null ) {
 			++$out[ $pid ]['counts'][ $level ];
 			$out[ $pid ]['members'][] = array(
 				'id'    => $rid,
-				'name'  => trp_pick_short_name( $m ),
+				// 'name'  => trp_pick_short_name( $m ),
+				'name'  => trim( ( $m['goes_by'] ? $m['goes_by'] : $m['first_name'] ) . ' ' . $m['last_name'] ), // Full names (0.4.29).
 				'full'  => trim( ( $m['goes_by'] ? $m['goes_by'] : $m['first_name'] ) . ' ' . $m['last_name'] ),
 				'pl'    => isset( $pl_ids[ $pid ][ $rid ] ),
 				'level' => $level,
 			);
 			if ( isset( $pl_ids[ $pid ][ $rid ] ) ) {
-				$out[ $pid ]['pl'][] = trp_pick_short_name( $m );
+				// $out[ $pid ]['pl'][] = trp_pick_short_name( $m );
+				$out[ $pid ]['pl'][] = trim( ( $m['goes_by'] ? $m['goes_by'] : $m['first_name'] ) . ' ' . $m['last_name'] );
 			}
 		}
 	}
@@ -611,18 +716,26 @@ function trp_pick_send( $round, $scout, $opts = array() ) {
  *
  * @param array $pick   Pick row.
  * @param array $round  Round.
- * @param array $ranks  patrol ID => rank number (blank or 0 = not chosen).
- * @return int[]|WP_Error Saved choices.
+ * @param array $ranks  patrol ID => rank number (blank or 0 = not chosen); 'osp' => rank for Move to OSP.
+ * @param bool  $osp_ok The scout qualifies for OSP (trp_pick_osp_eligible()).
+ * @return int[]|WP_Error Saved choices (TRP_PICK_OSP for Move to OSP).
  */
-function trp_pick_save_choices( $pick, $round, $ranks ) {
+function trp_pick_save_choices( $pick, $round, $ranks, $osp_ok = false ) {
 	global $wpdb;
 	if ( ! trp_pick_is_open( $round ) ) {
 		return new WP_Error( 'closed', __( 'Choices are closed.', 'troop_press' ) );
 	}
 	$order = array();
 	foreach ( (array) $ranks as $pid => $n ) {
+		$n = (int) $n;
+		if ( 'osp' === (string) $pid || TRP_PICK_OSP === (int) $pid ) {
+			// Move to OSP: only for scouts who qualify ($osp_ok).
+			if ( $osp_ok && $n > 0 ) {
+				$order[ TRP_PICK_OSP ] = $n;
+			}
+			continue;
+		}
 		$pid = (int) $pid;
-		$n   = (int) $n;
 		if ( $n > 0 && in_array( $pid, $round['patrols'], true ) ) {
 			$order[ $pid ] = $n;
 		}
@@ -630,7 +743,7 @@ function trp_pick_save_choices( $pick, $round, $ranks ) {
 	asort( $order ); // Same number twice: the first listed comes first.
 	$choices = array_keys( $order );
 	if ( ! $choices ) {
-		return new WP_Error( 'none', __( 'Number at least one patrol (1 for your first choice).', 'troop_press' ) );
+		return new WP_Error( 'none', __( 'Choose at least one patrol (or Move to OSP), in order.', 'troop_press' ) );
 	}
 	$wpdb->update(
 		trp_pick_table( 'scouts' ),
@@ -697,7 +810,10 @@ function trp_pick_page() {
 		if ( ! hash_equals( $value, $posted ) ) {
 			$state['error'] = __( 'Please try again.', 'troop_press' );
 		} else {
-			$saved = trp_pick_save_choices( $pick, $round, $ranks );
+			// $saved = trp_pick_save_choices( $pick, $round, $ranks );
+			$all   = trp_pick_scouts( $round );
+			$osp   = isset( $all[ (int) $pick['roster_id'] ] ) && $all[ (int) $pick['roster_id'] ]['osp'];
+			$saved = trp_pick_save_choices( $pick, $round, $ranks, $osp );
 			if ( is_wp_error( $saved ) ) {
 				$state['error'] = $saved->get_error_message();
 				$state['ranks'] = $ranks;
@@ -752,9 +868,14 @@ function trp_pick_render( $pick, $round, $state, $value = '' ) {
 	}
 	if ( ! empty( $state['ranks'] ) ) {
 		$ranks = array_filter( $state['ranks'] );
+		if ( isset( $ranks['osp'] ) ) {
+			$ranks[ TRP_PICK_OSP ] = $ranks['osp'];
+			unset( $ranks['osp'] );
+		}
 	}
+	$osp_card = $me && $me['osp'] && ! $placed; // Move to OSP, for scouts who qualify.
 	$months = max( 1, (int) trp_get_setting( 'activity_months' ) );
-	$n      = count( $pats );
+	$n      = count( $pats ) + ( $osp_card ? 1 : 0 );
 	if ( ! headers_sent() ) {
 		header( 'Content-Type: text/html; charset=utf-8' );
 	}
@@ -765,7 +886,7 @@ function trp_pick_render( $pick, $round, $state, $value = '' ) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title><?php echo esc_html( sprintf( /* translators: %s: unit */ __( 'Choose your patrol – %s', 'troop_press' ), $unit ) ); ?></title>
+<title><?php echo esc_html( sprintf( /* translators: %s: unit */ __( 'Rank your patrol preferences – %s', 'troop_press' ), $unit ) ); ?></title>
 <style>
 :root{--brown:#996633;--crimson:#e22658;--green:#337a3d;--cream:#F5EFE3;--ink:#132E24}
 *{box-sizing:border-box}
@@ -780,6 +901,8 @@ h1{font-size:26px;margin:0 0 2px}
 .lvl.is-active{background:#e1f0e3;color:#1f5a28}.lvl.is-some{background:#fbefc9;color:#6b4e00}.lvl.is-low{background:#f6dde3;color:#8a1f3c}.lvl.is-none{background:#e9e6e0;color:#4a4438}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
 .card{background:#fff;border:2px solid #e3d9c6;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.card.is-osp{border-style:dashed;background:#fbf8f1}
+.card.is-osp p{margin:0;font-size:14px;color:#5b5346}
 .card.is-ranked{border-color:var(--brown);box-shadow:0 0 0 3px rgba(153,102,51,.15)}
 .head{display:flex;align-items:center;gap:10px}
 .head img{width:48px;height:48px;object-fit:contain;border-radius:6px;background:var(--cream)}
@@ -800,13 +923,19 @@ h1{font-size:26px;margin:0 0 2px}
 .rank .tap.is-on{background:#7a7060}
 .save{position:sticky;bottom:0;background:linear-gradient(rgba(245,239,227,0),var(--cream) 30%);padding:18px 0 8px;margin-top:8px;text-align:center}
 .save button{border:0;background:var(--green);color:#fff;font-size:18px;font-weight:700;padding:12px 28px;border-radius:10px;cursor:pointer}
-.order{font-size:14px;color:#5b5346;margin:6px 0 0}
+.order{font-size:15px;color:var(--ink);margin:0 auto 10px;max-width:420px;text-align:left;background:#fff;border:1px solid #e3d9c6;border-radius:10px;padding:8px 14px}
+.order ol{list-style:none;margin:4px 0 0;padding:0}
+.order li{padding:2px 0;border-top:1px dashed #e3d9c6}
+.order li:first-child{border-top:0}
+.me-line{margin:2px 0}
+.me-label{color:#5b5346}
 .small{font-size:13px;color:#5b5346}
 </style>
 </head>
 <body>
 <main class="wrap">
-	<h1><?php esc_html_e( 'Choose your patrol', 'troop_press' ); ?></h1>
+	<?php /* <h1><?php esc_html_e( 'Choose your patrol', 'troop_press' ); ?></h1> */ ?>
+	<h1><?php esc_html_e( 'Rank your patrol preferences', 'troop_press' ); ?></h1>
 	<p class="sub">
 		<?php
 		echo esc_html( $unit );
@@ -829,16 +958,23 @@ h1{font-size:26px;margin:0 0 2px}
 
 	<?php if ( $me ) : ?>
 		<div class="box">
-			<?php /* translators: %s: name */ ?>
-			<strong><?php echo esc_html( sprintf( __( 'Hi %s!', 'troop_press' ), $me['goes_by'] ? $me['goes_by'] : $me['first_name'] ) ); ?></strong>
-			<?php esc_html_e( 'Your activity:', 'troop_press' ); ?>
+			<?php /* <strong><?php echo esc_html( sprintf( __( 'Hi %s!', 'troop_press' ), $me['goes_by'] ? $me['goes_by'] : $me['first_name'] ) ); ?></strong> <?php esc_html_e( 'Your activity:', 'troop_press' ); ?> */ ?>
+			<div class="me-line"><span class="me-label"><?php esc_html_e( 'Scout:', 'troop_press' ); ?></span> <strong><?php echo esc_html( trim( ( $me['goes_by'] ? $me['goes_by'] : $me['first_name'] ) . ' ' . $me['last_name'] ) ); ?></strong></div>
+			<div class="me-line"><span class="me-label"><?php esc_html_e( 'Activity level:', 'troop_press' ); ?></span>
 			<span class="lvl is-<?php echo esc_attr( $me['level'] ); ?>"><?php echo esc_html( $levels[ $me['level'] ] ); ?></span>
 			<span class="small">
 				<?php
-				/* translators: 1: campouts, 2: meetings, 3: months */
-				echo esc_html( sprintf( __( '(%1$s and %2$s in the last %3$d months)', 'troop_press' ), sprintf( _n( '%d campout', '%d campouts', $me['counts']['campouts'], 'troop_press' ), $me['counts']['campouts'] ), sprintf( _n( '%d meeting', '%d meetings', $me['counts']['meetings'], 'troop_press' ), $me['counts']['meetings'] ), $months ) );
+				$camps = sprintf( _n( '%d campout', '%d campouts', $me['counts']['campouts'], 'troop_press' ), $me['counts']['campouts'] );
+				if ( trp_pick_tracks_meetings() ) {
+					/* translators: 1: campouts, 2: meetings, 3: months */
+					echo esc_html( sprintf( __( '(%1$s and %2$s in the last %3$d months)', 'troop_press' ), $camps, sprintf( _n( '%d meeting', '%d meetings', $me['counts']['meetings'], 'troop_press' ), $me['counts']['meetings'] ), $months ) );
+				} else {
+					// No meeting attendance taken yet: campouts only.
+					/* translators: 1: campouts, 2: months */
+					echo esc_html( sprintf( __( '(%1$s in the last %2$d months)', 'troop_press' ), $camps, $months ) );
+				}
 				?>
-			</span>
+			</span></div>
 			<?php if ( $placed ) : ?>
 				<?php /* translators: %s: patrol */ ?>
 				<p><strong><?php echo esc_html( sprintf( __( 'You have been placed in %s.', 'troop_press' ), $placed ) ); ?></strong></p>
@@ -855,6 +991,30 @@ h1{font-size:26px;margin:0 0 2px}
 			<form method="post" action="<?php echo esc_url( add_query_arg( 'trp_pick', $value, home_url( '/' ) ) ); ?>" id="trp-pick-form">
 				<input type="hidden" name="trp_pick" value="<?php echo esc_attr( $value ); ?>">
 				<div class="grid">
+					<?php if ( $osp_card ) : ?>
+						<?php $r = isset( $ranks[ TRP_PICK_OSP ] ) ? (int) $ranks[ TRP_PICK_OSP ] : 0; ?>
+						<section class="card is-osp<?php echo $r ? ' is-ranked' : ''; ?>" data-id="osp">
+							<div class="head"><div><h2><?php esc_html_e( 'Move to OSP', 'troop_press' ); ?></h2></div></div>
+							<p><?php esc_html_e( 'You qualify for the Older Scout Program. Choose this if you would like to move to an OSP patrol instead of joining one of the patrols below. You can rank it with the patrols.', 'troop_press' ); ?></p>
+							<?php if ( $open ) : ?>
+								<div class="rank">
+									<label for="rank-osp"><?php esc_html_e( 'My choice', 'troop_press' ); ?></label>
+									<select id="rank-osp" name="rank[osp]">
+										<option value="0">—</option>
+										<?php for ( $i = 1; $i <= $n; $i++ ) : ?>
+											<option value="<?php echo (int) $i; ?>" <?php selected( $r, $i ); ?>><?php echo esc_html( trp_pick_ordinal( $i ) ); ?></option>
+										<?php endfor; ?>
+									</select>
+									<button type="button" class="tap" hidden><?php esc_html_e( 'Choose', 'troop_press' ); ?></button>
+								</div>
+							<?php elseif ( $r ) : ?>
+								<div class="rank">
+									<?php /* translators: %s: 1st, 2nd... */ ?>
+									<span><?php echo esc_html( sprintf( __( 'Your %s choice', 'troop_press' ), trp_pick_ordinal( $r ) ) ); ?></span>
+								</div>
+							<?php endif; ?>
+						</section>
+					<?php endif; ?>
 					<?php foreach ( $pats as $p ) : ?>
 						<?php $r = isset( $ranks[ $p['id'] ] ) ? (int) $ranks[ $p['id'] ] : 0; ?>
 						<section class="card<?php echo $r ? ' is-ranked' : ''; ?>" data-id="<?php echo (int) $p['id']; ?>">
@@ -928,8 +1088,9 @@ h1{font-size:26px;margin:0 0 2px}
 				</div>
 				<?php if ( $open && ! $placed ) : ?>
 					<div class="save">
+						<?php /* <button type="submit" name="trp_pick_save" value="1"><?php esc_html_e( 'Save my choices', 'troop_press' ); ?></button> <p class="order" id="trp-pick-order" aria-live="polite"></p> */ ?>
+						<div class="order" id="trp-pick-order" aria-live="polite"></div>
 						<button type="submit" name="trp_pick_save" value="1"><?php esc_html_e( 'Save my choices', 'troop_press' ); ?></button>
-						<p class="order" id="trp-pick-order" aria-live="polite"></p>
 					</div>
 				<?php endif; ?>
 			</form>
@@ -958,7 +1119,23 @@ h1{font-size:26px;margin:0 0 2px}
 			b.textContent = on ? <?php echo wp_json_encode( __( 'Remove', 'troop_press' ) ); ?> : <?php echo wp_json_encode( __( 'Choose', 'troop_press' ) ); ?>;
 			b.classList.toggle( "is-on", on );
 		} );
-		out.textContent = list.length ? <?php echo wp_json_encode( __( 'Your order:', 'troop_press' ) ); ?> + " " + list.map( function ( c, i ) { return nth[ i ] + " " + name( c ); } ).join( ", " ) : <?php echo wp_json_encode( __( 'Tap Choose on the patrols you want, in order.', 'troop_press' ) ); ?>;
+		// out.textContent = list.length ? "Your order: " + list.map( … ).join( ", " ) : "Tap Choose…";
+		// One choice per line, above the Save button.
+		out.textContent = "";
+		if ( ! list.length ) {
+			out.textContent = <?php echo wp_json_encode( __( 'Tap Choose on the patrols you want, in order.', 'troop_press' ) ); ?>;
+		} else {
+			var head = document.createElement( "strong" );
+			head.textContent = <?php echo wp_json_encode( __( 'Your order:', 'troop_press' ) ); ?>;
+			out.appendChild( head );
+			var ol = document.createElement( "ol" );
+			list.forEach( function ( c, i ) {
+				var li = document.createElement( "li" );
+				li.textContent = nth[ i ] + " " + name( c );
+				ol.appendChild( li );
+			} );
+			out.appendChild( ol );
+		}
 	}
 	cards.forEach( function ( c ) {
 		var b = c.querySelector( ".tap" );

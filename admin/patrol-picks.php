@@ -164,9 +164,13 @@ function trp_pick_handle_scouts() {
 			$msgs[] = trp_term_locked_message( $term );
 			$type   = 'error';
 		} else {
-			$n = 0;
+			$n       = 0;
+			$osp_ids = array_map( 'intval', wp_list_pluck( trp_pick_osp_patrols( $term ), 'id' ) );
 			foreach ( $place as $rid => $pid ) {
-				if ( ! $pid || ! isset( $scouts[ $rid ] ) || $scouts[ $rid ]['patrol_id'] || ! in_array( $pid, $round['patrols'], true ) ) {
+				// if ( ! $pid || ! isset( $scouts[ $rid ] ) || $scouts[ $rid ]['patrol_id'] || ! in_array( $pid, $round['patrols'], true ) ) {
+				// OSP patrols too, for scouts who qualify (0.4.29).
+				$ok = $pid && isset( $scouts[ $rid ] ) && ( in_array( $pid, $round['patrols'], true ) || ( $scouts[ $rid ]['osp'] && in_array( $pid, $osp_ids, true ) ) );
+				if ( ! $ok || $scouts[ $rid ]['patrol_id'] ) {
 					continue;
 				}
 				$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->prefix}trp_patrol_members (term_start, patrol_id, roster_id) VALUES (%s, %d, %d) ON DUPLICATE KEY UPDATE patrol_id = VALUES(patrol_id)", $term, $pid, $rid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -221,6 +225,8 @@ function trp_pick_admin_render() {
 	// Active in this term (0.4.27); other patrols are added on Patrol Assignments with "Use a patrol this term".
 	$all     = $wpdb->get_results( 'SELECT p.id, p.name, p.section, ( ' . trp_patrol_active_sql( $term, 'p' ) . " ) AS is_active FROM {$wpdb->prefix}trp_patrols p ORDER BY is_active DESC, p.section, p.name", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 	$names   = wp_list_pluck( $all, 'name', 'id' );
+	$osp_pats = $round ? trp_pick_osp_patrols( $term ) : array();
+	$osp_ids  = array_map( 'intval', wp_list_pluck( $osp_pats, 'id' ) );
 	$levels  = trp_pick_levels();
 	$ranks   = function_exists( 'trp_ranks' ) ? trp_ranks() : array();
 	$waiting = array_filter(
@@ -394,7 +400,12 @@ function trp_pick_admin_render() {
 								<?php // $age = trp_pick_age( $s['dob'] ); ?>
 								<?php $age = trp_pick_age( $s['dob'], $term ); // On the term's first day. ?>
 								<td class="trp-pk-num"><?php echo null !== $age ? esc_html( number_format_i18n( $age, 1 ) ) : '—'; ?></td>
-								<td><?php echo esc_html( null !== $s['rank_level'] && isset( $ranks[ $s['rank_level'] ] ) ? $ranks[ $s['rank_level'] ] : '—' ); ?></td>
+								<td>
+									<?php echo esc_html( null !== $s['rank_level'] && isset( $ranks[ $s['rank_level'] ] ) ? $ranks[ $s['rank_level'] ] : '—' ); ?>
+									<?php if ( $s['osp'] ) : ?>
+										<div><span class="trp-pk-osp" title="<?php echo esc_attr( trp_pick_osp_rule_text() . ' ' . __( 'Their page offers Move to OSP.', 'troop_press' ) ); ?>"><?php esc_html_e( 'OSP eligible', 'troop_press' ); ?></span></div>
+									<?php endif; ?>
+								</td>
 								<td><?php echo trp_activity_dot( $s['counts'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?> <?php echo esc_html( $levels[ $s['level'] ] ); ?></td>
 								<td class="trp-pk-link">
 									<?php
@@ -419,6 +430,10 @@ function trp_pick_admin_render() {
 									<?php if ( $s['choices'] ) : ?>
 										<ol class="trp-pk-choices">
 											<?php foreach ( $s['choices'] as $pid ) : ?>
+												<?php if ( TRP_PICK_OSP === $pid ) : ?>
+													<li><strong><?php esc_html_e( 'Move to OSP', 'troop_press' ); ?></strong></li>
+													<?php continue; ?>
+												<?php endif; ?>
 												<li><?php echo esc_html( isset( $names[ $pid ] ) ? $names[ $pid ] : '#' . $pid ); ?><?php echo isset( $pats[ $pid ] ) && ! $pats[ $pid ]['open'][ $s['level'] ] ? ' <span class="trp-pk-full" title="' . esc_attr__( 'No open spot for their activity level', 'troop_press' ) . '">●</span>' : ''; ?></li>
 											<?php endforeach; ?>
 										</ol>
@@ -433,6 +448,14 @@ function trp_pick_admin_render() {
 											<?php $at = array_search( (int) $p['id'], $s['choices'], true ); ?>
 											<option value="<?php echo (int) $p['id']; ?>"><?php echo esc_html( $p['name'] . ( false !== $at ? ' (' . trp_pick_ordinal( $at + 1 ) . ')' : '' ) ); ?></option>
 										<?php endforeach; ?>
+										<?php if ( $s['osp'] && $osp_pats ) : ?>
+											<?php $at = array_search( TRP_PICK_OSP, $s['choices'], true ); ?>
+											<optgroup label="<?php echo esc_attr( __( 'OSP', 'troop_press' ) . ( false !== $at ? ' (' . trp_pick_ordinal( $at + 1 ) . ')' : '' ) ); ?>">
+												<?php foreach ( $osp_pats as $op ) : ?>
+													<option value="<?php echo (int) $op['id']; ?>"><?php echo esc_html( $op['name'] ); ?></option>
+												<?php endforeach; ?>
+											</optgroup>
+										<?php endif; ?>
 									</select>
 								</td>
 							</tr>
@@ -442,7 +465,7 @@ function trp_pick_admin_render() {
 					<?php if ( $edit ) : ?>
 						<p>
 							<button type="submit" name="do" value="place" class="button button-primary" <?php disabled( $locked ); ?> data-confirm="<?php esc_attr_e( 'Place the scouts you chose a patrol for? This saves them to Patrol Assignments.', 'troop_press' ); ?>"><?php esc_html_e( 'Place chosen scouts', 'troop_press' ); ?></button>
-							<span class="description"><?php esc_html_e( 'Only rows with a patrol chosen are placed. In the list, (1st), (2nd)… is where the scout ranked that patrol; a red dot means no open spot for their activity level.', 'troop_press' ); ?></span>
+							<span class="description"><?php esc_html_e( 'Only rows with a patrol chosen are placed. In the list, (1st), (2nd)… is where the scout ranked that patrol; a red dot means no open spot for their activity level. Scouts who are OSP eligible can also be placed in an OSP patrol active this term.', 'troop_press' ); ?></span>
 						</p>
 						<?php if ( $locked ) : ?>
 							<?php trp_term_lock_notice( $term ); ?>
@@ -456,6 +479,7 @@ function trp_pick_admin_render() {
 				<ul class="trp-pk-placed">
 					<?php foreach ( $placed as $s ) : ?>
 						<?php $at = array_search( (int) $s['patrol_id'], $s['choices'], true ); ?>
+						<?php $at = false === $at && in_array( (int) $s['patrol_id'], $osp_ids, true ) ? array_search( TRP_PICK_OSP, $s['choices'], true ) : $at; // Placed in OSP after asking. ?>
 						<li>
 							<?php echo esc_html( trim( ( $s['goes_by'] ? $s['goes_by'] : $s['first_name'] ) . ' ' . $s['last_name'] ) . ' → ' . ( isset( $names[ $s['patrol_id'] ] ) ? $names[ $s['patrol_id'] ] : '#' . $s['patrol_id'] ) ); ?>
 							<span class="trp-pk-muted">
@@ -490,6 +514,7 @@ function trp_pick_admin_render() {
 	.trp-pk-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 	.trp-pk-choices{margin:0 0 0 18px;font-size:12px}
 	.trp-pk-choices li{margin:0}
+	.trp-pk-osp{display:inline-block;margin-top:2px;padding:0 6px;border-radius:8px;background:#e7f0f8;color:#1d4f7a;font-size:11px;font-weight:600}
 	.trp-pk-full{color:#d63638;font-size:10px}
 	.trp-pk-done{color:#007017;font-weight:600}
 	.trp-pk-link{font-size:12px}
