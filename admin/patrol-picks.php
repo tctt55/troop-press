@@ -222,6 +222,7 @@ function trp_pick_admin_render() {
 	$all     = $wpdb->get_results( 'SELECT p.id, p.name, p.section, ( ' . trp_patrol_active_sql( $term, 'p' ) . " ) AS is_active FROM {$wpdb->prefix}trp_patrols p ORDER BY is_active DESC, p.section, p.name", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 	$names   = wp_list_pluck( $all, 'name', 'id' );
 	$levels  = trp_pick_levels();
+	$ranks   = function_exists( 'trp_ranks' ) ? trp_ranks() : array();
 	$waiting = array_filter(
 		$scouts,
 		function ( $s ) {
@@ -366,6 +367,9 @@ function trp_pick_admin_render() {
 						<thead><tr>
 							<th class="check-column"><input type="checkbox" class="trp-pk-all" aria-label="<?php esc_attr_e( 'Notify everyone', 'troop_press' ); ?>" title="<?php esc_attr_e( 'Notify', 'troop_press' ); ?>"></th>
 							<th><?php esc_html_e( 'Scout', 'troop_press' ); ?></th>
+							<?php /* translators: %s: date the term starts */ ?>
+							<th title="<?php echo esc_attr( sprintf( __( 'Age on %s, the first day of the term', 'troop_press' ), mysql2date( 'M j, Y', $term ) ) ); ?>"><?php esc_html_e( 'Age at term start', 'troop_press' ); ?></th>
+							<th><?php esc_html_e( 'Rank', 'troop_press' ); ?></th>
 							<th><?php esc_html_e( 'Activity', 'troop_press' ); ?></th>
 							<th><?php esc_html_e( 'Link', 'troop_press' ); ?></th>
 							<th><?php esc_html_e( 'Their choices', 'troop_press' ); ?></th>
@@ -387,6 +391,10 @@ function trp_pick_admin_render() {
 									<a href="<?php echo esc_url( trp_admin_url( 'roster', array( 'action' => 'view', 'id' => $rid ) ) ); ?>"><?php echo esc_html( $name ); ?></a>
 									<div class="trp-pk-muted"><?php echo $addr ? trp_personal( esc_html( $addr ) ) : esc_html__( 'No unit email address', 'troop_press' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></div>
 								</td>
+								<?php // $age = trp_pick_age( $s['dob'] ); ?>
+								<?php $age = trp_pick_age( $s['dob'], $term ); // On the term's first day. ?>
+								<td class="trp-pk-num"><?php echo null !== $age ? esc_html( number_format_i18n( $age, 1 ) ) : '—'; ?></td>
+								<td><?php echo esc_html( null !== $s['rank_level'] && isset( $ranks[ $s['rank_level'] ] ) ? $ranks[ $s['rank_level'] ] : '—' ); ?></td>
 								<td><?php echo trp_activity_dot( $s['counts'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?> <?php echo esc_html( $levels[ $s['level'] ] ); ?></td>
 								<td class="trp-pk-link">
 									<?php
@@ -478,6 +486,7 @@ function trp_pick_admin_render() {
 	.trp-pk-term{margin:8px 0 4px}
 	.trp-pk-table{max-width:1100px;margin-bottom:10px}
 	.trp-pk-open{color:#2271b1;font-weight:600}
+	.trp-pk-num{font-variant-numeric:tabular-nums;white-space:nowrap}
 	.trp-pk-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 	.trp-pk-choices{margin:0 0 0 18px;font-size:12px}
 	.trp-pk-choices li{margin:0}

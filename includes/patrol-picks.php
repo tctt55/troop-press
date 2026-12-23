@@ -254,7 +254,8 @@ function trp_pick_scouts( $round ) {
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 	$list = $wpdb->get_results(
 		$wpdb->prepare(
-			"SELECT s.*, r.first_name, r.last_name, r.goes_by, r.dob, r.member_type, r.status AS roster_status, m.patrol_id
+			"SELECT s.*, r.first_name, r.last_name, r.goes_by, r.dob, r.member_type, r.status AS roster_status, m.patrol_id,
+				( SELECT MAX(sr.rank_level) FROM {$P}trp_scout_ranks sr WHERE sr.bsa_id = r.bsa_id AND sr.rank_level > 0 ) AS rank_level
 			FROM " . trp_pick_table( 'scouts' ) . " s
 			JOIN {$P}trp_roster r ON r.id = s.roster_id
 			LEFT JOIN {$P}trp_patrol_members m ON m.roster_id = r.id AND m.term_start = %s
@@ -275,6 +276,8 @@ function trp_pick_scouts( $round ) {
 			'first_name' => $s['first_name'],
 			'last_name'  => $s['last_name'],
 			'goes_by'    => $s['goes_by'],
+			'dob'        => $s['dob'],
+			'rank_level' => null !== $s['rank_level'] ? (int) $s['rank_level'] : null,
 			'patrol_id'  => $s['patrol_id'] ? (int) $s['patrol_id'] : 0,
 			'counts'     => $c,
 			'dot'        => trp_activity_level( $c ),
@@ -326,6 +329,38 @@ function trp_pick_zero_levels() {
  */
 function trp_pick_parse_choices( $text ) {
 	return array_values( array_unique( array_filter( array_map( 'intval', explode( ',', (string) $text ) ) ) ) );
+}
+
+/**
+ * Age in years to a tenth (12.4), from the date of birth; null if unknown.
+ * Rounded down, so 12.95 shows 12.9 until the 13th birthday.
+ *
+ * @param string|null $dob Y-m-d.
+ * @param string      $on  Y-m-d to count to (the dashboard: the term's first day); '' = today.
+ * @return float|null
+ */
+function trp_pick_age( $dob, $on = '' ) {
+	if ( empty( $dob ) || '0000-00-00' === $dob ) {
+		return null;
+	}
+	// $days = ( strtotime( current_time( 'Y-m-d' ) . ' UTC' ) - strtotime( $dob . ' UTC' ) ) / DAY_IN_SECONDS;
+	// return $days >= 0 ? floor( $days / 365.2425 * 10 ) / 10 : null;
+	// Calendar years: whole years since the last birthday, plus the share of the way to the next one.
+	try {
+		$utc   = new DateTimeZone( 'UTC' );
+		$born  = new DateTime( $dob, $utc );
+		$today = new DateTime( '' !== (string) $on ? $on : current_time( 'Y-m-d' ), $utc );
+	} catch ( Exception $e ) {
+		return null;
+	}
+	if ( $today < $born ) {
+		return null;
+	}
+	$years = $born->diff( $today )->y;
+	$last  = ( clone $born )->modify( '+' . $years . ' years' );
+	$next  = ( clone $born )->modify( '+' . ( $years + 1 ) . ' years' );
+	$part  = ( $today->getTimestamp() - $last->getTimestamp() ) / max( 1, $next->getTimestamp() - $last->getTimestamp() );
+	return floor( ( $years + $part ) * 10 + 1e-9 ) / 10;
 }
 
 /**
