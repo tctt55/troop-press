@@ -203,7 +203,7 @@ function trp_porr_needs_por_data() {
 	foreach ( $wpdb->get_results(
 		$wpdb->prepare(
 			"SELECT id, roster_id, position_id, status FROM {$P}trp_applications
-			WHERE term_start = %s AND roster_id IN (" . implode( ',', $ids ) . ") AND status NOT IN ('accepted', 'declined', 'withdrawn', 'filled_other')
+			WHERE term_start = %s AND roster_id IN (" . implode( ',', $ids ) . ") AND status NOT IN ('accepted', 'assigned', 'declined', 'withdrawn', 'filled_other')
 			ORDER BY created_at",
 			$next['start']
 		),

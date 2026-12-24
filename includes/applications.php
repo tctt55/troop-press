@@ -125,6 +125,7 @@ function trp_app_statuses() {
 		'ballot'           => __( 'Add to Ballot', 'troop_press' ), // Elected positions.
 		'pick_list'        => __( 'SPL Pick List', 'troop_press' ), // Positions the SPL chooses.
 		'accepted'         => __( 'Accepted', 'troop_press' ), // Appointed: creates the assignment.
+		'assigned'         => __( 'Assigned', 'troop_press' ), // Given another position instead (assigned_position_id; creates that assignment).
 		'declined'         => __( 'Not selected', 'troop_press' ),
 		'withdrawn'        => __( 'Withdrawn', 'troop_press' ),
 	);
@@ -159,6 +160,37 @@ function trp_app_status_options( $method = null ) {
 function trp_app_position_method( $position_id ) {
 	$all = trp_app_all_positions();
 	return isset( $all[ (int) $position_id ] ) && $all[ (int) $position_id ]['selection_method'] ? $all[ (int) $position_id ]['selection_method'] : 'coordinator';
+}
+
+/**
+ * Positions an application can be "Assigned" to instead (0.4.31): active
+ * youth positions.
+ *
+ * @return array id => label
+ */
+function trp_app_assign_position_options() {
+	$options = array();
+	foreach ( trp_app_all_positions() as $id => $row ) {
+		if ( (int) $row['is_active'] && 'youth' === $row['category'] ) {
+			$options[ $id ] = $row['label'];
+		}
+	}
+	return $options;
+}
+
+/**
+ * Status in words, with the position for "Assigned" ("Assigned: Scribe").
+ *
+ * @param array $app Application (status, position_id, assigned_position_id).
+ * @return string
+ */
+function trp_app_status_text( $app ) {
+	$label = trp_app_status_label( $app['status'], isset( $app['position_id'] ) ? $app['position_id'] : 0 );
+	if ( 'assigned' === $app['status'] && ! empty( $app['assigned_position_id'] ) ) {
+		/* translators: 1: "Assigned", 2: position */
+		$label = sprintf( __( '%1$s: %2$s', 'troop_press' ), $label, trp_app_position_title( (int) $app['assigned_position_id'] ) );
+	}
+	return $label;
 }
 
 /**

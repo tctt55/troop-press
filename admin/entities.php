@@ -607,6 +607,13 @@ function trp_admin_entities() {
 					'default'  => 'submitted',
 					'options'  => trp_app_statuses(),
 				),
+				// With status Assigned (0.4.31): the position they were given instead.
+				'assigned_position_id' => array(
+					'label'       => __( 'Assigned position', 'troop_press' ),
+					'type'        => 'rel',
+					'options_cb'  => 'trp_app_assign_position_options',
+					'description' => __( 'Saving gives the scout this position for the term (Bulk Assign).', 'troop_press' ),
+				),
 				'roster_id'      => array(
 					'label'       => __( 'Roster match', 'troop_press' ),
 					'type'        => 'rel',
@@ -675,7 +682,7 @@ function trp_admin_entities() {
 				'views'        => array(
 					'submitted' => array( __( 'Submitted', 'troop_press' ), array( 'submitted' ) ),
 					'review'    => array( __( 'In Review', 'troop_press' ), array( 'follow_up', 'tentative', 'pending_election' ) ),
-					'approved'  => array( __( 'Approved', 'troop_press' ), array( 'ballot', 'pick_list', 'accepted' ) ),
+					'approved'  => array( __( 'Approved', 'troop_press' ), array( 'ballot', 'pick_list', 'accepted', 'assigned' ) ),
 					'closed'    => array( __( 'Closed', 'troop_press' ), array( 'declined', 'withdrawn' ) ),
 					'all'       => array( __( 'All', 'troop_press' ), array() ),
 				),

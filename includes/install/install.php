@@ -40,7 +40,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.30.0' ); // 1.30.0: trp_eagles.nest_private (Eagle privacy on the Eagles' Nest).
 // define( 'TRP_DB_VERSION', '1.31.0' ); // 1.31.0: trp_history_people (troop history items linked to roster people).
 // define( 'TRP_DB_VERSION', '1.32.0' ); // 1.32.0: trp_pick_rounds, trp_pick_scouts (online patrol selection).
-define( 'TRP_DB_VERSION', '1.33.0' ); // 1.33.0: trp_patrol_terms (patrols active by term).
+// define( 'TRP_DB_VERSION', '1.33.0' ); // 1.33.0: trp_patrol_terms (patrols active by term).
+define( 'TRP_DB_VERSION', '1.34.0' ); // 1.34.0: trp_applications.assigned_position_id (Assigned to another position).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -198,6 +199,7 @@ function trp_create_tables() {
   answers longtext DEFAULT NULL,
   why text DEFAULT NULL,
   status varchar(20) NOT NULL DEFAULT 'submitted',
+  assigned_position_id bigint(20) unsigned DEFAULT NULL,
   reviewer_notes text DEFAULT NULL,
   created_at datetime DEFAULT NULL,
   updated_at datetime DEFAULT NULL,
