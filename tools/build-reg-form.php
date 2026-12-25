@@ -196,6 +196,24 @@ function show_when( $label, $field, $rows, $targets, $logic = 'checked' ) {
 	return array( $label, json_encode( $cond ) );
 }
 
+/**
+ * A conditional: show $targets while select $field's value is $value
+ * (0.4.36; for rows TroopPress fills in, whose ids change).
+ *
+ * @param string $label   Name in the Conditional list.
+ * @param int    $field   Field tested.
+ * @param string $value   Value.
+ * @param int[]  $targets Fields shown (hidden otherwise).
+ * @return array Data grid row data.
+ */
+function show_when_value( $label, $field, $value, $targets ) {
+	list( $l, $json ) = show_when( $label, $field, array( 0 ), $targets, 'selected_value_equals' );
+	$cond = json_decode( $json, true );
+	$cond['if'][0]['conditions'][0]['object_row_id'] = '';
+	$cond['if'][0]['conditions'][0]['value']         = $value;
+	return array( $l, json_encode( $cond ) );
+}
+
 $yes_no = g( array( 'Label' ), array( array( 'Yes' ), array( 'No' ) ), 'Radios' );
 
 // ----- Who's going -----
@@ -203,8 +221,28 @@ $sort   = 0;
 $person = array(
 	f( 1001, 'Event', 'hidden', 'trp-event', array( 'default_value' => '' ) ),
 	f( 1002, 'Person', 'hidden', 'trp-person', array( 'default_value' => '' ) ),
+	f( 1063, 'Family', 'hidden', 'trp-family', array( 'default_value' => '' ) ), // The family link's code (0.4.36).
+	// Family links (0.4.36): the family's people, then "Someone else" (value
+	// "other"). TroopPress fills the rows, and leaves the field out without a family.
+	f(
+		1060,
+		'Who are you registering?',
+		'select',
+		'trp-pick',
+		array(
+			'required'           => 'on',
+			'placeholder_row'    => 'Select...',
+			'data_grid_select'   => g( array( 'Label', 'Value' ), array( array( 'Someone else', 'other' ) ) ),
+			'select_field_label' => '0',
+			'select_field_value' => '1',
+		)
+	),
 	f( 1003, 'First name', 'text', 'trp-first', array( 'required' => 'on', 'breakpoint_size_25' => '6' ) ),
 	f( 1004, 'Last name', 'text', 'trp-last', array( 'required' => 'on', 'breakpoint_size_25' => '6' ) ),
+	// Guests (0.4.36): someone not picked from a family. Shown for "Someone
+	// else", and always on the plain event link.
+	f( 1061, 'Email', 'email', 'trp-guest-email', array( 'hidden' => 'on', 'required' => 'on', 'breakpoint_size_25' => '6', 'help' => 'For questions about this registration.' ) ),
+	f( 1062, 'Age', 'number', 'trp-guest-age', array( 'hidden' => 'on', 'required' => 'on', 'breakpoint_size_25' => '6', 'min' => '1', 'max' => '120', 'step' => '1' ) ),
 	f(
 		1005,
 		'Scout or adult?',
@@ -418,6 +456,7 @@ $conditional = g(
 		show_when( 'Medication policy', 1025, array( 2, 3 ), array( 1026 ) ),
 		show_when( 'Medical details', 1025, array( 2, 3, 4, 5 ), array( 1027 ) ),
 		show_when( 'EpiPen', 1025, array( 4 ), array( 1028 ) ),
+		show_when_value( 'Guest details', 1060, 'other', array( 1061, 1062 ) ),
 	),
 	'Conditions'
 );

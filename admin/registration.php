@@ -171,9 +171,336 @@ function trp_reg_admin_render() {
 			<?php submit_button( __( 'Save registration settings', 'troop_press' ) ); ?>
 		<?php endif; ?>
 	</form>
+	<?php trp_reg_family_section( $event_id, $edit ); ?>
+	<?php trp_reg_people_section( $event_id, $edit ); ?>
 	</div>
 	<?php
 }
+
+/**
+ * Family links: one per family, to copy or email (0.4.36).
+ *
+ * @param int  $event_id Event.
+ * @param bool $edit     May send.
+ */
+function trp_reg_family_section( $event_id, $edit ) {
+	if ( '' === trp_reg_event_url( $event_id ) ) {
+		return; // No product yet: the notice above says so.
+	}
+	$targets  = trp_reg_family_targets( $event_id );
+	$sent     = trp_reg_family_sent( $event_id );
+	$personal = trp_can_personal();
+	$reg      = trp_reg_get( $event_id );
+	$no_addr  = count(
+		array_filter(
+			$targets,
+			function ( $t ) {
+				return ! $t['to'];
+			}
+		)
+	);
+	?>
+	<h2 id="family-links">
+		<?php
+		/* translators: %d: number of families */
+		echo esc_html( sprintf( __( 'Family links (%d families)', 'troop_press' ), count( $targets ) ) );
+		?>
+	</h2>
+	<?php if ( ! $targets ) : ?>
+		<p class="description">
+			<?php esc_html_e( 'No families yet.', 'troop_press' ); ?>
+			<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-families' ) ); ?>"><?php esc_html_e( 'Set up families', 'troop_press' ); ?></a>
+		</p>
+		<?php
+		return;
+	endif;
+	?>
+	<p class="description">
+		<?php esc_html_e( 'Each family gets its own link: it lists their people to choose from, plus Someone else. It goes to the unit email of each active scout in the family (or the adults\' addresses if it has no active scouts).', 'troop_press' ); ?>
+		<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-families' ) ); ?>"><?php esc_html_e( 'Families', 'troop_press' ); ?></a>
+	</p>
+	<?php if ( ! trp_reg_is_open( $reg ) ) : ?>
+		<div class="notice notice-warning inline"><p><?php echo esc_html( sprintf( /* translators: %s: status */ __( 'Registration is not open (%s): families who open their link now see that it is not open yet.', 'troop_press' ), trp_reg_status_text( $reg ) ) ); ?></p></div>
+	<?php endif; ?>
+	<?php if ( $edit ) : ?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin:.5em 0">
+			<input type="hidden" name="action" value="trp_reg_family_send">
+			<input type="hidden" name="event" value="<?php echo (int) $event_id; ?>">
+			<input type="hidden" name="family" value="all">
+			<?php wp_nonce_field( 'trp_reg_family_send_' . $event_id ); ?>
+			<label><input type="checkbox" name="unsent" value="1" checked> <?php esc_html_e( 'Only families not sent their link yet', 'troop_press' ); ?></label>
+			<button type="submit" class="button button-primary" onclick="return confirm('<?php echo esc_js( __( 'Email the family links now?', 'troop_press' ) ); ?>');"><?php esc_html_e( 'Email family links', 'troop_press' ); ?></button>
+			<?php if ( $no_addr ) : ?>
+				<span class="description">
+					<?php
+					/* translators: %d: number of families */
+					echo esc_html( sprintf( _n( '%d family has no address and is skipped.', '%d families have no address and are skipped.', $no_addr, 'troop_press' ), $no_addr ) );
+					?>
+				</span>
+			<?php endif; ?>
+		</form>
+	<?php endif; ?>
+	<details>
+		<summary><?php esc_html_e( 'Show each family\'s link', 'troop_press' ); ?></summary>
+		<table class="widefat striped" style="max-width:1100px;margin-top:.5em">
+			<thead><tr>
+				<th><?php esc_html_e( 'Family', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Sends to', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Sent', 'troop_press' ); ?></th>
+				<th></th>
+			</tr></thead>
+			<tbody>
+			<?php foreach ( $targets as $fid => $t ) : ?>
+				<tr>
+					<td>
+						<?php
+						$names = array();
+						foreach ( $t['people'] as $p ) {
+							$names[] = esc_html( $p['name'] ) . ( 'registered' === $p['state'] ? ' <span class="description">' . esc_html__( '(registered)', 'troop_press' ) . '</span>' : '' );
+						}
+						echo implode( ', ', $names ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
+						?>
+					</td>
+					<td><?php echo $t['to'] ? ( $personal ? esc_html( implode( ', ', $t['to'] ) ) : esc_html( sprintf( /* translators: %d: count */ _n( '%d address', '%d addresses', count( $t['to'] ), 'troop_press' ), count( $t['to'] ) ) ) ) : '<em>' . esc_html__( 'No address', 'troop_press' ) . '</em>'; ?></td>
+					<td><?php echo isset( $sent[ $fid ] ) ? esc_html( date_i18n( 'M j, g:i a', strtotime( get_date_from_gmt( $sent[ $fid ] ) ) ) ) : '—'; ?></td>
+					<td style="white-space:nowrap">
+						<?php $link = trp_family_reg_url( (int) $fid, $event_id ); ?>
+						<button type="button" class="button button-small" onclick="var b=this;(navigator.clipboard?navigator.clipboard.writeText(b.dataset.link):Promise.reject()).then(function(){b.textContent='<?php echo esc_js( __( 'Copied', 'troop_press' ) ); ?>';},function(){window.prompt('<?php echo esc_js( __( 'Copy this link', 'troop_press' ) ); ?>',b.dataset.link);});" data-link="<?php echo esc_attr( $link ); ?>"><?php esc_html_e( 'Copy link', 'troop_press' ); ?></button>
+						<?php if ( $edit && $t['to'] ) : ?>
+							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline">
+								<input type="hidden" name="action" value="trp_reg_family_send">
+								<input type="hidden" name="event" value="<?php echo (int) $event_id; ?>">
+								<input type="hidden" name="family" value="<?php echo (int) $fid; ?>">
+								<?php wp_nonce_field( 'trp_reg_family_send_' . $event_id ); ?>
+								<button type="submit" class="button button-small"><?php echo esc_html( isset( $sent[ $fid ] ) ? __( 'Send again', 'troop_press' ) : __( 'Send', 'troop_press' ) ); ?></button>
+							</form>
+						<?php endif; ?>
+					</td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+	</details>
+	<?php
+}
+
+/** Email family links: one family, or all (not yet sent, or everyone). */
+function trp_reg_handle_family_send() {
+	$event_id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0;
+	if ( ! trp_can( 'registrations', 'edit' ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	check_admin_referer( 'trp_reg_family_send_' . $event_id );
+	$which   = isset( $_POST['family'] ) ? sanitize_key( wp_unslash( $_POST['family'] ) ) : '';
+	$unsent  = ! empty( $_POST['unsent'] );
+	$sent    = trp_reg_family_sent( $event_id );
+	$ok      = 0;
+	$errors  = array();
+	foreach ( trp_reg_family_targets( $event_id ) as $fid => $t ) {
+		if ( 'all' !== $which && (int) $which !== (int) $fid ) {
+			continue;
+		}
+		if ( 'all' === $which && ( ! $t['to'] || ( $unsent && isset( $sent[ $fid ] ) ) ) ) {
+			continue;
+		}
+		$res = trp_reg_family_send( $event_id, (int) $fid, $t );
+		if ( is_wp_error( $res ) ) {
+			$errors[] = implode( ', ', wp_list_pluck( $t['people'], 'name' ) ) . ': ' . $res->get_error_message();
+		} else {
+			++$ok;
+		}
+	}
+	$notes = array(
+		array(
+			'type' => 'success',
+			/* translators: %d: number of families */
+			'html' => esc_html( sprintf( _n( 'Sent to %d family.', 'Sent to %d families.', $ok, 'troop_press' ), $ok ) ),
+		),
+	);
+	if ( $errors ) {
+		$notes[] = array(
+			'type' => 'error',
+			'html' => implode( '<br>', array_map( 'esc_html', $errors ) ),
+		);
+	}
+	trp_admin_flash( $notes );
+	wp_safe_redirect( trp_reg_admin_url( $event_id ) . '#family-links' );
+	exit;
+}
+add_action( 'admin_post_trp_reg_family_send', 'trp_reg_handle_family_send' );
+
+/**
+ * Roster choices for matching: active scouts or adults, by last name.
+ *
+ * @param string $who youth|adult.
+ * @return array id => "Last, First"
+ */
+function trp_reg_roster_choices( $who ) {
+	static $cache = array();
+	if ( ! isset( $cache[ $who ] ) ) {
+		global $wpdb;
+		$type          = 'youth' === $who ? "member_type = 'youth'" : "member_type <> 'youth'";
+		$cache[ $who ] = array();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		foreach ( $wpdb->get_results( "SELECT id, first_name, last_name, goes_by FROM {$wpdb->prefix}trp_roster WHERE status = 'active' AND {$type} ORDER BY last_name, first_name", ARRAY_A ) as $p ) {
+			$cache[ $who ][ (int) $p['id'] ] = $p['last_name'] . ', ' . ( $p['goes_by'] ? $p['goes_by'] : $p['first_name'] );
+		}
+	}
+	return $cache[ $who ];
+}
+
+/**
+ * The event's registrations, with matching to the roster (0.4.36).
+ *
+ * @param int  $event_id Event.
+ * @param bool $edit     May change matches.
+ */
+function trp_reg_people_section( $event_id, $edit ) {
+	$rows    = trp_reg_people( $event_id, true );
+	$names   = array();
+	foreach ( trp_reg_options( $event_id ) as $o ) {
+		$names[ (int) $o['id'] ] = $o['label'];
+	}
+	$methods = trp_reg_match_methods();
+	$active  = array_filter(
+		$rows,
+		function ( $r ) {
+			return 'registered' === $r['status'];
+		}
+	);
+	$unmatched = count(
+		array_filter(
+			$active,
+			function ( $r ) {
+				return empty( $r['match_method'] );
+			}
+		)
+	);
+	?>
+	<h2 id="registrations">
+		<?php
+		/* translators: %d: number registered */
+		echo esc_html( sprintf( __( 'Registered (%d)', 'troop_press' ), count( $active ) ) );
+		?>
+	</h2>
+	<?php if ( ! $rows ) : ?>
+		<p class="description"><?php esc_html_e( 'Nobody yet. People show here once their order is paid.', 'troop_press' ); ?></p>
+		<?php
+		return;
+	endif;
+	?>
+	<?php if ( $unmatched ) : ?>
+		<div class="notice notice-warning inline"><p>
+			<?php
+			/* translators: %d: number of registrations */
+			echo esc_html( sprintf( _n( '%d registration is not matched to the roster. Choose the person, or Guest if they are not on the roster.', '%d registrations are not matched to the roster. Choose each person, or Guest if they are not on the roster.', $unmatched, 'troop_press' ), $unmatched ) );
+			?>
+		</p></div>
+	<?php endif; ?>
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<input type="hidden" name="action" value="trp_reg_match">
+		<input type="hidden" name="event" value="<?php echo (int) $event_id; ?>">
+		<?php wp_nonce_field( 'trp_reg_match_' . $event_id ); ?>
+		<table class="widefat striped" style="max-width:1100px">
+			<thead><tr>
+				<th><?php esc_html_e( 'Name (as entered)', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Scout / adult', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Registration', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Roster', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Guest email, age', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Order', 'troop_press' ); ?></th>
+			</tr></thead>
+			<tbody>
+			<?php foreach ( $rows as $r ) : ?>
+				<?php
+				$cancelled = 'registered' !== $r['status'];
+				$what      = array( $names[ (int) $r['type_id'] ] ?? '' );
+				foreach ( array_filter( explode( ',', (string) $r['addon_ids'] ) ) as $a ) {
+					$what[] = $names[ (int) $a ] ?? '';
+				}
+				$choices = trp_reg_roster_choices( $r['who'] );
+				$current = $r['roster_id'] ? (int) $r['roster_id'] : ( 'guest' === $r['match_method'] ? 'guest' : '' );
+				if ( $r['roster_id'] && ! isset( $choices[ (int) $r['roster_id'] ] ) ) {
+					$choices = array( (int) $r['roster_id'] => $r['r_last'] . ', ' . ( $r['r_goes_by'] ? $r['r_goes_by'] : $r['r_first'] ) ) + $choices;
+				}
+				$order = function_exists( 'wc_get_order' ) ? wc_get_order( (int) $r['order_id'] ) : null;
+				?>
+				<tr<?php echo $cancelled ? ' style="opacity:.55"' : ''; ?>>
+					<td>
+						<?php echo esc_html( $r['first_name'] . ' ' . $r['last_name'] ); ?>
+						<?php if ( $cancelled ) : ?><br><em><?php esc_html_e( 'Cancelled', 'troop_press' ); ?></em><?php endif; ?>
+					</td>
+					<td><?php echo esc_html( 'adult' === $r['who'] ? __( 'Adult', 'troop_press' ) : __( 'Scout', 'troop_press' ) ); ?></td>
+					<td><?php echo esc_html( implode( ', ', array_filter( $what ) ) ); ?></td>
+					<td>
+						<?php if ( $edit && ! $cancelled ) : ?>
+							<select name="match[<?php echo (int) $r['id']; ?>]">
+								<option value="" <?php selected( $current, '' ); ?>><?php esc_html_e( '— Not matched —', 'troop_press' ); ?></option>
+								<option value="guest" <?php selected( $current, 'guest' ); ?>><?php esc_html_e( 'Guest (not on the roster)', 'troop_press' ); ?></option>
+								<?php foreach ( $choices as $cid => $cname ) : ?>
+									<option value="<?php echo (int) $cid; ?>" <?php selected( $current, (int) $cid ); ?>><?php echo esc_html( $cname ); ?></option>
+								<?php endforeach; ?>
+							</select>
+						<?php else : ?>
+							<?php echo esc_html( $r['roster_id'] ? ( $choices[ (int) $r['roster_id'] ] ?? '' ) : ( 'guest' === $r['match_method'] ? __( 'Guest', 'troop_press' ) : __( 'Not matched', 'troop_press' ) ) ); ?>
+						<?php endif; ?>
+						<?php if ( $r['match_method'] && 'guest' !== $r['match_method'] && isset( $methods[ $r['match_method'] ] ) ) : ?>
+							<br><span class="description"><?php echo esc_html( $methods[ $r['match_method'] ] ); ?></span>
+						<?php endif; ?>
+					</td>
+					<td><?php echo esc_html( trim( (string) $r['guest_email'] . ( $r['guest_age'] ? ', ' . (int) $r['guest_age'] : '' ), ', ' ) ); ?></td>
+					<td>
+						<?php if ( $order ) : ?>
+							<a href="<?php echo esc_url( $order->get_edit_order_url() ); ?>">#<?php echo esc_html( $order->get_order_number() ); ?></a>
+						<?php else : ?>
+							#<?php echo (int) $r['order_id']; ?>
+						<?php endif; ?>
+					</td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+		<?php if ( $edit && $active ) : ?>
+			<?php submit_button( __( 'Save matches', 'troop_press' ), 'secondary' ); ?>
+		<?php endif; ?>
+	</form>
+	<?php
+}
+
+function trp_reg_handle_match() {
+	$event_id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0;
+	if ( ! trp_can( 'registrations', 'edit' ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	check_admin_referer( 'trp_reg_match_' . $event_id );
+	$errors = array();
+	$mine   = array();
+	foreach ( trp_reg_people( $event_id ) as $r ) {
+		$mine[ (int) $r['id'] ] = $r;
+	}
+	foreach ( (array) ( $_POST['match'] ?? array() ) as $id => $value ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each value checked below.
+		$id    = absint( $id );
+		$value = sanitize_text_field( wp_unslash( (string) $value ) );
+		if ( ! isset( $mine[ $id ] ) ) {
+			continue; // Not this event's, or cancelled.
+		}
+		$res = 'guest' === $value || '' === $value ? trp_reg_set_match( $id, 0, $value ) : trp_reg_set_match( $id, absint( $value ), 'manual' );
+		if ( is_wp_error( $res ) ) {
+			$errors[] = $mine[ $id ]['first_name'] . ' ' . $mine[ $id ]['last_name'] . ': ' . $res->get_error_message();
+		}
+	}
+	trp_admin_flash(
+		array(
+			array(
+				'type' => $errors ? 'error' : 'success',
+				'html' => $errors ? implode( '<br>', array_map( 'esc_html', $errors ) ) : esc_html__( 'Matches saved.', 'troop_press' ),
+			),
+		)
+	);
+	wp_safe_redirect( trp_reg_admin_url( $event_id ) . '#registrations' );
+	exit;
+}
+add_action( 'admin_post_trp_reg_match', 'trp_reg_handle_match' );
 
 function trp_reg_handle_save() {
 	$event_id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0;
@@ -435,6 +762,10 @@ function trp_reg_event_summary( $event ) {
 	$reg  = trp_reg_get( $event['id'] );
 	$opts = trp_reg_options( $event['id'] );
 	$bits = array( trp_reg_status_text( $reg ) );
+	if ( $reg['saved'] ) {
+		/* translators: %d: number registered */
+		$bits[] = sprintf( __( '%d registered', 'troop_press' ), trp_reg_count( (int) $event['id'] ) );
+	}
 	foreach ( $opts as $o ) {
 		$bits[] = $o['label'] . ' $' . number_format( (float) $o['price'], (float) $o['price'] === floor( (float) $o['price'] ) ? 0 : 2 );
 	}

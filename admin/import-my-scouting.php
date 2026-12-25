@@ -148,6 +148,10 @@ function trp_msr_ensure_position( $def ) {
 function trp_roster_on_delete( $id ) {
 	global $wpdb;
 	$wpdb->delete( $wpdb->prefix . 'trp_contacts', array( 'roster_id' => (int) $id ), array( '%d' ) );
+	// Registrations matched to them go back to Not matched (0.4.36).
+	if ( function_exists( 'trp_reg_people_table' ) ) {
+		$wpdb->update( trp_reg_people_table(), array( 'roster_id' => null, 'match_method' => null ), array( 'roster_id' => (int) $id ) );
+	}
 }
 
 /* ----- Parsing ----- */

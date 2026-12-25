@@ -42,7 +42,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.32.0' ); // 1.32.0: trp_pick_rounds, trp_pick_scouts (online patrol selection).
 // define( 'TRP_DB_VERSION', '1.33.0' ); // 1.33.0: trp_patrol_terms (patrols active by term).
 // define( 'TRP_DB_VERSION', '1.34.0' ); // 1.34.0: trp_applications.assigned_position_id (Assigned to another position).
-define( 'TRP_DB_VERSION', '1.35.0' ); // 1.35.0: trp_reg_events, trp_reg_options (event registration settings).
+// define( 'TRP_DB_VERSION', '1.35.0' ); // 1.35.0: trp_reg_events, trp_reg_options (event registration settings).
+define( 'TRP_DB_VERSION', '1.36.0' ); // 1.36.0: trp_reg_people (registrations); trp_roster.family_id (families).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -103,11 +104,13 @@ function trp_create_tables() {
   renew_opt_out tinyint(1) DEFAULT NULL,
   renew_opt_out_reason varchar(100) DEFAULT NULL,
   bsa_synced_at datetime DEFAULT NULL,
+  family_id bigint(20) unsigned DEFAULT NULL,
   created_at datetime DEFAULT NULL,
   updated_at datetime DEFAULT NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY bsa_id (bsa_id),
   KEY last_name (last_name),
+  KEY family_id (family_id),
   KEY member_type_status (member_type,status)
 ) {$charset};";
 

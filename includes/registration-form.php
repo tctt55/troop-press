@@ -316,6 +316,9 @@ function trp_reg_form_pre_render( $form, $preview = false ) {
 			$drop[] = 'trp-addons';
 		}
 	}
+	// Who: a family link's people and "Someone else"; otherwise no list, and
+	// the guest questions (email, age) always show (0.4.36).
+	trp_reg_form_apply_family( $form, $fields, $event_id, $drop ); // includes/registration-family.php.
 	$arrival = trp_reg_arrival_choices( $reg );
 	if ( isset( $fields['trp-arrival'] ) && $arrival ) {
 		trp_reg_form_set_rows(

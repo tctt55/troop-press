@@ -94,6 +94,9 @@ function trp_contact_clean_label( $label ) {
 function trp_roster_form_rows( $id, $values ) {
 	trp_unit_email_form_row( $id, $values );
 	trp_contacts_form_row( $id, $values );
+	if ( function_exists( 'trp_family_form_row' ) ) {
+		trp_family_form_row( $id, $values ); // Family (admin/families.php, 0.4.36).
+	}
 }
 
 /**
@@ -105,7 +108,12 @@ function trp_roster_form_rows( $id, $values ) {
  * @return array[] Notices.
  */
 function trp_roster_after_save( $id, $data, $old ) {
-	return array_merge( (array) trp_unit_email_after_save( $id, $data, $old ), (array) trp_contacts_after_save( $id, $data, $old ) );
+	// return array_merge( (array) trp_unit_email_after_save( $id, $data, $old ), (array) trp_contacts_after_save( $id, $data, $old ) ); (0.4.36: and Family)
+	return array_merge(
+		(array) trp_unit_email_after_save( $id, $data, $old ),
+		(array) trp_contacts_after_save( $id, $data, $old ),
+		function_exists( 'trp_family_after_save' ) ? (array) trp_family_after_save( $id, $data, $old ) : array()
+	);
 }
 
 /**

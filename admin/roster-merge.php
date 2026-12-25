@@ -66,7 +66,8 @@ function trp_merge_person( $id ) {
 
 /** Roster columns a merge chooses between (not id or timestamps). */
 function trp_merge_fields( $person ) {
-	return array_values( array_diff( array_keys( $person ), array( 'id', 'created_at', 'updated_at', 'bsa_synced_at' ) ) );
+	// return array_values( array_diff( array_keys( $person ), array( 'id', 'created_at', 'updated_at', 'bsa_synced_at' ) ) ); (0.4.36: family joined, not chosen)
+	return array_values( array_diff( array_keys( $person ), array( 'id', 'created_at', 'updated_at', 'bsa_synced_at', 'family_id' ) ) );
 }
 
 function trp_merge_label( $field ) {
@@ -325,6 +326,19 @@ function trp_merge_people( $keep, $drop, $choose ) {
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) ) {
 			$run( $wpdb->update( $table, array( 'roster_id' => $keep ), array( 'roster_id' => $drop ) ) );
 		}
+	}
+
+	// Families (0.4.36): the kept person's family, the other's if they had none;
+	// both families become one.
+	$fa                = isset( $a['family_id'] ) ? (int) $a['family_id'] : 0;
+	$fb                = isset( $b['family_id'] ) ? (int) $b['family_id'] : 0;
+	$data['family_id'] = $fa ? $fa : ( $fb ? $fb : null );
+	if ( $fa && $fb && $fa !== $fb ) {
+		$run( $wpdb->update( $P . 'trp_roster', array( 'family_id' => $fa ), array( 'family_id' => $fb ) ) );
+	}
+	// Registrations (0.4.36).
+	if ( function_exists( 'trp_reg_people_table' ) && $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', trp_reg_people_table() ) ) ) {
+		$run( $wpdb->update( trp_reg_people_table(), array( 'roster_id' => $keep ), array( 'roster_id' => $drop ) ) );
 	}
 
 	// The other record goes before the kept one takes its BSA ID (unique).

@@ -87,15 +87,40 @@ function trp_reg_from_submit( $submit ) {
 		/* translators: 1: event, 2: status */
 		return new WP_Error( 'closed', sprintf( __( '%1$s: registration is not open (%2$s).', 'troop_press' ), $event['title'], trp_reg_status_text( $reg ) ) );
 	}
-	$first = trim( sanitize_text_field( trp_reg_submit_value( $submit, 'trp-first' ) ) );
-	$last  = trim( sanitize_text_field( trp_reg_submit_value( $submit, 'trp-last' ) ) );
-	if ( '' === $first || '' === $last ) {
-		return new WP_Error( 'name', __( 'Enter a first and last name.', 'troop_press' ) );
+	// Someone picked from a family link (checked against that family): their
+	// name and scout/adult come from the roster (0.4.36).
+	$roster_id = apply_filters( 'trp_reg_submit_person', 0, $submit, $event_id );
+	if ( is_wp_error( $roster_id ) ) {
+		return $roster_id;
 	}
-	$who_raw = strtolower( trp_reg_submit_value( $submit, 'trp-who' ) );
-	$who     = 'adult' === $who_raw ? 'adult' : ( 'scout' === $who_raw ? 'youth' : '' );
-	if ( '' === $who ) {
-		return new WP_Error( 'who', __( 'Choose scout or adult.', 'troop_press' ) );
+	$roster_id = (int) $roster_id;
+	$person    = null;
+	if ( $roster_id ) {
+		global $wpdb;
+		$person = $wpdb->get_row( $wpdb->prepare( "SELECT first_name, last_name, goes_by, member_type FROM {$wpdb->prefix}trp_roster WHERE id = %d", $roster_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( ! $person ) {
+			return new WP_Error( 'person', __( 'That person is not on the roster.', 'troop_press' ) );
+		}
+	}
+	if ( $person ) {
+		$first = ! empty( $person['goes_by'] ) ? $person['goes_by'] : $person['first_name'];
+		$last  = $person['last_name'];
+		$who   = 'youth' === $person['member_type'] ? 'youth' : 'adult';
+		if ( function_exists( 'trp_reg_person_registered' ) && trp_reg_person_registered( $roster_id, $event_id ) ) {
+			/* translators: %s: name */
+			return new WP_Error( 'registered', sprintf( __( '%s is already registered for this event.', 'troop_press' ), $first . ' ' . $last ) );
+		}
+	} else {
+		$first = trim( sanitize_text_field( trp_reg_submit_value( $submit, 'trp-first' ) ) );
+		$last  = trim( sanitize_text_field( trp_reg_submit_value( $submit, 'trp-last' ) ) );
+		if ( '' === $first || '' === $last ) {
+			return new WP_Error( 'name', __( 'Enter a first and last name.', 'troop_press' ) );
+		}
+		$who_raw = strtolower( trp_reg_submit_value( $submit, 'trp-who' ) );
+		$who     = 'adult' === $who_raw ? 'adult' : ( 'scout' === $who_raw ? 'youth' : '' );
+		if ( '' === $who ) {
+			return new WP_Error( 'who', __( 'Choose scout or adult.', 'troop_press' ) );
+		}
 	}
 	$options = array();
 	foreach ( trp_reg_options( $event_id ) as $o ) {
@@ -115,6 +140,20 @@ function trp_reg_from_submit( $submit ) {
 			$addon_ids[] = $a;
 		}
 	}
+	// A guest (not picked from a family) gives an email address and age (0.4.36).
+	$email = '';
+	$age   = null;
+	if ( ! $roster_id && isset( trp_reg_form_field_ids()['trp-guest-email'] ) ) {
+		$email = sanitize_email( trp_reg_submit_value( $submit, 'trp-guest-email' ) );
+		if ( ! is_email( $email ) ) {
+			return new WP_Error( 'email', __( 'Enter an email address.', 'troop_press' ) );
+		}
+		$age_raw = trim( trp_reg_submit_value( $submit, 'trp-guest-age' ) );
+		$age     = ctype_digit( $age_raw ) ? (int) $age_raw : 0;
+		if ( $age < 1 || $age > 120 ) {
+			return new WP_Error( 'age', __( 'Enter their age.', 'troop_press' ) );
+		}
+	}
 	return array(
 		'event_id'  => $event_id,
 		'type_id'   => $type_id,
@@ -122,7 +161,11 @@ function trp_reg_from_submit( $submit ) {
 		'first'     => $first,
 		'last'      => $last,
 		'who'       => $who,
-		'person'    => sanitize_text_field( trp_reg_submit_value( $submit, 'trp-person' ) ),
+		// 'person'    => sanitize_text_field( trp_reg_submit_value( $submit, 'trp-person' ) ), (0.4.36: roster_id, checked)
+		'roster_id' => $roster_id,
+		'email'     => $email,
+		'age'       => $age,
+		'family'    => $roster_id ? sanitize_key( trp_reg_submit_value( $submit, 'trp-family' ) ) : '', // For coming back to the family's link.
 		'submit_id' => isset( $submit->id ) ? (int) $submit->id : 0,
 	);
 }
@@ -163,6 +206,10 @@ function trp_reg_in_cart( $r ) {
 		if ( isset( $item['trp_reg'] ) && (int) $item['trp_reg']['event_id'] === (int) $r['event_id'] && strtolower( $item['trp_reg']['first'] . ' ' . $item['trp_reg']['last'] ) === $key ) {
 			return true;
 		}
+		// The same roster person under another name (0.4.36).
+		if ( isset( $item['trp_reg'] ) && ! empty( $r['roster_id'] ) && (int) $item['trp_reg']['event_id'] === (int) $r['event_id'] && (int) ( $item['trp_reg']['roster_id'] ?? 0 ) === (int) $r['roster_id'] ) {
+			return true;
+		}
 	}
 	return false;
 }
@@ -190,8 +237,85 @@ function trp_reg_add_cart_item_data( $data, $product_id ) {
 		throw new Exception( esc_html( sprintf( __( '%s is already in your cart for this event.', 'troop_press' ), $r['first'] . ' ' . $r['last'] ) ) );
 	}
 	$data['trp_reg'] = $r;
+	$GLOBALS['trp_reg_just_added'] = $r; // For the message and the way back (0.4.36).
 	return $data;
 }
+
+/**
+ * The registration link a registration came from (the family's, or the event's).
+ *
+ * @param array $r Registration.
+ * @return string
+ */
+function trp_reg_back_url( $r ) {
+	$url = trp_reg_event_url( (int) $r['event_id'] );
+	return $url && ! empty( $r['family'] ) ? add_query_arg( 'trp_family', $r['family'], $url ) : $url;
+}
+
+/**
+ * After adding someone: back to the same link (a clean form for the next
+ * person), instead of the bare product page.
+ *
+ * @param string $url Where WooCommerce would go.
+ * @return string
+ */
+function trp_reg_add_redirect( $url ) {
+	$r = $GLOBALS['trp_reg_just_added'] ?? null;
+	return $r ? trp_reg_back_url( $r ) : $url;
+}
+add_filter( 'woocommerce_add_to_cart_redirect', 'trp_reg_add_redirect', 20 );
+
+/**
+ * "Alex Sample is in your cart ($20.00). Go to checkout, or register someone else below."
+ *
+ * @param string $message  Message HTML.
+ * @param array  $products Product id => quantity.
+ * @return string
+ */
+function trp_reg_added_message( $message, $products = array() ) {
+	$r = $GLOBALS['trp_reg_just_added'] ?? null;
+	if ( ! $r ) {
+		return $message;
+	}
+	$price = trp_reg_price( $r );
+	return sprintf(
+		'<a href="%1$s" class="button wc-forward">%2$s</a> %3$s',
+		esc_url( wc_get_checkout_url() ),
+		esc_html__( 'Go to checkout', 'troop_press' ),
+		esc_html(
+			sprintf(
+				/* translators: 1: name, 2: price */
+				__( '%1$s is in your cart (%2$s). Register someone else below, or go to checkout.', 'troop_press' ),
+				$r['first'] . ' ' . $r['last'],
+				null === $price ? '' : html_entity_decode( wp_strip_all_tags( wc_price( $price ) ) )
+			)
+		)
+	);
+}
+add_filter( 'wc_add_to_cart_message_html', 'trp_reg_added_message', 20, 2 );
+
+/**
+ * The registration page's form posts back to the same link, so a refused
+ * add to cart shows the form again for the same event and family.
+ *
+ * @param string $action Form action.
+ * @return string
+ */
+function trp_reg_form_action( $action ) {
+	if ( ! function_exists( 'trp_reg_is_product_page' ) || ! trp_reg_is_product_page() ) {
+		return $action;
+	}
+	$args = array();
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read only.
+	foreach ( array( 'trp_event', 'trp_family' ) as $k ) {
+		if ( isset( $_GET[ $k ] ) ) {
+			$args[ $k ] = sanitize_key( wp_unslash( $_GET[ $k ] ) );
+		}
+	}
+	// phpcs:enable
+	return $args ? add_query_arg( $args, $action ) : $action;
+}
+add_filter( 'woocommerce_add_to_cart_form_action', 'trp_reg_form_action' );
 add_filter( 'woocommerce_add_cart_item_data', 'trp_reg_add_cart_item_data', 20, 2 );
 
 /** One person per line. */

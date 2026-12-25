@@ -70,6 +70,7 @@ function trp_create_reg_tables( $charset ) {
   KEY event_id (event_id)
 ) {$charset};"
 	);
+	trp_create_reg_people_table( $charset ); // includes/registration-people.php (1.36.0).
 }
 
 /** Registrations permission area (view = see registrations, edit = set up events and manage them). */
