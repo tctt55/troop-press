@@ -224,7 +224,9 @@ function trp_reg_form_notice( $event_id ) {
 	$fid = trp_reg_form_ensure();
 	if ( $fid ) {
 		/* translators: %d: WS Form form id */
-		echo '<p class="description">' . esc_html( sprintf( __( 'Registration form: WS Form #%d. Link it to the registration product in WooCommerce (product > WS Form tab); the event\'s link adds ?trp_event=', 'troop_press' ), $fid ) . $event_id ) . '</p>';
+		// echo '<p class="description">' . esc_html( sprintf( __( 'Registration form: WS Form #%d. Link it to the registration product in WooCommerce (product > WS Form tab); the event\'s link adds ?trp_event=', 'troop_press' ), $fid ) . $event_id ) . '</p>'; (0.4.34: product and link below)
+		/* translators: %d: WS Form form id */
+		echo '<p class="description">' . esc_html( sprintf( __( 'Registration form: WS Form #%d.', 'troop_press' ), $fid ) ) . '</p>';
 		$copies = array_diff( trp_reg_form_installed_ids(), array( $fid ) );
 		if ( $copies ) {
 			echo '<div class="notice notice-info inline"><p>' . esc_html(
@@ -236,6 +238,7 @@ function trp_reg_form_notice( $event_id ) {
 				)
 			) . '</p></div>';
 		}
+		trp_reg_product_notice( $event_id, $fid );
 		return;
 	}
 	?>
@@ -273,6 +276,87 @@ function trp_reg_handle_install_form() {
 	exit;
 }
 add_action( 'admin_post_trp_reg_install_form', 'trp_reg_handle_install_form' );
+
+/**
+ * The registration product, and this event's link (0.4.34). A button to
+ * create the product, or to connect the form to it, when that is missing.
+ *
+ * @param int $event_id Event.
+ * @param int $fid      Master form.
+ */
+function trp_reg_product_notice( $event_id, $fid ) {
+	if ( ! class_exists( 'WooCommerce' ) ) {
+		echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Registration uses WooCommerce, which is not active.', 'troop_press' ) . '</p></div>';
+		return;
+	}
+	$pid    = trp_reg_product_id();
+	$linked = $pid && trp_reg_product_form_id( $pid ) === (int) $fid;
+	$can    = trp_can( 'registrations', 'edit' ) && current_user_can( 'manage_options' );
+	$button = function ( $label ) use ( $event_id ) {
+		?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline">
+			<input type="hidden" name="action" value="trp_reg_setup_product">
+			<input type="hidden" name="event" value="<?php echo (int) $event_id; ?>">
+			<?php wp_nonce_field( 'trp_reg_setup_product' ); ?>
+			<button type="submit" class="button button-small"><?php echo esc_html( $label ); ?></button>
+		</form>
+		<?php
+	};
+	if ( ! $pid ) {
+		echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'There is no registration product in WooCommerce yet. One product serves every event: the link picks the event and TroopPress sets the prices.', 'troop_press' ) . ' ';
+		if ( $can ) {
+			$button( __( 'Create it', 'troop_press' ) );
+		}
+		echo '</p></div>';
+		return;
+	}
+	$edit = get_edit_post_link( $pid );
+	echo '<p class="description">' . esc_html__( 'Registration product:', 'troop_press' ) . ' <a href="' . esc_url( (string) $edit ) . '">' . esc_html( get_the_title( $pid ) ) . ' (#' . (int) $pid . ')</a></p>';
+	if ( ! $linked ) {
+		echo '<div class="notice notice-warning inline"><p>' . esc_html(
+			sprintf(
+				/* translators: %d: WS Form form id */
+				__( 'The product does not show the registration form (WS Form #%d).', 'troop_press' ),
+				$fid
+			)
+		) . ' ';
+		if ( $can ) {
+			$button( __( 'Connect it', 'troop_press' ) );
+		}
+		echo '</p></div>';
+		return;
+	}
+	$url = trp_reg_event_url( $event_id );
+	?>
+	<p>
+		<label for="trp-reg-link"><strong><?php esc_html_e( 'Registration link for this event:', 'troop_press' ); ?></strong></label><br>
+		<input type="text" id="trp-reg-link" class="large-text code" readonly value="<?php echo esc_attr( $url ); ?>" onclick="this.select()" style="max-width:640px">
+		<button type="button" class="button" onclick="var i=document.getElementById('trp-reg-link');i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(function(){},function(){document.execCommand('copy');});this.textContent='<?php echo esc_js( __( 'Copied', 'troop_press' ) ); ?>';"><?php esc_html_e( 'Copy', 'troop_press' ); ?></button>
+	</p>
+	<p class="description"><?php esc_html_e( 'While registration is open, the Register button on the campouts page and the event page goes here, unless the event has its own Registration link (e.g. Doubleknot).', 'troop_press' ); ?></p>
+	<?php
+}
+
+function trp_reg_handle_setup_product() {
+	if ( ! trp_can( 'registrations', 'edit' ) || ! current_user_can( 'manage_options' ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	check_admin_referer( 'trp_reg_setup_product' );
+	$event_id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0;
+	$res      = trp_reg_product_setup();
+	trp_admin_flash(
+		array(
+			array(
+				'type' => is_wp_error( $res ) ? 'error' : 'success',
+				/* translators: %d: product id */
+				'html' => esc_html( is_wp_error( $res ) ? $res->get_error_message() : sprintf( __( 'Registration product ready (#%d), showing the registration form.', 'troop_press' ), $res ) ),
+			),
+		)
+	);
+	wp_safe_redirect( trp_reg_admin_url( $event_id ) );
+	exit;
+}
+add_action( 'admin_post_trp_reg_setup_product', 'trp_reg_handle_setup_product' );
 
 /**
  * Edit Event form: an Online registration row with where it stands and a link.

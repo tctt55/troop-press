@@ -101,7 +101,8 @@ function trp_ev_register_entity( $entities ) {
 				'label'       => __( 'Registration link', 'troop_press' ),
 				'type'        => 'text',
 				'max'         => 255,
-				'description' => __( 'Optional: a registration page somewhere else (e.g. Doubleknot). For registering on this site, use Online registration at the bottom of this form.', 'troop_press' ),
+				// 'description' => __( 'Optional: a registration page somewhere else (e.g. Doubleknot). For registering on this site, use Online registration at the bottom of this form.', 'troop_press' ), (0.4.34)
+				'description' => __( 'Optional: a registration page somewhere else (e.g. Doubleknot). Leave it blank to register on this site: set up Online registration at the bottom of this form and the Register button links to it while it is open.', 'troop_press' ),
 			),
 			'active_eligible'  => array(
 				'label'       => __( 'Counts toward active participation', 'troop_press' ),

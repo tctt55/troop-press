@@ -65,13 +65,28 @@ function trp_campouts_kind( $e ) {
 }
 
 /**
- * Registration is open: there is a link and the event has not started.
+ * Where Register goes, before the event starts: the event's Registration
+ * link, or online registration while it is open (0.4.34).
+ *
+ * @param array $e Event row.
+ * @return string '' for no button.
+ */
+function trp_campouts_reg_url( $e ) {
+	if ( $e['start_date'] <= current_time( 'Y-m-d' ) ) {
+		return '';
+	}
+	return function_exists( 'trp_reg_public_url' ) ? trp_reg_public_url( $e ) : trim( (string) $e['reg_link'] );
+}
+
+/**
+ * Registration is open: there is somewhere to register and the event has not started.
  *
  * @param array $e Event row.
  * @return bool
  */
 function trp_campouts_reg_open( $e ) {
-	return '' !== trim( (string) $e['reg_link'] ) && $e['start_date'] > current_time( 'Y-m-d' );
+	// return '' !== trim( (string) $e['reg_link'] ) && $e['start_date'] > current_time( 'Y-m-d' ); (0.4.34: online registration too)
+	return '' !== trp_campouts_reg_url( $e );
 }
 
 /**
@@ -246,8 +261,10 @@ function trp_campouts_row( $e, $page, $login = '' ) {
 		$h .= '<span class="trp-camp-act">' . esc_html( $a ) . '</span>';
 	}
 	$h .= '</div><div class="trp-camp-btn">';
-	if ( trp_campouts_reg_open( $e ) ) {
-		$h .= '<a class="trp-camp-button is-register" href="' . esc_url( $e['reg_link'] ) . '">' . esc_html__( 'Register', 'troop_press' ) . '</a>';
+	$reg_url = trp_campouts_reg_url( $e );
+	if ( '' !== $reg_url ) {
+		// $h .= '<a class="trp-camp-button is-register" href="' . esc_url( $e['reg_link'] ) . '">' . esc_html__( 'Register', 'troop_press' ) . '</a>'; (0.4.34)
+		$h .= '<a class="trp-camp-button is-register" href="' . esc_url( $reg_url ) . '">' . esc_html__( 'Register', 'troop_press' ) . '</a>';
 	} elseif ( $page ) {
 		$h .= '<a class="trp-camp-button" href="' . esc_url( $page ) . '">' . esc_html__( 'Details', 'troop_press' ) . '</a>';
 	} elseif ( $login ) {
@@ -404,8 +421,9 @@ function trp_event_shortcode( $atts ) {
 					</p>
 				<?php endif; ?>
 			</div>
-			<?php if ( trp_campouts_reg_open( $e ) ) : ?>
-				<p class="trp-event-register"><a class="trp-camp-button is-register" href="<?php echo esc_url( $e['reg_link'] ); ?>"><?php esc_html_e( 'Register', 'troop_press' ); ?></a></p>
+			<?php $reg_url = trp_campouts_reg_url( $e ); ?>
+			<?php if ( '' !== $reg_url ) : ?>
+				<p class="trp-event-register"><a class="trp-camp-button is-register" href="<?php echo esc_url( $reg_url ); ?>"><?php esc_html_e( 'Register', 'troop_press' ); ?></a></p>
 			<?php endif; ?>
 		</header>
 
