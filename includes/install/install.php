@@ -41,7 +41,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.31.0' ); // 1.31.0: trp_history_people (troop history items linked to roster people).
 // define( 'TRP_DB_VERSION', '1.32.0' ); // 1.32.0: trp_pick_rounds, trp_pick_scouts (online patrol selection).
 // define( 'TRP_DB_VERSION', '1.33.0' ); // 1.33.0: trp_patrol_terms (patrols active by term).
-define( 'TRP_DB_VERSION', '1.34.0' ); // 1.34.0: trp_applications.assigned_position_id (Assigned to another position).
+// define( 'TRP_DB_VERSION', '1.34.0' ); // 1.34.0: trp_applications.assigned_position_id (Assigned to another position).
+define( 'TRP_DB_VERSION', '1.35.0' ); // 1.35.0: trp_reg_events, trp_reg_options (event registration settings).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -247,6 +248,7 @@ function trp_create_tables() {
 	trp_create_history_tables( $charset ); // includes/history.php (1.31.0).
 	trp_create_pick_tables( $charset ); // includes/patrol-picks.php (1.32.0).
 	trp_create_patrol_term_tables( $charset ); // includes/patrol-terms.php (1.33.0).
+	trp_create_reg_tables( $charset ); // includes/registration.php (1.35.0).
 }
 
 /**

@@ -21,7 +21,7 @@ if (-not $header -or $header -ne $const) {
 }
 
 # Not shipped: repository and build files.
-$excludeDirs  = @('.git', '.github', 'dist', '.vscode', '.idea', 'node_modules')
+$excludeDirs  = @('.git', '.github', 'dist', '.vscode', '.idea', 'node_modules', 'tools')
 $excludeFiles = @('build.ps1', '.gitignore', '.gitattributes', '.DS_Store', 'Thumbs.db')
 
 $dist = Join-Path $root 'dist'

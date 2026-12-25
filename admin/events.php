@@ -357,6 +357,7 @@ function trp_ev_on_copy( $new_id, $from_id ) {
 	if ( $from && ! empty( $from['hidden_roles'] ) ) {
 		$wpdb->update( trp_ev_table( 'events' ), array( 'hidden_roles' => $from['hidden_roles'] ), array( 'id' => (int) $new_id ) );
 	}
+	do_action( 'trp_event_copied', (int) $new_id, (int) $from_id ); // Registration settings (includes/registration.php).
 }
 
 function trp_ev_row_class( $item ) {
@@ -484,6 +485,7 @@ function trp_ev_on_delete( $id ) {
 	$wpdb->delete( trp_ev_table( 'attendance' ), array( 'event_id' => (int) $id ), array( '%d' ) );
 	delete_option( 'trp_dk_seen_' . (int) $id ); // Doubleknot rows reviewed.
 	trp_er_on_event_delete( $id ); // Event roles (admin/event-roles.php).
+	do_action( 'trp_event_deleted', (int) $id ); // Registration settings (includes/registration.php).
 }
 
 /* ----- Event page ----- */
@@ -625,6 +627,11 @@ function trp_ev_render_view( $key, $entity, $id ) {
 			<span class="trp-ev-flag"><?php echo esc_html( trim( __( 'Grand Slam', 'troop_press' ) . ' ' . $event['ha_base'] ) ); ?></span>
 		<?php endif; ?>
 	</p>
+	<?php
+	if ( ! in_array( $event['type'], array( 'troop_meeting', 'plc' ), true ) ) {
+		trp_reg_event_summary( $event ); // Registration settings (admin/registration.php).
+	}
+	?>
 	<?php if ( ! (int) $event['location_id'] && '' !== trim( (string) $event['location'] ) ) : ?>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="trp-ev-saveloc">
 			<input type="hidden" name="action" value="trp_event_save_location">

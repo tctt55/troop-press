@@ -90,6 +90,11 @@ function trp_settings_defaults() {
 		'osp_rank'                 => 5, // Rank value (Star).
 		'osp_age_any'              => 15.5,
 
+		// Event registration (includes/registration.php).
+		'reg_offer_hours'          => 24, // A seat offered from the waitlist is held this long for payment.
+		'reg_form_id'              => 0, // WS Form id of the master registration form (includes/registration-form.php).
+		'shared_logins'            => 'scout', // Accounts many families share: WooCommerce treats them as guests (includes/woo-shared-login.php).
+
 		// Expenses dashboard (includes/expenses.php).
 		'expense_form_scout'       => 39, // WS Form "Grubmaster / Quartermaster / Other Expense Submission".
 		'expense_form_adult'       => 25, // WS Form "Expense Reimbursement Request".

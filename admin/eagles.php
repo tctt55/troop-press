@@ -119,12 +119,40 @@ function trp_eagle_sort( $rows, $by ) {
 			$cmp = $date( 'hs_class', 1 );
 			break;
 		case 'status':
-			$cmp = function ( $a, $b ) use ( $date ) {
-				return $b['status'] - $a['status'] ? $b['status'] - $a['status'] : $date( 'last_action', -1 )( $a, $b );
+			// $cmp = function ( $a, $b ) use ( $date ) {
+			// 	return $b['status'] - $a['status'] ? $b['status'] - $a['status'] : $date( 'last_action', -1 )( $a, $b );
+			// };
+			// Ties by last name (0.4.32).
+			$cmp = function ( $a, $b ) use ( $name ) {
+				return $b['status'] - $a['status'] ? $b['status'] - $a['status'] : $name( $a, $b );
 			};
 			break;
 		default:
-			$cmp = $date( 'last_action', -1 );
+			// $cmp = $date( 'last_action', -1 );
+			// As the Eagle spreadsheet sorted (0.4.32): not archived first, then COH,
+			// Eagle BOR and Eagle SMC each oldest first (blanks after), then status
+			// highest first, then name.
+			$cmp = function ( $a, $b ) use ( $name ) {
+				$arch = (int) (bool) $a['is_archived'] - (int) (bool) $b['is_archived'];
+				if ( $arch ) {
+					return $arch;
+				}
+				foreach ( array( 'coh_date', 'eagle_bor', 'smc_date' ) as $field ) {
+					$x = isset( $a[ $field ] ) && '0000-00-00' !== $a[ $field ] ? (string) $a[ $field ] : '';
+					$y = isset( $b[ $field ] ) && '0000-00-00' !== $b[ $field ] ? (string) $b[ $field ] : '';
+					if ( $x !== $y ) {
+						if ( '' === $x ) {
+							return 1;
+						}
+						if ( '' === $y ) {
+							return -1;
+						}
+						return strcmp( $x, $y );
+					}
+				}
+				$st = (int) $b['status'] - (int) $a['status'];
+				return $st ? $st : $name( $a, $b );
+			};
 	}
 	usort( $rows, $cmp );
 	return $rows;
