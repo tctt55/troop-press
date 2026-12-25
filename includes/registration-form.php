@@ -119,7 +119,29 @@ function trp_reg_form_install( $replace_id = 0 ) {
 	// $settings['reg_form_id'] = (int) $form->id;
 	// update_option( 'trp_settings', $settings ); // Lost to the Settings sanitizer (0.4.32).
 	update_option( 'trp_reg_form_id', (int) $form->id, false );
+	update_option( 'trp_reg_form_hash', md5( $json ), false ); // Which bundled form is installed (0.4.35).
+	// Replacing resets the form's settings, its product assignment with them.
+	if ( $replace_id && function_exists( 'trp_reg_product_id' ) ) {
+		$pid = trp_reg_product_id();
+		if ( $pid ) {
+			$linked = trp_reg_product_link_form( $pid, (int) $form->id );
+			if ( is_wp_error( $linked ) ) {
+				return $linked;
+			}
+		}
+	}
 	return (int) $form->id;
+}
+
+/**
+ * Is the installed form older than the one that comes with TroopPress?
+ * (A form installed before 0.4.35 has no record, so it counts as older.)
+ *
+ * @return bool
+ */
+function trp_reg_form_outdated() {
+	$json = __DIR__ . '/forms/event-registration.json';
+	return is_readable( $json ) && get_option( 'trp_reg_form_hash', '' ) !== md5( (string) file_get_contents( $json ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 }
 
 /**

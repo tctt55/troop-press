@@ -227,6 +227,20 @@ function trp_reg_form_notice( $event_id ) {
 		// echo '<p class="description">' . esc_html( sprintf( __( 'Registration form: WS Form #%d. Link it to the registration product in WooCommerce (product > WS Form tab); the event\'s link adds ?trp_event=', 'troop_press' ), $fid ) . $event_id ) . '</p>'; (0.4.34: product and link below)
 		/* translators: %d: WS Form form id */
 		echo '<p class="description">' . esc_html( sprintf( __( 'Registration form: WS Form #%d.', 'troop_press' ), $fid ) ) . '</p>';
+		if ( trp_reg_form_outdated() ) {
+			echo '<div class="notice notice-info inline"><p>' . esc_html__( 'TroopPress has a newer version of the registration form. Updating replaces the form (same WS Form id, still on the product); changes made to it in WS Form are lost.', 'troop_press' ) . ' ';
+			if ( trp_can( 'registrations', 'edit' ) && current_user_can( 'manage_options' ) ) {
+				?>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline">
+					<input type="hidden" name="action" value="trp_reg_update_form">
+					<input type="hidden" name="event" value="<?php echo (int) $event_id; ?>">
+					<?php wp_nonce_field( 'trp_reg_update_form' ); ?>
+					<button type="submit" class="button button-small"><?php esc_html_e( 'Update the form', 'troop_press' ); ?></button>
+				</form>
+				<?php
+			}
+			echo '</p></div>';
+		}
 		$copies = array_diff( trp_reg_form_installed_ids(), array( $fid ) );
 		if ( $copies ) {
 			echo '<div class="notice notice-info inline"><p>' . esc_html(
@@ -276,6 +290,29 @@ function trp_reg_handle_install_form() {
 	exit;
 }
 add_action( 'admin_post_trp_reg_install_form', 'trp_reg_handle_install_form' );
+
+/** Replace the installed form with TroopPress's newer one (0.4.35). */
+function trp_reg_handle_update_form() {
+	if ( ! trp_can( 'registrations', 'edit' ) || ! current_user_can( 'manage_options' ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'troop_press' ), 403 );
+	}
+	check_admin_referer( 'trp_reg_update_form' );
+	$event_id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0;
+	$fid      = trp_reg_form_ensure();
+	$res      = $fid ? trp_reg_form_install( $fid ) : new WP_Error( 'form', __( 'The registration form is not installed.', 'troop_press' ) );
+	trp_admin_flash(
+		array(
+			array(
+				'type' => is_wp_error( $res ) ? 'error' : 'success',
+				/* translators: %d: WS Form form id */
+				'html' => esc_html( is_wp_error( $res ) ? $res->get_error_message() : sprintf( __( 'Registration form updated (WS Form #%d).', 'troop_press' ), $res ) ),
+			),
+		)
+	);
+	wp_safe_redirect( trp_reg_admin_url( $event_id ) );
+	exit;
+}
+add_action( 'admin_post_trp_reg_update_form', 'trp_reg_handle_update_form' );
 
 /**
  * The registration product, and this event's link (0.4.34). A button to

@@ -1,0 +1,101 @@
+/* TroopPress: the registration product's page (includes/registration-page.php). */
+
+/* One full-width column: the image column is gone. */
+.trp-reg-page .wp-block-columns {
+	display: block;
+}
+.trp-reg-page .wp-block-columns > .wp-block-column {
+	flex-basis: 100% !important;
+	width: 100%;
+	max-width: none;
+	margin-left: 0;
+	margin-right: 0;
+}
+.trp-reg-page .wp-block-columns > .wp-block-column:not(:has(*)) {
+	display: none;
+}
+/* Classic themes. */
+.trp-reg-page div.product .summary,
+.trp-reg-page div.product div.summary {
+	float: none;
+	width: 100%;
+}
+
+/* Heading: the event. */
+.trp-reg-page .trp-reg-head {
+	margin: 0 0 1.5rem;
+}
+.trp-reg-page .trp-reg-kicker {
+	margin: 0 0 .25rem;
+	font-size: .9rem;
+	font-weight: 600;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+}
+.trp-reg-page .trp-reg-title {
+	margin: 0;
+	font-size: clamp(2rem, 4vw, 3rem);
+	line-height: 1.1;
+}
+.trp-reg-page .trp-reg-when {
+	margin: .5rem 0 0;
+	font-size: 1.15rem;
+}
+.trp-reg-page .trp-reg-back {
+	margin: .5rem 0 0;
+}
+
+/* WooCommerce's own quantity box and button: the form has its own Add to cart. */
+.trp-reg-page form.cart > .quantity,
+.trp-reg-page form.cart > .single_add_to_cart_button {
+	display: none !important;
+}
+
+/* The form on a white card, whatever the page behind it. */
+.trp-reg-page form.cart,
+.trp-reg-page .wp-block-add-to-cart-form {
+	width: 100%;
+	max-width: none;
+}
+.trp-reg-page .wsf-form {
+	box-sizing: border-box;
+	width: 100%;
+	background: #fff;
+	color: #1e1e1e;
+	padding: clamp(1.25rem, 3vw, 2.5rem);
+	border-radius: 10px;
+	box-shadow: 0 2px 12px rgba(0, 0, 0, .12);
+	font-size: 1.05rem;
+	line-height: 1.5;
+}
+.trp-reg-page .wsf-form a {
+	color: inherit;
+	text-decoration: underline;
+}
+.trp-reg-page .wsf-form legend,
+.trp-reg-page .wsf-form h2,
+.trp-reg-page .wsf-form h3 {
+	color: #1e1e1e;
+	font-size: 1.35rem;
+	font-weight: 600;
+	margin: 1.5rem 0 .75rem;
+	padding-bottom: .35rem;
+	border-bottom: 1px solid #ddd;
+	width: 100%;
+}
+.trp-reg-page .wsf-form fieldset:first-of-type > legend {
+	margin-top: 0;
+}
+.trp-reg-page .wsf-form label {
+	color: #1e1e1e;
+}
+.trp-reg-page .wsf-form input[type="text"],
+.trp-reg-page .wsf-form input[type="email"],
+.trp-reg-page .wsf-form input[type="tel"],
+.trp-reg-page .wsf-form select,
+.trp-reg-page .wsf-form textarea {
+	background: #fff;
+	color: #1e1e1e;
+	border: 1px solid #8c8f94;
+	font-size: 1rem;
+}

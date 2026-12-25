@@ -393,7 +393,8 @@ $cancel = array(
 $sort = 0;
 $cart = array(
 	f( 1050, 'Total', 'cart_total', 'trp-total', array( 'text_align' => 'right' ) ),
-	f( 1051, 'Add to cart', 'wc_add_to_cart', 'trp-add', array( 'label_render' => '', 'class_field_button_type' => 'primary' ) ),
+	// f( 1051, 'Add to cart', 'wc_add_to_cart', 'trp-add', array( 'label_render' => '', 'class_field_button_type' => 'primary' ) ), (0.4.35: the label is the button's text)
+	f( 1051, 'Add to cart', 'wc_add_to_cart', 'trp-add', array( 'class_field_button_type' => 'primary' ) ),
 );
 
 $sections = array(
