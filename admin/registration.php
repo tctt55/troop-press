@@ -216,16 +216,26 @@ add_action( 'admin_post_trp_reg_save', 'trp_reg_handle_save' );
  * @param int $event_id Event (to come back to).
  */
 function trp_reg_form_notice( $event_id ) {
-	global $wpdb;
-	$fid = trp_reg_form_id();
 	if ( ! class_exists( 'WS_Form_Form' ) ) {
 		echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Registration uses WS Form, which is not active.', 'troop_press' ) . '</p></div>';
 		return;
 	}
-	$found = $fid ? $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$wpdb->prefix}wsf_form WHERE id = %d AND status <> 'trash'", $fid ) ) : null; // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-	if ( $found ) {
+	// The remembered form, or an installed copy adopted (0.4.33).
+	$fid = trp_reg_form_ensure();
+	if ( $fid ) {
 		/* translators: %d: WS Form form id */
 		echo '<p class="description">' . esc_html( sprintf( __( 'Registration form: WS Form #%d. Link it to the registration product in WooCommerce (product > WS Form tab); the event\'s link adds ?trp_event=', 'troop_press' ), $fid ) . $event_id ) . '</p>';
+		$copies = array_diff( trp_reg_form_installed_ids(), array( $fid ) );
+		if ( $copies ) {
+			echo '<div class="notice notice-info inline"><p>' . esc_html(
+				sprintf(
+					/* translators: 1: other form ids, 2: form in use */
+					__( 'There is another copy of the registration form (WS Form #%1$s). TroopPress uses #%2$d; move the other copy to the trash in WS Form, and make sure the product\'s WS Form tab uses #%2$d.', 'troop_press' ),
+					implode( ', #', $copies ),
+					$fid
+				)
+			) . '</p></div>';
+		}
 		return;
 	}
 	?>
@@ -263,6 +273,34 @@ function trp_reg_handle_install_form() {
 	exit;
 }
 add_action( 'admin_post_trp_reg_install_form', 'trp_reg_handle_install_form' );
+
+/**
+ * Edit Event form: an Online registration row with where it stands and a link.
+ *
+ * @param int   $id     Event (0 = new).
+ * @param array $values Form values.
+ */
+function trp_reg_event_form_row( $id, $values ) {
+	if ( ! trp_can( 'registrations', 'view' ) ) {
+		return;
+	}
+	?>
+	<tr><td colspan="2" style="padding-left:0;"><h2 style="margin:1em 0 0;"><?php esc_html_e( 'Online registration', 'troop_press' ); ?></h2></td></tr>
+	<tr>
+		<th scope="row"><?php esc_html_e( 'Registration', 'troop_press' ); ?></th>
+		<td>
+			<?php if ( ! $id ) : ?>
+				<p class="description"><?php esc_html_e( 'Save the event first, then set up registration here or on the event\'s page.', 'troop_press' ); ?></p>
+			<?php else : ?>
+				<?php $reg = trp_reg_get( $id ); ?>
+				<?php echo esc_html( trp_reg_status_text( $reg ) ); ?>
+				&nbsp;<a class="button button-secondary" href="<?php echo esc_url( trp_reg_admin_url( $id ) ); ?>"><?php echo esc_html( $reg['saved'] ? __( 'Registration settings', 'troop_press' ) : __( 'Set up registration', 'troop_press' ) ); ?></a>
+				<p class="description"><?php esc_html_e( 'Opens, closes, refund deadline, registrant types and prices, form sections. Update this form first if you changed anything above.', 'troop_press' ); ?></p>
+			<?php endif; ?>
+		</td>
+	</tr>
+	<?php
+}
 
 /**
  * The event page's Registration line (called from trp_ev_render_view()).

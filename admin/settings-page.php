@@ -324,6 +324,27 @@ function trp_settings_sanitize( $input ) {
 	$osp_rank          = isset( $input['osp_rank'] ) ? absint( $input['osp_rank'] ) : 5;
 	$clean['osp_rank'] = array_key_exists( $osp_rank, trp_ranks() ) ? $osp_rank : 5;
 
+	// Registration: shared logins (usernames; any not found are kept, with a warning) and the waitlist offer window.
+	if ( isset( $input['shared_logins'] ) ) {
+		$logins = array();
+		foreach ( preg_split( '/[\s,;]+/', strtolower( (string) $input['shared_logins'] ), -1, PREG_SPLIT_NO_EMPTY ) as $login ) {
+			$login = sanitize_user( $login, true );
+			if ( '' === $login ) {
+				continue;
+			}
+			if ( ! get_user_by( 'login', $login ) ) {
+				/* translators: %s: username */
+				add_settings_error( 'trp_settings', 'trp_shared_' . $login, sprintf( __( 'There is no user named "%s" (saved anyway).', 'troop_press' ), $login ), 'warning' );
+			}
+			$logins[] = $login;
+		}
+		$clean['shared_logins'] = mb_substr( implode( ', ', array_unique( $logins ) ), 0, 500 );
+	}
+	if ( isset( $input['reg_offer_hours'] ) ) {
+		$hours                    = absint( $input['reg_offer_hours'] );
+		$clean['reg_offer_hours'] = $hours >= 1 && $hours <= 168 ? $hours : 24;
+	}
+
 	// Expenses: WS Form IDs and the grub allowance per person.
 	foreach ( array( 'expense_form_scout', 'expense_form_adult' ) as $key ) {
 		if ( isset( $input[ $key ] ) ) {
@@ -426,6 +447,7 @@ function trp_settings_render_page() {
 				'activity'     => __( 'Scout activity', 'troop_press' ),
 				'new-scouts'   => __( 'New Scouts', 'troop_press' ),
 				'expenses'     => __( 'Expenses', 'troop_press' ),
+				'registration' => __( 'Registration', 'troop_press' ),
 				'emails'       => __( 'Emails', 'troop_press' ),
 				'shortcodes'   => __( 'Shortcodes', 'troop_press' ),
 			);
@@ -992,6 +1014,34 @@ function trp_settings_render_page() {
 					<th scope="row"><label for="trp-expense-grub-rate"><?php esc_html_e( 'Grub allowance', 'troop_press' ); ?></label></th>
 					<td>$<input type="number" min="1" max="999" step="0.01" class="small-text" id="trp-expense-grub-rate" name="trp_settings[expense_grub_rate]" value="<?php echo esc_attr( (string) $s['expense_grub_rate'] ); ?>"> <?php esc_html_e( 'per person', 'troop_press' ); ?>
 						<p class="description"><?php esc_html_e( 'Used for the grubmaster check: patrol members marked present at the campout times this amount.', 'troop_press' ); ?></p></td>
+				</tr>
+			</table>
+			</div>
+
+			<div class="trp-settings-panel" data-tab="registration">
+			<h2><?php esc_html_e( 'Event registration', 'troop_press' ); ?></h2>
+			<p class="description"><?php esc_html_e( 'Each event\'s registration (dates, types, prices) is set on the event: Events > the event > Registration.', 'troop_press' ); ?></p>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><label for="trp-shared-logins"><?php esc_html_e( 'Shared logins', 'troop_press' ); ?></label></th>
+					<td><input type="text" class="regular-text" id="trp-shared-logins" name="trp_settings[shared_logins]" value="<?php echo esc_attr( (string) $s['shared_logins'] ); ?>" placeholder="scout">
+						<p class="description"><?php esc_html_e( 'Usernames that many families sign in with (comma separated). WooCommerce treats them as guests: each browser gets its own cart, orders are guest orders, and nothing is saved to or filled in from the account.', 'troop_press' ); ?></p>
+						<?php
+						$found = array();
+						foreach ( trp_wc_shared_logins() as $login ) {
+							$found[] = get_user_by( 'login', $login ) ? $login : sprintf( /* translators: %s: username */ __( '%s (no such user)', 'troop_press' ), $login );
+						}
+						if ( $found ) {
+							/* translators: %s: usernames */
+							echo '<p class="description">' . esc_html( sprintf( __( 'Now: %s', 'troop_press' ), implode( ', ', $found ) ) ) . '</p>';
+						}
+						?>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-reg-offer-hours"><?php esc_html_e( 'Waitlist offers', 'troop_press' ); ?></label></th>
+					<td><input type="number" min="1" max="168" class="small-text" id="trp-reg-offer-hours" name="trp_settings[reg_offer_hours]" value="<?php echo esc_attr( (string) $s['reg_offer_hours'] ); ?>"> <?php esc_html_e( 'hours', 'troop_press' ); ?>
+						<p class="description"><?php esc_html_e( 'How long someone offered a seat from the waitlist has to pay before it goes to the next person.', 'troop_press' ); ?></p></td>
 				</tr>
 			</table>
 			</div>

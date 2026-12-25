@@ -15,9 +15,66 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/** @return int The master form's WS Form id (Settings: reg_form_id). */
+/**
+ * The master form's WS Form id. Kept in its own option (trp_reg_form_id):
+ * the trp_settings option is rebuilt by the Settings page's sanitizer, which
+ * drops keys it does not know (0.4.33; 0.4.32 kept it there and lost it).
+ *
+ * @return int
+ */
 function trp_reg_form_id() {
-	return (int) trp_get_setting( 'reg_form_id' );
+	static $looked = false;
+	$id = (int) get_option( 'trp_reg_form_id', 0 );
+	// if ( ! $id ) {
+	// 	$id = (int) trp_get_setting( 'reg_form_id' ); // Never survived a save on a real site (0.4.32).
+	// }
+	// None remembered: use an installed copy (once per request).
+	if ( ! $id && ! $looked ) {
+		$looked = true;
+		$found  = trp_reg_form_installed_ids();
+		if ( $found ) {
+			update_option( 'trp_reg_form_id', $found[0], false );
+			$id = $found[0];
+		}
+	}
+	return $id;
+}
+
+/** The label the master form is installed with (and found by). */
+const TRP_REG_FORM_LABEL = 'Event Registration (TroopPress)';
+
+/**
+ * Installed copies of the master form (not in the trash), newest first.
+ *
+ * @return int[] WS Form ids.
+ */
+function trp_reg_form_installed_ids() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'wsf_form';
+	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return array();
+	}
+	return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$table} WHERE label = %s AND status <> 'trash' ORDER BY id DESC", TRP_REG_FORM_LABEL ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+}
+
+/**
+ * Is the remembered form there? If not, adopt an installed copy (the
+ * newest) so the form is never installed twice.
+ *
+ * @return int Form id, 0 if none installed.
+ */
+function trp_reg_form_ensure() {
+	global $wpdb;
+	$fid = (int) get_option( 'trp_reg_form_id', 0 );
+	if ( $fid && $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$wpdb->prefix}wsf_form WHERE id = %d AND status <> 'trash'", $fid ) ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return $fid;
+	}
+	$found = trp_reg_form_installed_ids();
+	if ( $found ) {
+		update_option( 'trp_reg_form_id', $found[0], false );
+		return $found[0];
+	}
+	return 0;
 }
 
 /**
@@ -30,6 +87,13 @@ function trp_reg_form_id() {
 function trp_reg_form_install( $replace_id = 0 ) {
 	if ( ! class_exists( 'WS_Form_Form' ) || ! class_exists( 'WS_Form_Common' ) ) {
 		return new WP_Error( 'wsform', __( 'WS Form is not active.', 'troop_press' ) );
+	}
+	// Already installed? Use it rather than making another.
+	if ( ! $replace_id ) {
+		$have = trp_reg_form_ensure();
+		if ( $have ) {
+			return $have;
+		}
 	}
 	$json = file_get_contents( __DIR__ . '/forms/event-registration.json' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 	try {
@@ -51,9 +115,10 @@ function trp_reg_form_install( $replace_id = 0 ) {
 	} catch ( Exception $e ) {
 		return new WP_Error( 'wsform', $e->getMessage() );
 	}
-	$settings                = trp_get_settings();
-	$settings['reg_form_id'] = (int) $form->id;
-	update_option( 'trp_settings', $settings );
+	// $settings                = trp_get_settings();
+	// $settings['reg_form_id'] = (int) $form->id;
+	// update_option( 'trp_settings', $settings ); // Lost to the Settings sanitizer (0.4.32).
+	update_option( 'trp_reg_form_id', (int) $form->id, false );
 	return (int) $form->id;
 }
 

@@ -31,6 +31,7 @@ function trp_ev_register_entity( $entities ) {
 		// Copy: Add form pre-filled from another event, these left blank (admin.php).
 		'copy_blank'  => array( 'start_date', 'end_date', 'reg_link', 'leader' ),
 		'on_copy'     => 'trp_ev_on_copy',
+		'form_rows'   => 'trp_reg_event_form_row', // Online registration link (admin/registration.php).
 		'fields'      => array(
 			'type'             => array(
 				'label'    => __( 'Type', 'troop_press' ),
@@ -97,9 +98,10 @@ function trp_ev_register_entity( $entities ) {
 				'description' => __( 'Shown on the event page (logged-in visitors). HTML is allowed: links, lists, bold, headings. Blank lines start new paragraphs.', 'troop_press' ),
 			),
 			'reg_link'         => array(
-				'label' => __( 'Registration link', 'troop_press' ),
-				'type'  => 'text',
-				'max'   => 255,
+				'label'       => __( 'Registration link', 'troop_press' ),
+				'type'        => 'text',
+				'max'         => 255,
+				'description' => __( 'Optional: a registration page somewhere else (e.g. Doubleknot). For registering on this site, use Online registration at the bottom of this form.', 'troop_press' ),
 			),
 			'active_eligible'  => array(
 				'label'       => __( 'Counts toward active participation', 'troop_press' ),
