@@ -279,6 +279,8 @@ $person = array(
 			'radio_field_value' => '0',
 		)
 	),
+	// The types' (and add-ons') descriptions, above the choices; TroopPress fills it in, or leaves it out (0.4.39).
+	f( 1009, 'About the choices', 'texteditor', 'trp-type-info', array( 'label_render' => '', 'text_editor' => '<p>TroopPress fills in the descriptions.</p>' ) ),
 	// Rows: Label, Value (TroopPress option id), Price, For (Scout|Adult). Filled per event; this row is only a sample.
 	f(
 		1006,

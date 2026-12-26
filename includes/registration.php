@@ -63,7 +63,7 @@ function trp_create_reg_tables( $charset ) {
   event_id bigint(20) unsigned NOT NULL,
   kind varchar(20) NOT NULL DEFAULT 'type',
   label varchar(100) NOT NULL,
-  description varchar(255) DEFAULT NULL,
+  description text DEFAULT NULL,
   who varchar(10) NOT NULL DEFAULT 'any',
   price decimal(8,2) NOT NULL DEFAULT 0,
   capacity int(10) unsigned DEFAULT NULL,
@@ -491,7 +491,7 @@ function trp_reg_save( $event_id, $data, $options ) {
 			'event_id'   => (int) $event_id,
 			'kind'         => isset( $o['kind'], $kinds[ $o['kind'] ] ) ? $o['kind'] : 'type',
 			'label'        => $label,
-			'description'  => isset( $o['description'] ) && '' !== trim( (string) $o['description'] ) ? mb_substr( sanitize_text_field( $o['description'] ), 0, 255 ) : null,
+			'description'  => isset( $o['description'] ) && '' !== trim( (string) $o['description'] ) ? mb_substr( wp_kses_post( $o['description'] ), 0, 2000 ) : null, // HTML, shown above the choices (0.4.39; 255 characters of text before).
 			'who'          => isset( $o['who'], $whos[ $o['who'] ] ) ? $o['who'] : 'any',
 			'price'        => round( max( 0, (float) preg_replace( '/[^0-9.\-]/', '', (string) ( $o['price'] ?? '0' ) ) ), 2 ),
 			'capacity'     => $num( $o['capacity'] ?? null ),

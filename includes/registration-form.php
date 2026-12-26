@@ -258,13 +258,55 @@ function trp_reg_form_option_rows( $options, $reg = null ) {
 			$price = (float) $o['price'] + $grub;
 			// $label = $o['label'] . ' ($' . number_format( $price, 2 ) . ')'; (before 0.4.38)
 			$label = $o['label'] . ' ($' . number_format( $price, 2 ) . ( $grub > 0 ? sprintf( /* translators: %s: amount */ __( ', includes $%s grub', 'troop_press' ), number_format( $grub, 2 ) ) : '' ) . ')';
-			if ( ! empty( $o['description'] ) ) {
-				$label .= ' — ' . $o['description'];
-			}
+			// if ( ! empty( $o['description'] ) ) {
+			// 	$label .= ' — ' . $o['description']; (0.4.38; 0.4.39: descriptions are shown above the choices, trp_reg_form_options_info())
+			// }
 			$rows[] = array( $label, (string) (int) $o['id'], (string) $price, $who );
 		}
 	}
 	return $rows;
+}
+
+/**
+ * The choices' descriptions, above them (0.4.39): each type (and add-on) with
+ * a description, its name and price, then the description (HTML).
+ *
+ * @param array[] $types  Registrant types.
+ * @param array[] $addons Add-ons.
+ * @param array   $reg    Event settings (grub).
+ * @return string HTML ('' when none has a description).
+ */
+function trp_reg_form_options_info( $types, $addons, $reg ) {
+	$who_note = array(
+		'youth' => __( 'scouts', 'troop_press' ),
+		'adult' => __( 'adults', 'troop_press' ),
+	);
+	$block    = function ( $options, $grub ) use ( $reg, $who_note ) {
+		$html = '';
+		foreach ( $options as $o ) {
+			if ( '' === trim( wp_strip_all_tags( (string) $o['description'] ) ) ) {
+				continue;
+			}
+			$prices = array();
+			foreach ( 'any' === $o['who'] ? array( 'youth', 'adult' ) : array( $o['who'] ) as $w ) {
+				$prices[ $w ] = (float) $o['price'] + ( $grub ? trp_reg_grub_for( $reg, $w ) : 0 );
+			}
+			$prices = array_unique( $prices );
+			$price  = 1 === count( $prices )
+				? '$' . number_format( reset( $prices ), 2 )
+				: sprintf( /* translators: 1: scout price, 2: adult price */ __( 'scouts $%1$s, adults $%2$s', 'troop_press' ), number_format( $prices['youth'], 2 ), number_format( $prices['adult'], 2 ) );
+			$for    = isset( $who_note[ $o['who'] ] ) ? ' · ' . sprintf( /* translators: %s: scouts or adults */ __( 'for %s', 'troop_press' ), $who_note[ $o['who'] ] ) : '';
+			$html  .= '<div class="trp-opt-info"><p class="trp-opt-name"><strong>' . esc_html( $o['label'] ) . '</strong> <span>(' . esc_html( $price . $for ) . ')</span></p>'
+				. '<div class="trp-opt-desc">' . wpautop( wp_kses_post( (string) $o['description'] ) ) . '</div></div>';
+		}
+		return $html;
+	};
+	$html = $block( $types, true );
+	$more = $block( $addons, false );
+	if ( '' !== $more ) {
+		$html .= '<p class="trp-opt-head"><strong>' . esc_html__( 'Extras', 'troop_press' ) . '</strong></p>' . $more;
+	}
+	return $html;
 }
 
 /**
@@ -434,6 +476,15 @@ function trp_reg_form_pre_render( $form, $preview = false ) {
 		)
 	);
 	$drop = array();
+	// Descriptions above the choices (0.4.39); left out when there are none.
+	if ( isset( $fields['trp-type-info'] ) ) {
+		$info = trp_reg_form_options_info( $types, $addons, $reg );
+		if ( '' === $info ) {
+			$drop[] = 'trp-type-info';
+		} else {
+			$fields['trp-type-info']->meta->text_editor = $info;
+		}
+	}
 	if ( isset( $fields['trp-addons'] ) ) {
 		if ( $addons ) {
 			trp_reg_form_set_rows( $fields['trp-addons'], 'data_grid_checkbox_price', trp_reg_form_option_rows( $addons ) );

@@ -368,7 +368,7 @@ function trp_settings_sanitize( $input ) {
 			$saved[] = array(
 				'kind'        => 'addon' === ( $o['kind'] ?? '' ) ? 'addon' : 'type',
 				'label'       => $label,
-				'description' => mb_substr( sanitize_text_field( (string) ( $o['description'] ?? '' ) ), 0, 255 ),
+				'description' => mb_substr( wp_kses_post( (string) ( $o['description'] ?? '' ) ), 0, 2000 ), // HTML (0.4.39).
 				'who'         => isset( trp_reg_option_who()[ $o['who'] ?? '' ] ) ? $o['who'] : 'any',
 				'price'       => round( max( 0, (float) preg_replace( '/[^0-9.]/', '', (string) ( $o['price'] ?? '0' ) ) ), 2 ),
 			);
@@ -1137,7 +1137,7 @@ function trp_settings_render_page() {
 							<?php endforeach; ?>
 						</select></td>
 						<td><input type="text" maxlength="100" name="<?php echo esc_attr( $n ); ?>[label]" value="<?php echo esc_attr( $o['label'] ); ?>"></td>
-						<td><input type="text" maxlength="255" class="regular-text" name="<?php echo esc_attr( $n ); ?>[description]" value="<?php echo esc_attr( $o['description'] ); ?>"></td>
+						<td><textarea maxlength="2000" rows="4" style="width:100%;min-width:280px" name="<?php echo esc_attr( $n ); ?>[description]"><?php echo esc_textarea( $o['description'] ); ?></textarea></td>
 						<td><select name="<?php echo esc_attr( $n ); ?>[who]">
 							<?php foreach ( trp_reg_option_who() as $w => $wl ) : ?>
 								<option value="<?php echo esc_attr( $w ); ?>" <?php selected( $o['who'], $w ); ?>><?php echo esc_html( $wl ); ?></option>

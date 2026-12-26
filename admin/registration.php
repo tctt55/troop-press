@@ -209,7 +209,7 @@ function trp_reg_admin_render() {
 						</select>
 					</td>
 					<td><input type="text" maxlength="100" name="opt[<?php echo (int) $i; ?>][label]" value="<?php echo esc_attr( $o['label'] ?? '' ); ?>"></td>
-					<td><input type="text" maxlength="255" name="opt[<?php echo (int) $i; ?>][description]" value="<?php echo esc_attr( (string) ( $o['description'] ?? '' ) ); ?>" placeholder="<?php esc_attr_e( 'Shown under the choice', 'troop_press' ); ?>"></td>
+					<td><textarea maxlength="2000" rows="4" style="width:100%;min-width:260px" name="opt[<?php echo (int) $i; ?>][description]" placeholder="<?php esc_attr_e( 'Shown above the choices. HTML is OK: <strong>, <br>, <a href>...', 'troop_press' ); ?>"><?php echo esc_textarea( (string) ( $o['description'] ?? '' ) ); ?></textarea></td>
 					<td>
 						<select name="opt[<?php echo (int) $i; ?>][who]">
 							<?php foreach ( $whos as $w => $wl ) : ?>

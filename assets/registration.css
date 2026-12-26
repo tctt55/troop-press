@@ -121,3 +121,20 @@
 	max-height: 24em;
 	overflow-y: auto;
 }
+/* The choices' descriptions, above them (0.4.39). */
+.trp-reg-page .trp-opt-info {
+	border-left: 3px solid #c3c4c7;
+	padding: .1em 0 .1em .9em;
+	margin: 0 0 1em;
+}
+.trp-reg-page .trp-opt-info p {
+	margin: 0 0 .4em;
+}
+.trp-reg-page .trp-opt-name span {
+	color: #50575e;
+}
+.trp-reg-page .trp-opt-desc {
+	font-size: .95em;
+	line-height: 1.5;
+	color: #3c434a;
+}
