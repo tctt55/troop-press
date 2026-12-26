@@ -99,3 +99,25 @@
 	border: 1px solid #8c8f94;
 	font-size: 1rem;
 }
+
+/* Policies (code of conduct, cancellation) in a box that opens (0.4.38). */
+.trp-reg-page details.trp-policy {
+	border: 1px solid #c3c4c7;
+	border-radius: 4px;
+	background: #f6f7f7;
+	margin: 0 0 1em;
+}
+.trp-reg-page details.trp-policy > summary {
+	cursor: pointer;
+	padding: .75em 1em;
+	font-weight: 600;
+	color: #1e1e1e;
+}
+.trp-reg-page details.trp-policy[open] > summary {
+	border-bottom: 1px solid #dcdcde;
+}
+.trp-reg-page .trp-policy-body {
+	padding: .25em 1em 1em;
+	max-height: 24em;
+	overflow-y: auto;
+}

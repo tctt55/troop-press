@@ -94,6 +94,25 @@ function trp_settings_defaults() {
 		'reg_offer_hours'          => 24, // A seat offered from the waitlist is held this long for payment.
 		// 'reg_form_id'              => 0, // Now its own option, trp_reg_form_id: the Settings sanitizer dropped it (0.4.33).
 		'shared_logins'            => 'scout', // Accounts many families share: WooCommerce treats them as guests (includes/woo-shared-login.php).
+		// Grub (0.4.38): charged per person on events that charge grub; bringing
+		// some or all of their own food (with a dietary restriction) subtracts.
+		'reg_grub_scout'           => 20,
+		'reg_grub_adult'           => 25,
+		'reg_grub_some'            => 10,
+		'reg_grub_all'             => 20,
+		'reg_dietary_choices'      => "None\nLactose intolerant\nVegetarian\nVegan\nOther (explain below)",
+		'reg_saved_options'        => array(), // Registrant types and add-ons to add to events: kind, label, description, who, price.
+		// Shown on the registration form ({event}, {full_refund_by}, {cancel_by} are filled in).
+		'reg_med_policy'           => '<p>If your scout requires medication, you must send that medicine with their <strong>NAME</strong>, <strong>MEDICATION NAME</strong> and <strong>DOSAGE</strong> clearly marked.</p>',
+		'reg_conduct'              => '<p>Paste the troop\'s Code of Camping Conduct here (Settings &gt; Registration).</p>',
+		'reg_cancel_policy'        => '<p>Refunds are available for most campouts if requested in a timely manner. Campout costs are typically divided into the following categories:</p>'
+			. '<ul><li>Base registration and activity fee</li><li>Food (a.k.a. grub) costs</li><li>Transportation costs (if applicable)</li></ul>'
+			. '<p><strong>Full refund (all costs):</strong> until {full_refund_by}.</p>'
+			. '<p><strong>After that:</strong></p><ul><li>Food costs: not refundable, because food is bought in advance.</li>'
+			. '<li>Transportation costs: refunds are not guaranteed, but may be given if a replacement is found from the waitlist.</li>'
+			. '<li>Base and activity fees: may be refunded at the unit\'s discretion, depending on commitments made.</li></ul>'
+			. '<p>Campouts with outside per-person registration fees (Camporee, Trail to Troop, etc.) may have stricter cancellation policies.</p>'
+			. '<p><strong>No refunds after {cancel_by}.</strong></p>',
 
 		// Expenses dashboard (includes/expenses.php).
 		'expense_form_scout'       => 39, // WS Form "Grubmaster / Quartermaster / Other Expense Submission".

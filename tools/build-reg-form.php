@@ -206,6 +206,29 @@ function show_when( $label, $field, $rows, $targets, $logic = 'checked' ) {
  * @param int[]  $targets Fields shown (hidden otherwise).
  * @return array Data grid row data.
  */
+/**
+ * A conditional: show $targets while any of several checkbox fields has one
+ * of its rows checked (0.4.38; TroopPress rewrites it per event).
+ *
+ * @param string $label   Name in the Conditional list.
+ * @param array  $tests   field id => row ids.
+ * @param int[]  $targets Fields shown (hidden otherwise).
+ * @return array Data grid row data.
+ */
+function show_when_any( $label, $tests, $targets ) {
+	$cond = null;
+	foreach ( $tests as $field => $rows ) {
+		list( , $json ) = show_when( $label, $field, $rows, $targets );
+		$one            = json_decode( $json, true );
+		if ( null === $cond ) {
+			$cond = $one;
+		} else {
+			$cond['if'][] = $one['if'][0];
+		}
+	}
+	return array( $label, json_encode( $cond ) );
+}
+
 function show_when_value( $label, $field, $value, $targets ) {
 	list( $l, $json ) = show_when( $label, $field, array( 0 ), $targets, 'selected_value_equals' );
 	$cond = json_decode( $json, true );
@@ -264,7 +287,7 @@ $person = array(
 		'trp-type',
 		array(
 			'required'                        => 'on',
-			'help'                            => 'Shown once you choose scout or adult.',
+			// 'help'                            => 'Shown once you choose scout or adult.', (removed 0.4.38)
 			'data_grid_radio_price'           => g( array( 'Label', 'Value', 'Price', 'For' ), array( array( 'Patrol Camping ($20.00)', '0', '20', 'Scout' ) ), 'Radios' ),
 			'radio_price_field_label'         => '0',
 			'radio_price_field_value'         => '1',
@@ -333,7 +356,44 @@ $arrival = array(
 // ----- Dietary -----
 $sort    = 0;
 $dietary = array(
-	f( 1020, 'Dietary restrictions or food allergies', 'textarea', 'trp-dietary', array( 'help' => 'Leave blank if none.' ) ),
+	// f( 1020, 'Dietary restrictions or food allergies', 'textarea', 'trp-dietary', array( 'help' => 'Leave blank if none.' ) ), (before 0.4.38)
+	// Checkboxes; TroopPress fills the rows from Settings > Registration (the first is "None").
+	f(
+		1020,
+		'Does this person have any dietary restrictions?',
+		'checkbox',
+		'trp-dietary',
+		array(
+			'checkbox_min'         => '1', // Tick at least one ("None" counts).
+			'help'                 => 'The grubmaster will do their best to accommodate dietary restrictions, but they may be asked to bring their own food.',
+			'data_grid_checkbox'   => g( array( 'Label' ), array( array( 'None' ), array( 'Lactose intolerant' ), array( 'Vegetarian' ), array( 'Vegan' ), array( 'Other (explain below)' ) ), 'Checkboxes' ),
+			'checkbox_field_label' => '0',
+			'checkbox_field_value' => '0',
+		)
+	),
+	// Shown with a restriction on events that charge grub. Rows: Label, Value, Price (TroopPress fills in the amounts from Settings).
+	f(
+		1021,
+		'Will they bring some or all of their own food?',
+		'price_select',
+		'trp-own-food',
+		array(
+			'hidden'                   => 'on',
+			'required'                 => 'on',
+			'placeholder_row'          => 'Select...',
+			'data_grid_select_price'   => g(
+				array( 'Label', 'Value', 'Price' ),
+				array(
+					array( 'All of their food (-$20.00)', 'all', '-20' ),
+					array( 'Some of their food (-$10.00)', 'some', '-10' ),
+					array( 'I have coordinated with the grubmaster and will have sufficient food', 'coordinated', '0' ),
+				)
+			),
+			'select_price_field_label' => '0',
+			'select_price_field_value' => '1',
+			'select_price_field_price' => '2',
+		)
+	),
 );
 
 // ----- Medical -----
@@ -360,9 +420,12 @@ $medical = array(
 			'checkbox_field_value' => '0',
 		)
 	),
+	// The policy's wording is in Settings > Registration (0.4.38).
+	f( 1029, 'Medication policy', 'texteditor', 'trp-med-policy-text', array( 'hidden' => 'on', 'text_editor' => '<p>TroopPress fills in the medication policy.</p>' ) ),
 	f(
 		1026,
-		'Medication policy: if a scout needs daily medication, send it with their NAME, the MEDICATION NAME and the DOSAGE clearly marked.',
+		// 'Medication policy: if a scout needs daily medication, send it with their NAME, the MEDICATION NAME and the DOSAGE clearly marked.', (before 0.4.38)
+		'Medication policy',
 		'checkbox',
 		'trp-med-policy',
 		array(
@@ -372,8 +435,14 @@ $medical = array(
 			'checkbox_field_value' => '0',
 		)
 	),
-	f( 1027, 'Please explain the conditions, medications or allergies', 'textarea', 'trp-med-details', array( 'hidden' => 'on', 'required' => 'on' ) ),
+	// f( 1027, 'Please explain the conditions, medications or allergies', ... ) moved to its own section below (0.4.38).
 	f( 1028, 'Do they carry an EpiPen?', 'radio', 'trp-epipen', array( 'hidden' => 'on', 'data_grid_radio' => $yes_no, 'radio_field_label' => '0', 'radio_field_value' => '0' ) ),
+);
+
+// ----- Details: one box for dietary and medical answers (0.4.38) -----
+$sort    = 0;
+$details = array(
+	f( 1027, 'You answered that this person has a medical condition, medication, allergy or dietary restriction. Please explain.', 'textarea', 'trp-med-details', array( 'hidden' => 'on', 'required' => 'on' ) ),
 );
 
 // ----- Adult registration -----
@@ -396,12 +465,15 @@ $adult = array(
 // ----- Code of conduct -----
 $sort    = 0;
 $conduct = array(
+	// The code itself, from Settings > Registration, in a box that opens (0.4.38).
+	f( 1036, 'Code of Camping Conduct', 'texteditor', 'trp-conduct-text', array( 'label_render' => '', 'text_editor' => '<p>TroopPress fills in the Code of Camping Conduct.</p>' ) ),
 	f(
 		1035,
 		'Code of Camping Conduct',
 		'checkbox',
 		'trp-conduct',
 		array(
+			'label_render'         => '', // The section's heading says it (0.4.38).
 			'data_grid_checkbox'   => g_required( g( array( 'Label' ), array( array( 'We have read and agree to the Code of Camping Conduct' ) ), 'Checkboxes' ) ),
 			'checkbox_field_label' => '0',
 			'checkbox_field_value' => '0',
@@ -412,7 +484,8 @@ $conduct = array(
 // ----- Cancellation -----
 $sort   = 0;
 $cancel = array(
-	f( 1040, 'Cancellation policy', 'texteditor', 'trp-cancel-text', array( 'text_editor' => '<p>TroopPress fills in this event\'s cancellation deadline.</p>' ) ),
+	// f( 1040, 'Cancellation policy', 'texteditor', 'trp-cancel-text', array( 'text_editor' => '<p>TroopPress fills in this event\'s cancellation deadline.</p>' ) ), (before 0.4.38)
+	f( 1040, 'Cancellation policy', 'texteditor', 'trp-cancel-text', array( 'label_render' => '', 'text_editor' => '<p>TroopPress fills in the cancellation and refund policy.</p>' ) ),
 	f(
 		1041,
 		'Cancellation',
@@ -441,10 +514,11 @@ $sections = array(
 	s( 103, 'Arrival', 'trp-sec-arrival', $arrival, 3 ),
 	s( 104, 'Dietary needs', 'trp-sec-dietary', $dietary, 4 ),
 	s( 105, 'Medical', 'trp-sec-medical', $medical, 5 ),
-	s( 106, 'Adult registration', 'trp-sec-adult_reg', $adult, 6 ),
-	s( 107, 'Code of Camping Conduct', 'trp-sec-conduct', $conduct, 7 ),
-	s( 108, 'Cancellation policy', 'trp-sec-cancellation', $cancel, 8 ),
-	s( 109, '', 'trp-sec-cart', $cart, 9 ),
+	s( 110, '', 'trp-sec-details', $details, 6 ), // Kept when the event asks dietary or medical questions.
+	s( 106, 'Adult registration', 'trp-sec-adult_reg', $adult, 7 ),
+	s( 107, 'Code of Camping Conduct', 'trp-sec-conduct', $conduct, 8 ),
+	s( 108, 'Cancellation policy', 'trp-sec-cancellation', $cancel, 9 ),
+	s( 109, '', 'trp-sec-cart', $cart, 10 ),
 );
 
 $conditional = g(
@@ -453,8 +527,12 @@ $conditional = g(
 		show_when( 'Adult questions', 1005, array( 2 ), array( 1008, 1010, 1030 ) ),
 		show_when( 'Scout driver', 1005, array( 1 ), array( 1011 ) ),
 		show_when( 'Driver not going', 1011, array( 2 ), array( 1012 ) ),
-		show_when( 'Medication policy', 1025, array( 2, 3 ), array( 1026 ) ),
-		show_when( 'Medical details', 1025, array( 2, 3, 4, 5 ), array( 1027 ) ),
+		// show_when( 'Medication policy', 1025, array( 2, 3 ), array( 1026 ) ), (0.4.38: and its text)
+		show_when( 'Medication policy', 1025, array( 2, 3 ), array( 1029, 1026 ) ),
+		// show_when( 'Medical details', 1025, array( 2, 3, 4, 5 ), array( 1027 ) ), (0.4.38: dietary too)
+		// TroopPress rewrites these two for each event (the dietary rows come from Settings).
+		show_when_any( 'Details', array( 1025 => array( 2, 3, 4, 5 ), 1020 => array( 2, 3, 4, 5 ) ), array( 1027 ) ),
+		show_when( 'Own food', 1020, array( 2, 3, 4, 5 ), array( 1021 ) ),
 		show_when( 'EpiPen', 1025, array( 4 ), array( 1028 ) ),
 		show_when_value( 'Guest details', 1060, 'other', array( 1061, 1062 ) ),
 	),

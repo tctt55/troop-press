@@ -43,7 +43,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.33.0' ); // 1.33.0: trp_patrol_terms (patrols active by term).
 // define( 'TRP_DB_VERSION', '1.34.0' ); // 1.34.0: trp_applications.assigned_position_id (Assigned to another position).
 // define( 'TRP_DB_VERSION', '1.35.0' ); // 1.35.0: trp_reg_events, trp_reg_options (event registration settings).
-define( 'TRP_DB_VERSION', '1.36.0' ); // 1.36.0: trp_reg_people (registrations); trp_roster.family_id (families).
+// define( 'TRP_DB_VERSION', '1.36.0' ); // 1.36.0: trp_reg_people (registrations); trp_roster.family_id (families).
+define( 'TRP_DB_VERSION', '1.37.0' ); // 1.37.0: trp_reg_options.description; trp_reg_events.full_refund_by, grub.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).

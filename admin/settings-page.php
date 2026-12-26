@@ -344,6 +344,42 @@ function trp_settings_sanitize( $input ) {
 		$hours                    = absint( $input['reg_offer_hours'] );
 		$clean['reg_offer_hours'] = $hours >= 1 && $hours <= 168 ? $hours : 24;
 	}
+	// Registration (0.4.38): grub prices, dietary choices, saved types, policy texts.
+	foreach ( array( 'reg_grub_scout', 'reg_grub_adult', 'reg_grub_some', 'reg_grub_all' ) as $key ) {
+		if ( isset( $input[ $key ] ) ) {
+			$amount        = round( (float) preg_replace( '/[^0-9.]/', '', (string) $input[ $key ] ), 2 );
+			$clean[ $key ] = $amount >= 0 && $amount < 1000 ? $amount : 0;
+		}
+	}
+	if ( isset( $input['reg_dietary_choices'] ) ) {
+		$lines = array_slice( array_values( array_filter( array_map( 'trim', array_map( 'sanitize_text_field', preg_split( '/\R/', (string) $input['reg_dietary_choices'] ) ) ), 'strlen' ) ), 0, 15 );
+		if ( $lines && trp_reg_is_restriction( $lines[0] ) ) {
+			array_unshift( $lines, 'None' ); // The first choice is always "no restriction".
+		}
+		$clean['reg_dietary_choices'] = implode( "\n", $lines ? $lines : array( 'None' ) );
+	}
+	if ( isset( $input['reg_saved_options'] ) && is_array( $input['reg_saved_options'] ) ) {
+		$saved = array();
+		foreach ( $input['reg_saved_options'] as $o ) {
+			$label = is_array( $o ) && isset( $o['label'] ) ? mb_substr( sanitize_text_field( $o['label'] ), 0, 100 ) : '';
+			if ( '' === $label ) {
+				continue; // A blank name removes the row.
+			}
+			$saved[] = array(
+				'kind'        => 'addon' === ( $o['kind'] ?? '' ) ? 'addon' : 'type',
+				'label'       => $label,
+				'description' => mb_substr( sanitize_text_field( (string) ( $o['description'] ?? '' ) ), 0, 255 ),
+				'who'         => isset( trp_reg_option_who()[ $o['who'] ?? '' ] ) ? $o['who'] : 'any',
+				'price'       => round( max( 0, (float) preg_replace( '/[^0-9.]/', '', (string) ( $o['price'] ?? '0' ) ) ), 2 ),
+			);
+		}
+		$clean['reg_saved_options'] = array_slice( $saved, 0, 50 );
+	}
+	foreach ( array( 'reg_med_policy', 'reg_conduct', 'reg_cancel_policy' ) as $key ) {
+		if ( isset( $input[ $key ] ) ) {
+			$clean[ $key ] = wp_kses_post( (string) $input[ $key ] );
+		}
+	}
 
 	// Expenses: WS Form IDs and the grub allowance per person.
 	foreach ( array( 'expense_form_scout', 'expense_form_adult' ) as $key ) {
@@ -1044,6 +1080,99 @@ function trp_settings_render_page() {
 						<p class="description"><?php esc_html_e( 'How long someone offered a seat from the waitlist has to pay before it goes to the next person.', 'troop_press' ); ?></p></td>
 				</tr>
 			</table>
+
+			<h2><?php esc_html_e( 'Grub', 'troop_press' ); ?></h2>
+			<p class="description"><?php esc_html_e( 'Added to each person\'s registration on events that charge grub (ticked on the event). Bringing their own food is only offered to someone who ticks a dietary restriction.', 'troop_press' ); ?></p>
+			<table class="form-table" role="presentation">
+				<?php
+				$grub_rows = array(
+					'reg_grub_scout' => array( __( 'Scout grub', 'troop_press' ), __( 'per scout', 'troop_press' ) ),
+					'reg_grub_adult' => array( __( 'Adult grub', 'troop_press' ), __( 'per adult', 'troop_press' ) ),
+					'reg_grub_some'  => array( __( 'Partial dietary', 'troop_press' ), __( 'taken off when they bring some of their own food', 'troop_press' ) ),
+					'reg_grub_all'   => array( __( 'Full dietary', 'troop_press' ), __( 'taken off when they bring all of their own food', 'troop_press' ) ),
+				);
+				foreach ( $grub_rows as $key => $row ) :
+					?>
+					<tr>
+						<th scope="row"><label for="trp-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $row[0] ); ?></label></th>
+						<td>$<input type="number" min="0" max="999" step="0.01" class="small-text" id="trp-<?php echo esc_attr( $key ); ?>" name="trp_settings[<?php echo esc_attr( $key ); ?>]" value="<?php echo esc_attr( number_format( (float) $s[ $key ], 2, '.', '' ) ); ?>"> <?php echo esc_html( $row[1] ); ?></td>
+					</tr>
+				<?php endforeach; ?>
+				<tr>
+					<th scope="row"><label for="trp-reg-dietary"><?php esc_html_e( 'Dietary choices', 'troop_press' ); ?></label></th>
+					<td><textarea id="trp-reg-dietary" name="trp_settings[reg_dietary_choices]" rows="6" cols="40"><?php echo esc_textarea( (string) $s['reg_dietary_choices'] ); ?></textarea>
+						<p class="description"><?php esc_html_e( 'Checkboxes on the form, one per line. The first line is "None" (no restriction).', 'troop_press' ); ?></p></td>
+				</tr>
+			</table>
+
+			<h2><?php esc_html_e( 'Saved registrant types and add-ons', 'troop_press' ); ?></h2>
+			<p class="description"><?php esc_html_e( 'Programs (New Scout, Patrol Camping, RSP Backpacking...) and add-ons (transportation...) you use again and again. On an event\'s Registration page, pick them from "Add from saved list": they are copied to the event, where you can change them for that event. Prices here are before grub. Clear a name to remove a row.', 'troop_press' ); ?></p>
+			<table class="widefat striped" style="max-width:1000px">
+				<thead><tr>
+					<th><?php esc_html_e( 'Kind', 'troop_press' ); ?></th>
+					<th><?php esc_html_e( 'Name', 'troop_press' ); ?></th>
+					<th><?php esc_html_e( 'Description', 'troop_press' ); ?></th>
+					<th><?php esc_html_e( 'For', 'troop_press' ); ?></th>
+					<th><?php esc_html_e( 'Price ($)', 'troop_press' ); ?></th>
+				</tr></thead>
+				<tbody>
+				<?php
+				$saved_rows = trp_reg_saved_options();
+				for ( $i = 0; $i < 3; $i++ ) {
+					$saved_rows[] = array(
+						'kind'        => 'type',
+						'label'       => '',
+						'description' => '',
+						'who'         => 'any',
+						'price'       => '',
+					);
+				}
+				foreach ( $saved_rows as $i => $o ) :
+					$n = 'trp_settings[reg_saved_options][' . (int) $i . ']';
+					?>
+					<tr>
+						<td><select name="<?php echo esc_attr( $n ); ?>[kind]">
+							<?php foreach ( trp_reg_option_kinds() as $k => $kl ) : ?>
+								<option value="<?php echo esc_attr( $k ); ?>" <?php selected( $o['kind'], $k ); ?>><?php echo esc_html( $kl ); ?></option>
+							<?php endforeach; ?>
+						</select></td>
+						<td><input type="text" maxlength="100" name="<?php echo esc_attr( $n ); ?>[label]" value="<?php echo esc_attr( $o['label'] ); ?>"></td>
+						<td><input type="text" maxlength="255" class="regular-text" name="<?php echo esc_attr( $n ); ?>[description]" value="<?php echo esc_attr( $o['description'] ); ?>"></td>
+						<td><select name="<?php echo esc_attr( $n ); ?>[who]">
+							<?php foreach ( trp_reg_option_who() as $w => $wl ) : ?>
+								<option value="<?php echo esc_attr( $w ); ?>" <?php selected( $o['who'], $w ); ?>><?php echo esc_html( $wl ); ?></option>
+							<?php endforeach; ?>
+						</select></td>
+						<td><input type="text" inputmode="decimal" class="small-text" name="<?php echo esc_attr( $n ); ?>[price]" value="<?php echo esc_attr( '' === $o['label'] ? '' : number_format( (float) $o['price'], 2, '.', '' ) ); ?>"></td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+
+			<h2><?php esc_html_e( 'Shown on the registration form', 'troop_press' ); ?></h2>
+			<p class="description"><?php esc_html_e( 'In an event\'s form these are filled in: {event} (its name), {full_refund_by} and {cancel_by} (its refund deadlines). The code of conduct and cancellation policy show as boxes people can open, each with an "I agree" checkbox.', 'troop_press' ); ?></p>
+			<?php
+			$policy_editors = array(
+				'reg_conduct'       => __( 'Code of Camping Conduct', 'troop_press' ),
+				'reg_cancel_policy' => __( 'Cancellation and refund policy', 'troop_press' ),
+				'reg_med_policy'    => __( 'Medication policy (shown when someone ticks a medication)', 'troop_press' ),
+			);
+			foreach ( $policy_editors as $key => $label ) :
+				?>
+				<h3><?php echo esc_html( $label ); ?></h3>
+				<?php
+				wp_editor(
+					(string) $s[ $key ],
+					'trp_' . $key,
+					array(
+						'textarea_name' => 'trp_settings[' . $key . ']',
+						'textarea_rows' => 'reg_med_policy' === $key ? 4 : 10,
+						'media_buttons' => false,
+						'teeny'         => true,
+					)
+				);
+			endforeach;
+			?>
 			</div>
 
 			<div class="trp-settings-panel" data-tab="emails">

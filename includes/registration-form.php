@@ -237,10 +237,15 @@ function trp_reg_form_set_rows( $field, $grid, $rows ) {
  * Price rows for an event's options: Label, Value (option id), Price, For.
  * An option for anyone gets a row for scouts and one for adults.
  *
- * @param array[] $options Options of one kind.
+ * Registrant types on an event that charges grub include it in the price
+ * (scouts' or adults' grub, so each row is for one of them); a description
+ * follows the price (0.4.38).
+ *
+ * @param array[]    $options Options of one kind.
+ * @param array|null $reg     Event settings, for grub (types only).
  * @return array[]
  */
-function trp_reg_form_option_rows( $options ) {
+function trp_reg_form_option_rows( $options, $reg = null ) {
 	$for  = array(
 		'youth' => array( 'Scout' ),
 		'adult' => array( 'Adult' ),
@@ -248,13 +253,132 @@ function trp_reg_form_option_rows( $options ) {
 	);
 	$rows = array();
 	foreach ( $options as $o ) {
-		$price = (float) $o['price'];
-		$label = $o['label'] . ' ($' . number_format( $price, 2 ) . ')';
 		foreach ( $for[ $o['who'] ] ?? $for['any'] as $who ) {
+			$grub  = $reg && 'type' === $o['kind'] ? trp_reg_grub_for( $reg, 'Adult' === $who ? 'adult' : 'youth' ) : 0;
+			$price = (float) $o['price'] + $grub;
+			// $label = $o['label'] . ' ($' . number_format( $price, 2 ) . ')'; (before 0.4.38)
+			$label = $o['label'] . ' ($' . number_format( $price, 2 ) . ( $grub > 0 ? sprintf( /* translators: %s: amount */ __( ', includes $%s grub', 'troop_press' ), number_format( $grub, 2 ) ) : '' ) . ')';
+			if ( ! empty( $o['description'] ) ) {
+				$label .= ' — ' . $o['description'];
+			}
 			$rows[] = array( $label, (string) (int) $o['id'], (string) $price, $who );
 		}
 	}
 	return $rows;
+}
+
+/**
+ * A policy from Settings in a box that opens (<details>).
+ *
+ * @param string $summary What the box is ("Read the Code of Camping Conduct").
+ * @param string $html    Policy HTML.
+ * @return string
+ */
+function trp_reg_form_policy_box( $summary, $html ) {
+	return '<details class="trp-policy"><summary>' . esc_html( $summary ) . '</summary><div class="trp-policy-body">' . $html . '</div></details>';
+}
+
+/**
+ * Conditional data: show $targets while any of the fields has one of its rows
+ * checked (the same shape as tools/build-reg-form.php's show_when()).
+ *
+ * @param array $tests   field id => row ids (fields not in the form are skipped).
+ * @param int[] $targets Fields shown (hidden otherwise).
+ * @return string|null JSON, or null when nothing is tested.
+ */
+function trp_reg_form_cond_checked( $tests, $targets ) {
+	$if = array();
+	foreach ( $tests as $field => $rows ) {
+		$rows = array_values( array_map( 'strval', $rows ) );
+		if ( ! $rows ) {
+			continue;
+		}
+		$many = count( $rows ) > 1;
+		$if[] = array(
+			'conditions'     => array(
+				array_merge(
+					array(
+						'id'             => 1,
+						'object'         => 'field',
+						'object_id'      => (string) $field,
+						'object_row_id'  => $many ? $rows : $rows[0],
+						'logic'          => 'checked',
+						'value'          => '',
+						'case_sensitive' => true,
+						'logic_previous' => '||',
+					),
+					$many ? array( 'multiple' => true ) : array()
+				),
+			),
+			'logic_previous' => '||',
+		);
+	}
+	if ( ! $if ) {
+		return null;
+	}
+	$act = function ( $on ) use ( $targets ) {
+		$out = array();
+		foreach ( array_values( $targets ) as $i => $t ) {
+			$out[] = array(
+				'id'            => $i + 1,
+				'object'        => 'field',
+				'object_id'     => (string) $t,
+				'object_row_id' => '',
+				'action'        => 'visibility',
+				'value'         => $on ? '' : 'off',
+			);
+		}
+		return $out;
+	};
+	return wp_json_encode(
+		array(
+			'if'   => $if,
+			'then' => $act( true ),
+			'else' => $act( false ),
+		)
+	);
+}
+
+/**
+ * Replace (or, with null, remove) a conditional by its name.
+ *
+ * @param object      $form  Form object.
+ * @param string      $label Name in the Conditional list.
+ * @param string|null $json  Its data.
+ */
+function trp_reg_form_set_conditional( $form, $label, $json ) {
+	if ( ! isset( $form->meta->conditional->groups[0]->rows ) ) {
+		return;
+	}
+	$rows = array();
+	foreach ( (array) $form->meta->conditional->groups[0]->rows as $row ) {
+		if ( isset( $row->data[0] ) && $label === $row->data[0] ) {
+			if ( null === $json ) {
+				continue;
+			}
+			$row->data[1] = $json;
+		}
+		$rows[] = $row;
+	}
+	$form->meta->conditional->groups[0]->rows = $rows;
+}
+
+/**
+ * Field ids still in the form.
+ *
+ * @param object $form Form object.
+ * @return array id => true
+ */
+function trp_reg_form_present( $form ) {
+	$present = array();
+	foreach ( (array) $form->groups as $group ) {
+		foreach ( (array) $group->sections as $section ) {
+			foreach ( (array) $section->fields as $field ) {
+				$present[ (string) $field->id ] = true;
+			}
+		}
+	}
+	return $present;
 }
 
 /**
@@ -298,7 +422,8 @@ function trp_reg_form_pre_render( $form, $preview = false ) {
 		$fields['trp-event']->meta->default_value = (string) $event_id;
 	}
 	if ( isset( $fields['trp-type'] ) ) {
-		trp_reg_form_set_rows( $fields['trp-type'], 'data_grid_radio_price', trp_reg_form_option_rows( $types ) );
+		// trp_reg_form_set_rows( $fields['trp-type'], 'data_grid_radio_price', trp_reg_form_option_rows( $types ) ); (0.4.38: with grub)
+		trp_reg_form_set_rows( $fields['trp-type'], 'data_grid_radio_price', trp_reg_form_option_rows( $types, $reg ) );
 	}
 	$addons = array_values(
 		array_filter(
@@ -333,13 +458,61 @@ function trp_reg_form_pre_render( $form, $preview = false ) {
 		);
 	}
 	if ( isset( $fields['trp-cancel-text'] ) ) {
-		$fields['trp-cancel-text']->meta->text_editor = '<p>' . esc_html( trp_reg_cancel_text( $reg ) ) . '</p>';
+		// $fields['trp-cancel-text']->meta->text_editor = '<p>' . esc_html( trp_reg_cancel_text( $reg ) ) . '</p>'; (before 0.4.38)
+		$fields['trp-cancel-text']->meta->text_editor = trp_reg_form_policy_box( __( 'Read the cancellation and refund policy', 'troop_press' ), trp_reg_policy_html( 'reg_cancel_policy', $reg ) );
+	}
+	// Policies from Settings > Registration (0.4.38).
+	if ( isset( $fields['trp-conduct-text'] ) ) {
+		$fields['trp-conduct-text']->meta->text_editor = trp_reg_form_policy_box( __( 'Read the Code of Camping Conduct', 'troop_press' ), trp_reg_policy_html( 'reg_conduct', $reg ) );
+	}
+	if ( isset( $fields['trp-med-policy-text'] ) ) {
+		$fields['trp-med-policy-text']->meta->text_editor = trp_reg_policy_html( 'reg_med_policy', $reg );
+	}
+	// Dietary checkboxes from Settings; bringing their own food only on events that charge grub.
+	$diet_rows = array();
+	if ( isset( $fields['trp-dietary'] ) ) {
+		$choices = trp_reg_dietary_choices();
+		trp_reg_form_set_rows(
+			$fields['trp-dietary'],
+			'data_grid_checkbox',
+			array_map(
+				function ( $c ) {
+					return array( $c );
+				},
+				$choices
+			)
+		);
+		foreach ( $choices as $i => $c ) {
+			if ( trp_reg_is_restriction( $c ) ) {
+				$diet_rows[] = $i + 1; // Row ids are 1, 2, ... (trp_reg_form_rows()).
+			}
+		}
+	}
+	if ( isset( $fields['trp-own-food'] ) ) {
+		if ( trp_reg_charges_grub( $reg ) && $diet_rows ) {
+			$gp    = trp_reg_grub_prices();
+			$names = trp_reg_own_food_choices();
+			trp_reg_form_set_rows(
+				$fields['trp-own-food'],
+				'data_grid_select_price',
+				array(
+					array( $names['all'] . ' (-$' . number_format( $gp['all'], 2 ) . ')', 'all', (string) -$gp['all'] ),
+					array( $names['some'] . ' (-$' . number_format( $gp['some'], 2 ) . ')', 'some', (string) -$gp['some'] ),
+					array( $names['coordinated'], 'coordinated', '0' ),
+				)
+			);
+		} else {
+			$drop[] = 'trp-own-food';
+		}
 	}
 
 	// Sections: the event's, plus who's going and the cart (always).
 	$keep = array_merge( array( 'person', 'cart' ), (array) $reg['sections'] );
 	if ( ! $arrival ) {
 		$keep = array_diff( $keep, array( 'arrival' ) );
+	}
+	if ( array_intersect( array( 'dietary', 'medical' ), $keep ) ) {
+		$keep[] = 'details'; // The shared "please explain" box (0.4.38).
 	}
 	foreach ( $form->groups as $group ) {
 		$sections = array();
@@ -359,6 +532,31 @@ function trp_reg_form_pre_render( $form, $preview = false ) {
 			$sections[] = $section;
 		}
 		$group->sections = $sections;
+	}
+	// "Please explain" and "own food" follow the dietary rows from Settings
+	// and whichever of dietary / medical this event asks (0.4.38).
+	$present = trp_reg_form_present( $form );
+	$id      = function ( $mark ) use ( $fields, $present ) {
+		return isset( $fields[ $mark ] ) && isset( $present[ (string) $fields[ $mark ]->id ] ) ? (string) $fields[ $mark ]->id : '';
+	};
+	if ( $id( 'trp-med-details' ) ) {
+		$tests = array();
+		if ( $id( 'trp-medical' ) ) {
+			$med = array();
+			foreach ( (array) ( $fields['trp-medical']->meta->data_grid_checkbox->groups[0]->rows ?? array() ) as $row ) {
+				if ( ! preg_match( '/^\s*none\b/i', (string) ( $row->data[0] ?? '' ) ) ) {
+					$med[] = (int) $row->id;
+				}
+			}
+			$tests[ $id( 'trp-medical' ) ] = $med;
+		}
+		if ( $id( 'trp-dietary' ) ) {
+			$tests[ $id( 'trp-dietary' ) ] = $diet_rows;
+		}
+		trp_reg_form_set_conditional( $form, 'Details', trp_reg_form_cond_checked( $tests, array( $id( 'trp-med-details' ) ) ) );
+	}
+	if ( $id( 'trp-own-food' ) && $id( 'trp-dietary' ) ) {
+		trp_reg_form_set_conditional( $form, 'Own food', trp_reg_form_cond_checked( array( $id( 'trp-dietary' ) => $diet_rows ), array( $id( 'trp-own-food' ) ) ) );
 	}
 	trp_reg_form_prune_conditionals( $form );
 	return $form;

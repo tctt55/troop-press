@@ -46,6 +46,8 @@ function trp_create_reg_tables( $charset ) {
   opens_at datetime DEFAULT NULL,
   closes_at datetime DEFAULT NULL,
   cancel_by datetime DEFAULT NULL,
+  full_refund_by datetime DEFAULT NULL,
+  grub tinyint(1) DEFAULT NULL,
   capacity int(10) unsigned DEFAULT NULL,
   sections varchar(255) DEFAULT NULL,
   arrival_choices text DEFAULT NULL,
@@ -61,6 +63,7 @@ function trp_create_reg_tables( $charset ) {
   event_id bigint(20) unsigned NOT NULL,
   kind varchar(20) NOT NULL DEFAULT 'type',
   label varchar(100) NOT NULL,
+  description varchar(255) DEFAULT NULL,
   who varchar(10) NOT NULL DEFAULT 'any',
   price decimal(8,2) NOT NULL DEFAULT 0,
   capacity int(10) unsigned DEFAULT NULL,
@@ -134,37 +137,186 @@ function trp_reg_option_who() {
  * @return array[] kind, label, price
  */
 function trp_reg_default_options() {
-	return apply_filters(
-		'trp_reg_default_options',
-		array(
-			array(
-				'kind'  => 'type',
-				'label' => __( 'Patrol Camping', 'troop_press' ),
-				'price' => 20,
-			),
-			array(
-				'kind'  => 'type',
-				'label' => __( 'Goats', 'troop_press' ),
-				'price' => 25,
-			),
+	// Before 0.4.38 (grub fees as types; grub is now charged from Settings):
+	// array( 'kind' => 'type', 'label' => __( 'Patrol Camping', 'troop_press' ), 'price' => 20 ),
+	// array( 'kind' => 'type', 'label' => __( 'Goats', 'troop_press' ), 'price' => 25 ),
+	// Now: the saved registrant types (Settings > Registration); add-ons are added from the list on the event.
+	$types = array_values(
+		array_filter(
+			trp_reg_saved_options(),
+			function ( $o ) {
+				return 'type' === $o['kind'];
+			}
 		)
 	);
+	return apply_filters( 'trp_reg_default_options', $types );
 }
 
 /**
- * Cancellation deadline by default: the Thursday before the event, 5 pm.
+ * Registrant types and add-ons saved for reuse (Settings > Registration, 0.4.38).
+ *
+ * @return array[] kind, label, description, who, price
+ */
+function trp_reg_saved_options() {
+	$out = array();
+	foreach ( (array) trp_get_setting( 'reg_saved_options' ) as $o ) {
+		if ( is_array( $o ) && ! empty( $o['label'] ) ) {
+			$out[] = array(
+				'kind'        => 'addon' === ( $o['kind'] ?? '' ) ? 'addon' : 'type',
+				'label'       => (string) $o['label'],
+				'description' => (string) ( $o['description'] ?? '' ),
+				'who'         => isset( trp_reg_option_who()[ $o['who'] ?? '' ] ) ? $o['who'] : 'any',
+				'price'       => (float) ( $o['price'] ?? 0 ),
+			);
+		}
+	}
+	return $out;
+}
+
+/**
+ * A date some days before the event at a time: the given weekday before it
+ * (the week before when the event starts on that day).
+ *
+ * @param string $start   Event start date, Y-m-d.
+ * @param int    $weekday ISO weekday, 1 = Monday ... 7 = Sunday.
+ * @param string $time    H:i:s.
+ * @return string Y-m-d H:i:s, or ''.
+ */
+function trp_reg_weekday_before( $start, $weekday, $time ) {
+	$ts = strtotime( $start . ' 00:00:00' );
+	if ( ! $ts ) {
+		return '';
+	}
+	$back = ( (int) gmdate( 'N', $ts ) - $weekday + 7 ) % 7;
+	$back = $back ? $back : 7;
+	return gmdate( 'Y-m-d', $ts - $back * DAY_IN_SECONDS ) . ' ' . $time;
+}
+
+/**
+ * No refunds after this, by default: the Thursday before the event, 9:00 am
+ * (the troop's policy; 5 pm before 0.4.38).
  *
  * @param string $start Event start date, Y-m-d.
  * @return string Y-m-d H:i:s.
  */
 function trp_reg_default_cancel_by( $start ) {
-	$ts = strtotime( $start . ' 00:00:00' );
-	if ( ! $ts ) {
-		return '';
+	// $back = ( (int) gmdate( 'N', $ts ) - 4 + 7 ) % 7; ... . ' 17:00:00' (before 0.4.38)
+	return trp_reg_weekday_before( $start, 4, '09:00:00' );
+}
+
+/**
+ * Full refund (all costs) until this, by default: the Tuesday before the
+ * event, 9:00 pm (0.4.38).
+ *
+ * @param string $start Event start date, Y-m-d.
+ * @return string Y-m-d H:i:s.
+ */
+function trp_reg_default_full_refund_by( $start ) {
+	return trp_reg_weekday_before( $start, 2, '21:00:00' );
+}
+
+/* ----- Grub (0.4.38) ----- */
+
+/**
+ * Bringing their own food: key => label. Only asked when someone ticks a
+ * dietary restriction.
+ *
+ * @return array
+ */
+function trp_reg_own_food_choices() {
+	return array(
+		'all'         => __( 'All of their food', 'troop_press' ),
+		'some'        => __( 'Some of their food', 'troop_press' ),
+		'coordinated' => __( 'I have coordinated with the grubmaster and will have sufficient food', 'troop_press' ),
+	);
+}
+
+/**
+ * The grub prices from Settings > Registration.
+ *
+ * @return array scout, adult, some, all (the last two are subtracted).
+ */
+function trp_reg_grub_prices() {
+	return array(
+		'scout' => round( (float) trp_get_setting( 'reg_grub_scout' ), 2 ),
+		'adult' => round( (float) trp_get_setting( 'reg_grub_adult' ), 2 ),
+		'some'  => round( (float) trp_get_setting( 'reg_grub_some' ), 2 ),
+		'all'   => round( (float) trp_get_setting( 'reg_grub_all' ), 2 ),
+	);
+}
+
+/**
+ * Does this event charge grub? (Events saved before 0.4.38 have no answer: no.)
+ *
+ * @param array $reg Settings.
+ * @return bool
+ */
+function trp_reg_charges_grub( $reg ) {
+	return ! empty( $reg['grub'] );
+}
+
+/**
+ * Grub charged for one person.
+ *
+ * @param array  $reg      Settings.
+ * @param string $who      youth|adult.
+ * @param string $own_food ''|all|some|coordinated.
+ * @return float
+ */
+function trp_reg_grub_for( $reg, $who, $own_food = '' ) {
+	if ( ! trp_reg_charges_grub( $reg ) ) {
+		return 0.0;
 	}
-	$back = ( (int) gmdate( 'N', $ts ) - 4 + 7 ) % 7; // Days back to Thursday.
-	$back = $back ? $back : 7; // On a Thursday: the week before.
-	return gmdate( 'Y-m-d', $ts - $back * DAY_IN_SECONDS ) . ' 17:00:00';
+	$p    = trp_reg_grub_prices();
+	$grub = 'adult' === $who ? $p['adult'] : $p['scout'];
+	if ( 'all' === $own_food || 'some' === $own_food ) {
+		$grub -= $p[ $own_food ];
+	}
+	return round( max( 0, $grub ), 2 );
+}
+
+/**
+ * The dietary choices (Settings > Registration), one per line. The first,
+ * "None", means no restriction.
+ *
+ * @return string[]
+ */
+function trp_reg_dietary_choices() {
+	$list = array_values( array_filter( array_map( 'trim', preg_split( '/\R/', (string) trp_get_setting( 'reg_dietary_choices' ) ) ), 'strlen' ) );
+	return $list ? $list : array( 'None' );
+}
+
+/**
+ * Is this dietary choice a restriction (not "None")?
+ *
+ * @param string $choice Label.
+ * @return bool
+ */
+function trp_reg_is_restriction( $choice ) {
+	return '' !== trim( (string) $choice ) && ! preg_match( '/^\s*none\b/i', (string) $choice );
+}
+
+/**
+ * Policy text from Settings with an event's fill-ins: {event},
+ * {full_refund_by}, {cancel_by}.
+ *
+ * @param string $key Setting (reg_conduct, reg_cancel_policy, reg_med_policy).
+ * @param array  $reg Settings of the event.
+ * @return string HTML.
+ */
+function trp_reg_policy_html( $key, $reg = array() ) {
+	$fmt   = function ( $dt ) {
+		return $dt ? date_i18n( 'l, F j, g:i a', strtotime( $dt ) ) : __( '(not set)', 'troop_press' );
+	};
+	$event = ! empty( $reg['event_id'] ) ? trp_event_get( (int) $reg['event_id'] ) : null;
+	return strtr(
+		wp_kses_post( (string) trp_get_setting( $key ) ),
+		array(
+			'{event}'          => $event ? esc_html( $event['title'] ) : '',
+			'{full_refund_by}' => esc_html( $fmt( $reg['full_refund_by'] ?? '' ) ),
+			'{cancel_by}'      => esc_html( $fmt( $reg['cancel_by'] ?? '' ) ),
+		)
+	);
 }
 
 /**
@@ -189,6 +341,8 @@ function trp_reg_get( $event_id ) {
 		'opens_at'        => null,
 		'closes_at'       => null,
 		'cancel_by'       => $event ? trp_reg_default_cancel_by( $event['start_date'] ) : null,
+		'full_refund_by'  => $event ? trp_reg_default_full_refund_by( $event['start_date'] ) : null,
+		'grub'            => 1,
 		'capacity'        => null,
 		'sections'        => array_keys( trp_reg_sections() ),
 		'arrival_choices' => '',
@@ -292,6 +446,8 @@ function trp_reg_save( $event_id, $data, $options ) {
 		'opens_at'        => $dt( $data['opens_at'] ?? '' ),
 		'closes_at'       => $dt( $data['closes_at'] ?? '' ),
 		'cancel_by'       => $dt( $data['cancel_by'] ?? '' ),
+		'full_refund_by'  => $dt( $data['full_refund_by'] ?? '' ),
+		'grub'            => empty( $data['grub'] ) ? 0 : 1,
 		'capacity'        => isset( $data['capacity'] ) && '' !== trim( (string) $data['capacity'] ) ? absint( $data['capacity'] ) : null,
 		'sections'        => implode( ',', array_intersect( (array) ( $data['sections'] ?? array() ), array_keys( trp_reg_sections() ) ) ),
 		'arrival_choices' => implode( "\n", array_slice( array_map( 'sanitize_text_field', array_filter( array_map( 'trim', preg_split( '/\R/', (string) ( $data['arrival_choices'] ?? '' ) ) ), 'strlen' ) ), 0, 20 ) ),
@@ -300,6 +456,9 @@ function trp_reg_save( $event_id, $data, $options ) {
 	);
 	if ( $row['opens_at'] && $row['closes_at'] && $row['closes_at'] <= $row['opens_at'] ) {
 		return new WP_Error( 'dates', __( 'Registration has to close after it opens.', 'troop_press' ) );
+	}
+	if ( $row['full_refund_by'] && $row['cancel_by'] && $row['full_refund_by'] > $row['cancel_by'] ) {
+		return new WP_Error( 'refund', __( 'The full refund deadline has to come before the last day for any refund.', 'troop_press' ) );
 	}
 	$have = trp_reg_get( $event_id );
 	if ( $have['saved'] ) {
@@ -332,6 +491,7 @@ function trp_reg_save( $event_id, $data, $options ) {
 			'event_id'   => (int) $event_id,
 			'kind'         => isset( $o['kind'], $kinds[ $o['kind'] ] ) ? $o['kind'] : 'type',
 			'label'        => $label,
+			'description'  => isset( $o['description'] ) && '' !== trim( (string) $o['description'] ) ? mb_substr( sanitize_text_field( $o['description'] ), 0, 255 ) : null,
 			'who'          => isset( $o['who'], $whos[ $o['who'] ] ) ? $o['who'] : 'any',
 			'price'        => round( max( 0, (float) preg_replace( '/[^0-9.\-]/', '', (string) ( $o['price'] ?? '0' ) ) ), 2 ),
 			'capacity'     => $num( $o['capacity'] ?? null ),
@@ -380,6 +540,8 @@ function trp_reg_on_event_copy( $new_id, $from_id ) {
 			'opens_at'        => $move( $from['opens_at'] ),
 			'closes_at'       => $move( $from['closes_at'] ),
 			'cancel_by'       => $new_ev ? trp_reg_default_cancel_by( $new_ev['start_date'] ) : '',
+			'full_refund_by'  => $new_ev ? trp_reg_default_full_refund_by( $new_ev['start_date'] ) : '',
+			'grub'            => $from['grub'],
 			'capacity'        => $from['capacity'],
 			'sections'        => $from['sections'],
 			'arrival_choices' => $from['arrival_choices'],

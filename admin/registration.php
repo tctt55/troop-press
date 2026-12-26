@@ -104,10 +104,28 @@ function trp_reg_admin_render() {
 				<td><input type="datetime-local" id="trp-reg-closes" name="closes_at" value="<?php echo esc_attr( trp_reg_input_dt( $reg['closes_at'] ) ); ?>">
 				<p class="description"><?php esc_html_e( 'Blank: until it is turned off.', 'troop_press' ); ?></p></td>
 			</tr>
+			<?php /* Before 0.4.38: one deadline, "Cancel for a refund by" (usually the Thursday before, 5 pm). */ ?>
 			<tr>
-				<th scope="row"><label for="trp-reg-cancel"><?php esc_html_e( 'Cancel for a refund by', 'troop_press' ); ?></label></th>
+				<th scope="row"><label for="trp-reg-full-refund"><?php esc_html_e( 'Full refund until', 'troop_press' ); ?></label></th>
+				<td><input type="datetime-local" id="trp-reg-full-refund" name="full_refund_by" value="<?php echo esc_attr( trp_reg_input_dt( $reg['full_refund_by'] ?? '' ) ); ?>">
+				<p class="description"><?php esc_html_e( 'All costs refunded until then. Usually the Tuesday before, 9:00 pm (filled in for a new event).', 'troop_press' ); ?></p></td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="trp-reg-cancel"><?php esc_html_e( 'No refunds after', 'troop_press' ); ?></label></th>
 				<td><input type="datetime-local" id="trp-reg-cancel" name="cancel_by" value="<?php echo esc_attr( trp_reg_input_dt( $reg['cancel_by'] ) ); ?>">
-				<p class="description"><?php esc_html_e( 'Usually the Thursday before, 5 pm (filled in for a new event).', 'troop_press' ); ?></p></td>
+				<p class="description"><?php esc_html_e( 'In between, food is not refunded and the rest is up to the unit. Usually the Thursday before, 9:00 am.', 'troop_press' ); ?></p></td>
+			</tr>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Grub', 'troop_press' ); ?></th>
+				<td><label><input type="checkbox" name="grub" value="1" <?php checked( trp_reg_charges_grub( $reg ) ); ?>> <?php esc_html_e( 'Charge grub', 'troop_press' ); ?></label>
+				<?php $gp = trp_reg_grub_prices(); ?>
+				<p class="description">
+					<?php
+					/* translators: 1: scout grub, 2: adult grub, 3: partial dietary, 4: full dietary */
+					echo esc_html( sprintf( __( 'Adds grub to each person\'s price: scouts $%1$s, adults $%2$s; less $%3$s / $%4$s for bringing some / all of their own food.', 'troop_press' ), number_format( $gp['scout'], 2 ), number_format( $gp['adult'], 2 ), number_format( $gp['some'], 2 ), number_format( $gp['all'], 2 ) ) );
+					?>
+					<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-settings#registration' ) ); ?>"><?php esc_html_e( 'Change in Settings', 'troop_press' ); ?></a>
+				</p></td>
 			</tr>
 			<tr>
 				<th scope="row"><label for="trp-reg-cap"><?php esc_html_e( 'Places', 'troop_press' ); ?></label></th>
@@ -131,11 +149,49 @@ function trp_reg_admin_render() {
 		</table>
 
 		<h2><?php esc_html_e( 'Registrant types and prices', 'troop_press' ); ?></h2>
-		<p class="description"><?php esc_html_e( 'As on Doubleknot: each person picks one registrant type (Bus Rider $100, Non Bus Rider $30, Adult Bus Captain $30), and only the types for them are offered (scouts, adults, or anyone). Add-ons are optional extras on top of the type. Places: blank = no limit. Waitlist: how many may wait once it is full; blank = no limit, 0 = no waitlist. Clear the name to remove a row.', 'troop_press' ); ?></p>
-		<table class="widefat striped" style="max-width:900px">
+		<p class="description"><?php esc_html_e( 'As on Doubleknot: each person picks one registrant type (Bus Rider $100, Non Bus Rider $30, Adult Bus Captain $30), and only the types for them are offered (scouts, adults, or anyone). Add-ons are optional extras on top of the type. Places: blank = no limit. Waitlist: how many may wait once it is full; blank = no limit, 0 = no waitlist. Clear the name to remove a row.', 'troop_press' ); ?>
+			<?php esc_html_e( 'Prices are before grub: with "Charge grub" ticked, grub is added for each person.', 'troop_press' ); ?></p>
+		<?php
+		$saved_opts = trp_reg_saved_options();
+		if ( $saved_opts && $edit ) :
+			?>
+			<p>
+				<label for="trp-reg-saved"><?php esc_html_e( 'Add from saved list:', 'troop_press' ); ?></label>
+				<select id="trp-reg-saved">
+					<option value=""><?php esc_html_e( 'Choose...', 'troop_press' ); ?></option>
+					<?php foreach ( $saved_opts as $so ) : ?>
+						<option value="<?php echo esc_attr( wp_json_encode( $so ) ); ?>"><?php echo esc_html( $so['label'] . ' ($' . number_format( $so['price'], 2 ) . ')' . ( 'addon' === $so['kind'] ? ' · ' . __( 'add-on', 'troop_press' ) : '' ) ); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<button type="button" class="button" id="trp-reg-saved-add"><?php esc_html_e( 'Add', 'troop_press' ); ?></button>
+				<span class="description"><?php esc_html_e( 'Fills the next empty row; then Save.', 'troop_press' ); ?></span>
+			</p>
+			<script>
+			document.getElementById('trp-reg-saved-add').addEventListener('click', function () {
+				var sel = document.getElementById('trp-reg-saved');
+				if (!sel.value) { return; }
+				var o = JSON.parse(sel.value), rows = document.querySelectorAll('#trp-reg-options tbody tr');
+				for (var i = 0; i < rows.length; i++) {
+					var label = rows[i].querySelector('[name$="[label]"]');
+					if (label.value.trim() !== '') { continue; }
+					label.value = o.label;
+					rows[i].querySelector('[name$="[kind]"]').value = o.kind;
+					rows[i].querySelector('[name$="[description]"]').value = o.description || '';
+					rows[i].querySelector('[name$="[who]"]').value = o.who;
+					rows[i].querySelector('[name$="[price]"]').value = Number(o.price).toFixed(2);
+					rows[i].style.background = '#fff8c5';
+					sel.value = '';
+					return;
+				}
+				alert('<?php echo esc_js( __( 'No empty row left: save, then add more.', 'troop_press' ) ); ?>');
+			});
+			</script>
+		<?php endif; ?>
+		<table class="widefat striped" id="trp-reg-options" style="max-width:1100px">
 			<thead><tr>
 				<th><?php esc_html_e( 'Kind', 'troop_press' ); ?></th>
 				<th><?php esc_html_e( 'Name', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Description', 'troop_press' ); ?></th>
 				<th><?php esc_html_e( 'For', 'troop_press' ); ?></th>
 				<th><?php esc_html_e( 'Price ($)', 'troop_press' ); ?></th>
 				<th><?php esc_html_e( 'Places', 'troop_press' ); ?></th>
@@ -153,6 +209,7 @@ function trp_reg_admin_render() {
 						</select>
 					</td>
 					<td><input type="text" maxlength="100" name="opt[<?php echo (int) $i; ?>][label]" value="<?php echo esc_attr( $o['label'] ?? '' ); ?>"></td>
+					<td><input type="text" maxlength="255" name="opt[<?php echo (int) $i; ?>][description]" value="<?php echo esc_attr( (string) ( $o['description'] ?? '' ) ); ?>" placeholder="<?php esc_attr_e( 'Shown under the choice', 'troop_press' ); ?>"></td>
 					<td>
 						<select name="opt[<?php echo (int) $i; ?>][who]">
 							<?php foreach ( $whos as $w => $wl ) : ?>
@@ -518,6 +575,8 @@ function trp_reg_handle_save() {
 			'opens_at'        => $post['opens_at'] ?? '',
 			'closes_at'       => $post['closes_at'] ?? '',
 			'cancel_by'       => $post['cancel_by'] ?? '',
+			'full_refund_by'  => $post['full_refund_by'] ?? '',
+			'grub'            => ! empty( $post['grub'] ),
 			'capacity'        => $post['capacity'] ?? '',
 			'sections'        => isset( $post['sections'] ) ? (array) $post['sections'] : array(),
 			'arrival_choices' => $post['arrival_choices'] ?? '',

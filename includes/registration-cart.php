@@ -154,9 +154,19 @@ function trp_reg_from_submit( $submit ) {
 			return new WP_Error( 'age', __( 'Enter their age.', 'troop_press' ) );
 		}
 	}
+	// Bringing their own food (0.4.38): only with a dietary restriction ticked, on an event that charges grub.
+	$own_food = '';
+	if ( trp_reg_charges_grub( $reg ) ) {
+		$restricted = array_filter( trp_reg_submit_value( $submit, 'trp-dietary', true ), 'trp_reg_is_restriction' );
+		$asked      = sanitize_key( trp_reg_submit_value( $submit, 'trp-own-food' ) );
+		if ( $restricted && isset( trp_reg_own_food_choices()[ $asked ] ) ) {
+			$own_food = $asked;
+		}
+	}
 	return array(
 		'event_id'  => $event_id,
 		'type_id'   => $type_id,
+		'own_food'  => $own_food,
 		'addon_ids' => array_values( array_unique( $addon_ids ) ),
 		'first'     => $first,
 		'last'      => $last,
@@ -171,12 +181,25 @@ function trp_reg_from_submit( $submit ) {
 }
 
 /**
- * Price of a registration now: its type plus add-ons, from the event's settings.
+ * Price of a registration now: its type plus add-ons, from the event's
+ * settings, plus grub when the event charges it (0.4.38).
  *
  * @param array $r Registration (trp_reg).
  * @return float|null Null if the type is gone.
  */
 function trp_reg_price( $r ) {
+	$parts = trp_reg_price_parts( $r );
+	return null === $parts ? null : round( $parts['base'] + $parts['addons'] + $parts['grub'], 2 );
+}
+
+/**
+ * A registration's price in its parts (for refunds: food is not refunded
+ * after the full-refund deadline).
+ *
+ * @param array $r Registration (trp_reg).
+ * @return array|null base, addons, grub; null if the type is gone.
+ */
+function trp_reg_price_parts( $r ) {
 	$opts = array();
 	foreach ( trp_reg_options( (int) $r['event_id'] ) as $o ) {
 		$opts[ (int) $o['id'] ] = (float) $o['price'];
@@ -184,11 +207,15 @@ function trp_reg_price( $r ) {
 	if ( ! isset( $opts[ (int) $r['type_id'] ] ) ) {
 		return null;
 	}
-	$price = $opts[ (int) $r['type_id'] ];
+	$addons = 0.0;
 	foreach ( (array) $r['addon_ids'] as $a ) {
-		$price += $opts[ (int) $a ] ?? 0;
+		$addons += $opts[ (int) $a ] ?? 0;
 	}
-	return round( $price, 2 );
+	return array(
+		'base'   => $opts[ (int) $r['type_id'] ],
+		'addons' => round( $addons, 2 ),
+		'grub'   => trp_reg_grub_for( trp_reg_get( (int) $r['event_id'] ), $r['who'] ?? 'youth', $r['own_food'] ?? '' ),
+	);
 }
 
 /**
