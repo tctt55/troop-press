@@ -30,6 +30,7 @@ require_once __DIR__ . '/grad-year.php';
 require_once __DIR__ . '/events.php';
 require_once __DIR__ . '/event-doubleknot.php';
 require_once __DIR__ . '/event-roles.php';
+require_once __DIR__ . '/event-tabs.php'; // One event's pages as tabs (0.5.0).
 require_once __DIR__ . '/registration.php'; // Event registration settings (0.4.32).
 require_once __DIR__ . '/history-import.php';
 require_once __DIR__ . '/imports.php';
@@ -283,6 +284,7 @@ function trp_admin_groups() {
 			'events' => array(
 				'label' => __( 'Events', 'troop_press' ),
 				'keys'  => array( 'events', 'locations', 'event_roles' ),
+				'no_tab' => array( 'event_roles' ), // In the group (menu), but not a tab: it is under Settings > Events (0.5.0).
 			),
 		)
 	);
@@ -377,6 +379,9 @@ function trp_admin_render_group_tabs( $key ) {
 		}
 		if ( ! trp_admin_entity_can( $tab ) ) {
 			continue; // Not in this person's permissions.
+		}
+		if ( ! empty( $group['no_tab'] ) && in_array( $tab, $group['no_tab'], true ) && $tab !== $key ) {
+			continue; // Listed elsewhere, e.g. Event Roles under Settings > Events.
 		}
 		$label = esc_html( isset( $entities[ $tab ] ) ? $entities[ $tab ]['menu'] : $extra[ $tab ] );
 		if ( 'applications' === $tab ) {
@@ -570,7 +575,12 @@ function trp_admin_render_page() {
 	$id = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
 	echo '<div class="wrap">';
-	trp_admin_render_group_tabs( $key );
+	// trp_admin_render_group_tabs( $key ); (before 0.5.0)
+	// 'item_header': one record's pages (view, edit) have their own header and tabs instead of the group tabs, e.g. an event.
+	$own_header = $id && in_array( $action, array( 'view', 'edit' ), true ) && ! empty( $entity['item_header'] ) && is_callable( $entity['item_header'] );
+	if ( ! $own_header ) {
+		trp_admin_render_group_tabs( $key );
+	}
 	if ( 'new' === $action && trp_admin_can_add( $entity ) ) {
 		trp_admin_render_form( $key, $entity, 0 );
 	} elseif ( 'view' === $action && $id && ! empty( $entity['view_cb'] ) && is_callable( $entity['view_cb'] ) ) {
@@ -858,6 +868,9 @@ function trp_admin_render_form( $key, $entity, $id ) {
 
 	/* translators: %s: record type, e.g. "Person" */
 	$heading = sprintf( $id ? __( 'Edit %s', 'troop_press' ) : __( 'Add %s', 'troop_press' ), $entity['singular'] );
+	if ( $id && ! empty( $entity['item_header'] ) && is_callable( $entity['item_header'] ) ) {
+		call_user_func( $entity['item_header'], $id, 'details' ); // The record's header and tabs, in place of "Edit ...".
+	} else {
 	?>
 	<h1 class="wp-heading-inline"><?php echo esc_html( $heading ); ?></h1>
 	<?php if ( ! $id && ! empty( $copy_from ) ) : ?>
@@ -873,6 +886,7 @@ function trp_admin_render_form( $key, $entity, $id ) {
 		<a href="<?php echo esc_url( trp_admin_url( $key, array( 'action' => 'new' ) ) ); ?>" class="page-title-action"><?php esc_html_e( 'Add New', 'troop_press' ); ?></a>
 	<?php endif; ?>
 	<hr class="wp-header-end">
+	<?php } ?>
 
 	<?php if ( $errors ) : ?>
 		<div class="notice notice-error">

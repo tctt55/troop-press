@@ -351,6 +351,15 @@ function trp_settings_sanitize( $input ) {
 			$clean[ $key ] = $amount >= 0 && $amount < 1000 ? $amount : 0;
 		}
 	}
+	// Card fees (0.5.0).
+	if ( isset( $input['card_fee_fixed'] ) ) {
+		$fixed                   = round( (float) preg_replace( '/[^0-9.]/', '', (string) $input['card_fee_fixed'] ), 2 );
+		$clean['card_fee_fixed'] = $fixed >= 0 && $fixed < 100 ? $fixed : 0.30;
+	}
+	if ( isset( $input['card_fee_percent'] ) ) {
+		$pct                       = round( (float) preg_replace( '/[^0-9.]/', '', (string) $input['card_fee_percent'] ), 3 );
+		$clean['card_fee_percent'] = $pct >= 0 && $pct < 20 ? $pct : 2.9;
+	}
 	if ( isset( $input['reg_dietary_choices'] ) ) {
 		$lines = array_slice( array_values( array_filter( array_map( 'trim', array_map( 'sanitize_text_field', preg_split( '/\R/', (string) $input['reg_dietary_choices'] ) ) ), 'strlen' ) ), 0, 15 );
 		if ( $lines && trp_reg_is_restriction( $lines[0] ) ) {
@@ -483,6 +492,7 @@ function trp_settings_render_page() {
 				'activity'     => __( 'Scout activity', 'troop_press' ),
 				'new-scouts'   => __( 'New Scouts', 'troop_press' ),
 				'expenses'     => __( 'Expenses', 'troop_press' ),
+				'events'       => __( 'Events', 'troop_press' ), // Event roles (0.5.0; was a tab on Events).
 				'registration' => __( 'Registration', 'troop_press' ),
 				'emails'       => __( 'Emails', 'troop_press' ),
 				'shortcodes'   => __( 'Shortcodes', 'troop_press' ),
@@ -1054,6 +1064,41 @@ function trp_settings_render_page() {
 			</table>
 			</div>
 
+			<div class="trp-settings-panel" data-tab="events">
+			<h2><?php esc_html_e( 'Event roles', 'troop_press' ); ?></h2>
+			<p class="description"><?php esc_html_e( 'The roles adults can be given on an event (Campmaster, Trailer Puller...), assigned on each event\'s Roles tab. Roles that can check people in get a check-in link.', 'troop_press' ); ?></p>
+			<?php
+			$er_roles = function_exists( 'trp_event_roles' ) ? trp_event_roles() : array();
+			if ( $er_roles ) :
+				?>
+				<table class="widefat striped" style="max-width:700px">
+					<thead><tr>
+						<th><?php esc_html_e( 'Role', 'troop_press' ); ?></th>
+						<th><?php esc_html_e( 'Every event', 'troop_press' ); ?></th>
+						<th><?php esc_html_e( 'Check-in', 'troop_press' ); ?></th>
+						<th><?php esc_html_e( 'Multiple', 'troop_press' ); ?></th>
+						<th><?php esc_html_e( 'Active', 'troop_press' ); ?></th>
+					</tr></thead>
+					<tbody>
+					<?php foreach ( $er_roles as $er ) : ?>
+						<tr>
+							<td><a href="<?php echo esc_url( trp_admin_url( 'event_roles', array( 'action' => 'edit', 'id' => (int) $er['id'] ) ) ); ?>"><?php echo esc_html( $er['name'] ); ?></a></td>
+							<td><?php echo (int) $er['show_default'] ? '✓' : '—'; ?></td>
+							<td><?php echo (int) $er['can_checkin'] ? '✓' : '—'; ?></td>
+							<td><?php echo (int) $er['allows_multiple'] ? '✓' : '—'; ?></td>
+							<td><?php echo (int) $er['is_active'] ? '✓' : '—'; ?></td>
+						</tr>
+					<?php endforeach; ?>
+					</tbody>
+				</table>
+			<?php endif; ?>
+			<p>
+				<a class="button" href="<?php echo esc_url( trp_admin_url( 'event_roles' ) ); ?>"><?php esc_html_e( 'Manage event roles', 'troop_press' ); ?></a>
+				<a class="button" href="<?php echo esc_url( trp_admin_url( 'event_roles', array( 'action' => 'new' ) ) ); ?>"><?php esc_html_e( 'Add a role', 'troop_press' ); ?></a>
+				<span class="description"><?php esc_html_e( 'Manage to change the order (drag the rows) or retire a role.', 'troop_press' ); ?></span>
+			</p>
+			</div>
+
 			<div class="trp-settings-panel" data-tab="registration">
 			<h2><?php esc_html_e( 'Event registration', 'troop_press' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Each event\'s registration (dates, types, prices) is set on the event: Events > the event > Registration.', 'troop_press' ); ?></p>
@@ -1078,6 +1123,17 @@ function trp_settings_render_page() {
 					<th scope="row"><label for="trp-reg-offer-hours"><?php esc_html_e( 'Waitlist offers', 'troop_press' ); ?></label></th>
 					<td><input type="number" min="1" max="168" class="small-text" id="trp-reg-offer-hours" name="trp_settings[reg_offer_hours]" value="<?php echo esc_attr( (string) $s['reg_offer_hours'] ); ?>"> <?php esc_html_e( 'hours', 'troop_press' ); ?>
 						<p class="description"><?php esc_html_e( 'How long someone offered a seat from the waitlist has to pay before it goes to the next person.', 'troop_press' ); ?></p></td>
+				</tr>
+			</table>
+
+			<h2><?php esc_html_e( 'Card fees', 'troop_press' ); ?></h2>
+			<p class="description"><?php esc_html_e( 'What the card processor keeps from each paid order, so events show net income. Orders paid by check, bank transfer or cash have no fee.', 'troop_press' ); ?></p>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><label for="trp-card-fee-fixed"><?php esc_html_e( 'Per transaction', 'troop_press' ); ?></label></th>
+					<td>$<input type="number" min="0" max="99" step="0.01" class="small-text" id="trp-card-fee-fixed" name="trp_settings[card_fee_fixed]" value="<?php echo esc_attr( number_format( (float) $s['card_fee_fixed'], 2, '.', '' ) ); ?>">
+						+ <input type="number" min="0" max="19.999" step="0.001" class="small-text" id="trp-card-fee-percent" name="trp_settings[card_fee_percent]" value="<?php echo esc_attr( (string) (float) $s['card_fee_percent'] ); ?>" aria-label="<?php esc_attr_e( 'Percent of the order', 'troop_press' ); ?>"> <?php esc_html_e( '% of the order', 'troop_press' ); ?>
+						<p class="description"><?php esc_html_e( 'For example $0.30 + 2.9%. An order with several people is one transaction: its fee is shared between them by price.', 'troop_press' ); ?></p></td>
 				</tr>
 			</table>
 

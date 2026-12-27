@@ -100,6 +100,10 @@ function trp_settings_defaults() {
 		'reg_grub_adult'           => 25,
 		'reg_grub_some'            => 10,
 		'reg_grub_all'             => 20,
+		// Card processing fees (0.5.0): each paid order costs card_fee_fixed + card_fee_percent % of
+		// its total, for net income on events. Orders paid by check, bank transfer or cash have none.
+		'card_fee_fixed'           => 0.30,
+		'card_fee_percent'         => 2.9,
 		'reg_dietary_choices'      => "None\nLactose intolerant\nVegetarian\nVegan\nOther (explain below)",
 		'reg_saved_options'        => array(), // Registrant types and add-ons to add to events: kind, label, description, who, price.
 		// Shown on the registration form ({event}, {full_refund_by}, {cancel_by} are filled in).

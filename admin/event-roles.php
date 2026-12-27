@@ -240,7 +240,7 @@ function trp_er_render_panel( $event ) {
 			echo esc_html(
 				sprintf(
 					/* translators: 1: from date, 2: to date */
-					__( 'Check-in links work from %1$s to %2$s, until attendance is locked. To add a role, go to Events > Event Roles.', 'troop_press' ),
+					__( 'Check-in links work from %1$s to %2$s, until attendance is locked. To add a role, go to Settings > Events.', 'troop_press' ),
 					date_i18n( 'M j', strtotime( $window[0] ) ),
 					date_i18n( 'M j', strtotime( $window[1] ) )
 				)
@@ -317,7 +317,8 @@ function trp_er_back( $id, $type, $text ) {
 			),
 		)
 	);
-	wp_safe_redirect( trp_admin_url( 'events', array( 'action' => 'view', 'id' => (int) $id ) ) . '#trp-er' );
+	// wp_safe_redirect( trp_admin_url( 'events', array( 'action' => 'view', 'id' => (int) $id ) ) . '#trp-er' ); (before 0.5.0)
+	wp_safe_redirect( trp_admin_url( 'events', array( 'action' => 'view', 'id' => (int) $id, 'tab' => 'roles' ) ) );
 	exit;
 }
 

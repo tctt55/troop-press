@@ -25,6 +25,7 @@ function trp_ev_register_entity( $entities ) {
 		'singular'    => __( 'Event', 'troop_press' ),
 		'timestamps'  => true,
 		'view_cb'     => 'trp_ev_render_view', // The event page with attendance.
+		'item_header' => 'trp_ev_item_header', // Event tabs instead of the group tabs (admin/event-tabs.php, 0.5.0).
 		'validate'    => 'trp_ev_validate',
 		'redirect_cb' => 'trp_ev_after_save',
 		'on_delete'   => 'trp_ev_on_delete',
@@ -325,7 +326,7 @@ function trp_ev_row_actions( $actions, $item ) {
 		$out['view'] = '<a href="' . esc_url( $url ) . '">' . esc_html__( 'View', 'troop_press' ) . '</a>';
 	}
 	$out['edit']       = $actions['edit'];
-	$out['attendance'] = '<a href="' . esc_url( trp_admin_url( 'events', array( 'action' => 'view', 'id' => $id ) ) ) . '">' . esc_html__( 'Attendance', 'troop_press' ) . '</a>';
+	$out['attendance'] = '<a href="' . esc_url( trp_admin_url( 'events', array( 'action' => 'view', 'id' => $id, 'tab' => 'attendance' ) ) ) . '">' . esc_html__( 'Attendance', 'troop_press' ) . '</a>';
 	$out['copy']       = '<a href="' . esc_url( trp_ev_copy_url( $id ) ) . '">' . esc_html__( 'Copy', 'troop_press' ) . '</a>';
 	$out['delete']     = $actions['delete'];
 	return $out;
@@ -576,21 +577,29 @@ function trp_ev_render_view( $key, $entity, $id ) {
 	// Everyone, or only the people recorded so far (once there are some).
 	$everyone = ! $has_any || ! empty( $_GET['everyone'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
-	trp_ev_styles();
-	?>
-	<p class="trp-ev-back"><a href="<?php echo esc_url( trp_admin_url( $key ) ); ?>"><?php esc_html_e( '← Events', 'troop_press' ); ?></a></p>
-	<h1 class="wp-heading-inline"><?php echo esc_html( $event['title'] ); ?></h1>
-	<a href="<?php echo esc_url( trp_admin_url( $key, array( 'action' => 'edit', 'id' => $id, 'from' => 'view' ) ) ); ?>" class="page-title-action"><?php esc_html_e( 'Edit', 'troop_press' ); ?></a>
-	<a href="<?php echo esc_url( trp_ev_copy_url( $id ) ); ?>" class="page-title-action"><?php esc_html_e( 'Copy', 'troop_press' ); ?></a>
-	<?php $site_url = trp_campouts_event_page_url( $id ); ?>
-	<?php if ( $site_url ) : ?>
-		<a href="<?php echo esc_url( $site_url ); ?>" class="page-title-action"><?php esc_html_e( 'View on site', 'troop_press' ); ?></a>
-	<?php endif; ?>
-	<hr class="wp-header-end">
-	<?php trp_admin_render_notices(); ?>
-	<?php
-	// Reviewing a Doubleknot upload replaces the sheet until applied or cancelled.
-	if ( ! $locked && isset( $_GET['dk'] ) && trp_dk_render_review( $event ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	/*
+	 * Before 0.5.0 everything was on one page under a header with Edit / Copy / View on site;
+	 * now the header and tabs come from trp_ev_item_header() (admin/event-tabs.php).
+	 */
+	$tab = trp_ev_current_tab( $event );
+	trp_ev_item_header( $id, $tab );
+
+	if ( 'roles' === $tab ) {
+		echo '<div id="trp-er">';
+		trp_er_render_panel( $event ); // admin/event-roles.php.
+		echo '</div>';
+		return;
+	}
+	if ( 'expenses' === $tab ) {
+		trp_ev_render_expenses_tab( $event );
+		return;
+	}
+	if ( 'attendance' === $tab ) {
+		// Reviewing a Doubleknot upload replaces the sheet until applied or cancelled.
+		if ( ! $locked && isset( $_GET['dk'] ) && trp_dk_render_review( $event ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return;
+		}
+		trp_ev_render_attendance( $key, $event, compact( 'nights', 'camping', 'locked', 'people', 'counts', 'has_any', 'everyone' ) );
 		return;
 	}
 	?>
@@ -649,7 +658,23 @@ function trp_ev_render_view( $key, $entity, $id ) {
 			<span class="trp-ev-muted"><?php esc_html_e( 'Adds it to Events > Locations (or links the one with that name) so later events can reuse it.', 'troop_press' ); ?></span>
 		</form>
 	<?php endif; ?>
+	<?php
+	trp_ev_render_overview( $event ); // Headline numbers and money (admin/event-tabs.php).
+}
 
+/**
+ * The Attendance tab: camping nights, lock, and the sheet (before 0.5.0 the
+ * bottom of the event page, under the roles).
+ *
+ * @param string $key   Entity key.
+ * @param array  $event Event row.
+ * @param array  $v     nights, camping, locked, people, counts, has_any, everyone (from trp_ev_render_view()).
+ */
+function trp_ev_render_attendance( $key, $event, $v ) {
+	$id     = (int) $event['id'];
+	$states = trp_event_attendance_states();
+	extract( $v ); // phpcs:ignore WordPress.PHP.DontExtract.extract_extract -- the view's own variables.
+	?>
 	<?php if ( count( $nights ) > 1 ) : ?>
 		<details class="trp-ev-camping">
 			<summary><?php esc_html_e( 'Which nights count as camping?', 'troop_press' ); ?></summary>
@@ -668,7 +693,7 @@ function trp_ev_render_view( $key, $entity, $id ) {
 		</details>
 	<?php endif; ?>
 
-	<div id="trp-er"><?php trp_er_render_panel( $event ); // admin/event-roles.php. ?></div>
+	<?php // Before 0.5.0 the roles panel (div#trp-er, trp_er_render_panel) was here: now the Roles tab. ?>
 
 	<div class="trp-ev-head">
 		<h2><?php esc_html_e( 'Attendance', 'troop_press' ); ?>
@@ -724,9 +749,9 @@ function trp_ev_render_view( $key, $entity, $id ) {
 		<input type="search" id="trp-ev-filter" placeholder="<?php esc_attr_e( 'Filter by name or patrol…', 'troop_press' ); ?>">
 		<?php if ( $has_any ) : ?>
 			<?php if ( $everyone ) : ?>
-				<a href="<?php echo esc_url( trp_admin_url( $key, array( 'action' => 'view', 'id' => $id ) ) ); ?>"><?php esc_html_e( 'Show only people recorded', 'troop_press' ); ?></a>
+				<a href="<?php echo esc_url( trp_admin_url( $key, array( 'action' => 'view', 'id' => $id, 'tab' => 'attendance' ) ) ); ?>"><?php esc_html_e( 'Show only people recorded', 'troop_press' ); ?></a>
 			<?php else : ?>
-				<a href="<?php echo esc_url( trp_admin_url( $key, array( 'action' => 'view', 'id' => $id, 'everyone' => 1 ) ) ); ?>"><?php esc_html_e( 'Show everyone (to add people)', 'troop_press' ); ?></a>
+				<a href="<?php echo esc_url( trp_admin_url( $key, array( 'action' => 'view', 'id' => $id, 'tab' => 'attendance', 'everyone' => 1 ) ) ); ?>"><?php esc_html_e( 'Show everyone (to add people)', 'troop_press' ); ?></a>
 			<?php endif; ?>
 		<?php endif; ?>
 		<?php if ( ! $locked ) : ?>
@@ -1082,6 +1107,7 @@ function trp_ev_handle_attendance() {
 			array(
 				'action'   => 'view',
 				'id'       => $id,
+				'tab'      => 'attendance', // Event tabs (0.5.0).
 				'everyone' => ! empty( $_POST['everyone'] ) ? 1 : 0,
 			)
 		)
@@ -1273,7 +1299,7 @@ function trp_ev_handle_nights() {
 			),
 		)
 	);
-	wp_safe_redirect( trp_admin_url( 'events', array( 'action' => 'view', 'id' => $id ) ) );
+	wp_safe_redirect( trp_admin_url( 'events', array( 'action' => 'view', 'id' => $id, 'tab' => 'attendance' ) ) ); // Event tabs (0.5.0).
 	exit;
 }
 add_action( 'admin_post_trp_event_nights', 'trp_ev_handle_nights' );
@@ -1397,7 +1423,7 @@ function trp_ev_handle_lock() {
 			),
 		)
 	);
-	wp_safe_redirect( trp_admin_url( 'events', array( 'action' => 'view', 'id' => $id ) ) );
+	wp_safe_redirect( trp_admin_url( 'events', array( 'action' => 'view', 'id' => $id, 'tab' => 'attendance' ) ) ); // Event tabs (0.5.0).
 	exit;
 }
 add_action( 'admin_post_trp_event_lock', 'trp_ev_handle_lock' );
@@ -1408,6 +1434,15 @@ function trp_ev_styles() {
 	?>
 	<style>
 	.trp-ev-back{margin:0 0 4px}
+	.trp-ev-sub-head{color:#646970;margin-left:8px;vertical-align:middle}
+	.trp-ev-tabs{margin:8px 0 16px}
+	.trp-ev-cards{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}
+	.trp-ev-card{background:#fff;border:1px solid #dcdcde;border-radius:4px;padding:10px 16px;min-width:130px;display:flex;flex-direction:column;color:#50575e}
+	.trp-ev-card-n{font-size:24px;font-weight:600;color:#1d2327;line-height:1.3}
+	.trp-ev-money{max-width:640px;margin:8px 0 16px}
+	.trp-ev-money th{width:170px;font-weight:600}
+	.trp-ev-money-total th,.trp-ev-money-total td{border-top:1px solid #c3c4c7;font-weight:600}
+	.trp-ev-exp .num{text-align:right}
 	.trp-ev-sub{font-size:14px;margin:8px 0 4px}
 	.trp-ev-flags{margin:0 0 12px}
 	.trp-ev-saveloc{margin:-4px 0 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}

@@ -85,7 +85,24 @@ function f( $id, $label, $type, $mark, $meta = array() ) {
 	global $sort;
 	// Only these show on the cart line and order (TroopPress names the line with
 	// the person and type); medical and the rest stay in the WS Form submission.
-	$on_cart = array( 'trp-addons', 'trp-arrival' );
+	// $on_cart = array( 'trp-addons', 'trp-arrival' ); (before 0.4.40)
+	// 0.4.40: the answers, so the cart, the order and its emails show them. The
+	// line's name already gives the person, type and add-ons.
+	$on_cart = array(
+		'trp-guest-email',
+		'trp-guest-age',
+		'trp-adult-role',
+		'trp-driving',
+		'trp-driver-going',
+		'trp-driver-name',
+		'trp-arrival',
+		'trp-dietary',
+		'trp-own-food',
+		'trp-medical',
+		'trp-epipen',
+		'trp-med-details',
+		'trp-adult-ypt',
+	);
 	if ( ! in_array( $mark, $on_cart, true ) ) {
 		$meta['wc_exclude_cart'] = 'on';
 	}
@@ -444,7 +461,8 @@ $medical = array(
 // ----- Details: one box for dietary and medical answers (0.4.38) -----
 $sort    = 0;
 $details = array(
-	f( 1027, 'You answered that this person has a medical condition, medication, allergy or dietary restriction. Please explain.', 'textarea', 'trp-med-details', array( 'hidden' => 'on', 'required' => 'on' ) ),
+	// f( 1027, 'You answered that this person has a medical condition, medication, allergy or dietary restriction. Please explain.', ... ) (0.4.38; shortened 0.4.40: it is the order's line label)
+	f( 1027, 'Medical / dietary details', 'textarea', 'trp-med-details', array( 'hidden' => 'on', 'required' => 'on', 'help' => 'You ticked a medical condition, medication, allergy or dietary restriction: please explain.' ) ),
 );
 
 // ----- Adult registration -----

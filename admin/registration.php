@@ -74,15 +74,14 @@ function trp_reg_admin_render() {
 		);
 	}
 	?>
-	<p><a href="<?php echo esc_url( trp_admin_url( 'events', array( 'action' => 'view', 'id' => $event_id ) ) ); ?>"><?php esc_html_e( '← Event', 'troop_press' ); ?></a></p>
-	<h1>
-		<?php
-		/* translators: %s: event title */
-		echo esc_html( sprintf( __( 'Registration: %s', 'troop_press' ), $event['title'] ) );
-		?>
-	</h1>
-	<p class="description"><?php echo esc_html( trp_event_date_range( $event['start_date'], $event['end_date'] ) . ' · ' . trp_reg_status_text( $reg ) ); ?></p>
-	<?php trp_admin_render_notices(); ?>
+	<?php
+	/*
+	 * Before 0.5.0: "← Event" link, an h1 "Registration: <event>", the dates and status, and the notices.
+	 * Now the event's header and tabs (admin/event-tabs.php), which show the notices.
+	 */
+	trp_ev_item_header( $event_id, 'registration' );
+	?>
+	<p class="description"><?php echo esc_html( trp_reg_status_text( $reg ) ); ?></p>
 	<?php trp_reg_form_notice( $event_id ); ?>
 	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 		<input type="hidden" name="action" value="trp_reg_save">

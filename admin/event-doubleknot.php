@@ -471,6 +471,7 @@ function trp_dk_back( $event, $type, $text, $args = array() ) {
 			$args + array(
 				'action' => 'view',
 				'id'     => (int) $event['id'],
+				'tab'    => 'attendance', // Event tabs (0.5.0).
 			)
 		)
 	);
@@ -711,6 +712,7 @@ function trp_dk_render_review( $event ) {
 		array(
 			'action' => 'view',
 			'id'     => (int) $event['id'],
+			'tab'    => 'attendance',
 		)
 	);
 	$on_sheet = function ( $rid ) use ( $att, $statuses ) {
