@@ -290,6 +290,126 @@ function trp_reg_form_apply_family( $form, $fields, $event_id, &$drop ) {
 }
 
 /**
+ * Ages of a family's active scouts on a date, from the roster's birth dates
+ * (0.4.41; scouts without one are left out).
+ *
+ * @param int    $family_id Family number.
+ * @param string $date      Y-m-d (the event's first day).
+ * @return int[] roster id => age in years.
+ */
+function trp_reg_family_youth_ages( $family_id, $date ) {
+	global $wpdb;
+	if ( ! $family_id ) {
+		return array();
+	}
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, dob FROM {$wpdb->prefix}trp_roster WHERE family_id = %d AND member_type = 'youth' AND status = 'active' AND dob IS NOT NULL AND dob > '1900-01-01'", $family_id ), ARRAY_A );
+	$on   = new DateTime( $date ? $date : current_time( 'Y-m-d' ) );
+	$out  = array();
+	foreach ( $rows as $r ) {
+		$out[ (int) $r['id'] ] = ( new DateTime( $r['dob'] ) )->diff( $on )->y;
+	}
+	return $out;
+}
+
+/**
+ * The youth driver warning (0.4.41): shown for a family scout who is 16 or
+ * older on the event's first day, or a guest scout whose age is 16 or more.
+ * Rewrites the "Youth driver" conditional; called from trp_reg_form_pre_render().
+ *
+ * @param object   $form     Form object (sections already left out).
+ * @param object[] $fields   Marked fields.
+ * @param int      $event_id Event.
+ * @param string   $start    Event's first day (Y-m-d).
+ */
+function trp_reg_form_youth_driver( $form, $fields, $event_id, $start ) {
+	$present = trp_reg_form_present( $form );
+	$id      = function ( $mark ) use ( $fields, $present ) {
+		return isset( $fields[ $mark ] ) && isset( $present[ (string) $fields[ $mark ]->id ] ) ? (string) $fields[ $mark ]->id : '';
+	};
+	if ( ! $id( 'trp-youth-driver' ) ) {
+		return;
+	}
+	$cond   = function ( $n, $field, $logic, $value, $row = '', $and = false ) {
+		return array(
+			'id'             => $n,
+			'object'         => 'field',
+			'object_id'      => $field,
+			'object_row_id'  => $row,
+			'logic'          => $logic,
+			'value'          => $value,
+			'case_sensitive' => true,
+			'logic_previous' => $and ? '&&' : '||',
+		);
+	};
+	$groups = array();
+	$pick   = $id( 'trp-pick' );
+	if ( $pick ) {
+		$fid = trp_family_by_code( trp_reg_form_family_code( $form ), $event_id );
+		foreach ( trp_reg_family_youth_ages( $fid, $start ) as $pid => $age ) {
+			if ( $age >= 16 ) {
+				$groups[] = array( $cond( 1, $pick, 'selected_value_equals', (string) $pid ) );
+			}
+		}
+	}
+	// A guest: Scout chosen and an age of 16 or more ("Someone else" on a family link).
+	$who = $id( 'trp-who' );
+	$age = $id( 'trp-guest-age' );
+	if ( $who && $age ) {
+		$scout_row = '';
+		foreach ( (array) ( $fields['trp-who']->meta->data_grid_radio->groups[0]->rows ?? array() ) as $row ) {
+			if ( 'scout' === strtolower( trim( (string) ( $row->data[0] ?? '' ) ) ) ) {
+				$scout_row = (string) $row->id;
+			}
+		}
+		if ( '' !== $scout_row ) {
+			$g = array(
+				$cond( 1, $who, 'checked', '', $scout_row ),
+				$cond( 2, $age, '>=', '16', '', true ),
+			);
+			if ( $pick ) {
+				$g[] = $cond( 3, $pick, 'selected_value_equals', 'other', '', true );
+			}
+			$groups[] = $g;
+		}
+	}
+	if ( ! $groups ) {
+		trp_reg_form_set_conditional( $form, 'Youth driver', null );
+		return;
+	}
+	$if = array();
+	foreach ( $groups as $g ) {
+		$if[] = array(
+			'conditions'     => $g,
+			'logic_previous' => '||',
+		);
+	}
+	$act = function ( $value ) use ( $id ) {
+		return array(
+			array(
+				'id'            => 1,
+				'object'        => 'field',
+				'object_id'     => $id( 'trp-youth-driver' ),
+				'object_row_id' => '',
+				'action'        => 'visibility',
+				'value'         => $value,
+			),
+		);
+	};
+	trp_reg_form_set_conditional(
+		$form,
+		'Youth driver',
+		wp_json_encode(
+			array(
+				'if'   => $if,
+				'then' => $act( '' ),
+				'else' => $act( 'off' ),
+			)
+		)
+	);
+}
+
+/**
  * On submit: the person picked from a family link, checked against that
  * family (filter trp_reg_submit_person).
  *

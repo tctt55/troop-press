@@ -271,31 +271,38 @@ function trp_reg_form_option_rows( $options, $reg = null ) {
  * The choices' descriptions, above them (0.4.39): each type (and add-on) with
  * a description, its name and price, then the description (HTML).
  *
+ * 0.4.41: with $only, just the options for scouts (youth) or adults, at
+ * their price, under a title.
+ *
  * @param array[] $types  Registrant types.
  * @param array[] $addons Add-ons.
  * @param array   $reg    Event settings (grub).
+ * @param string  $only   '' (everyone), youth or adult.
  * @return string HTML ('' when none has a description).
  */
-function trp_reg_form_options_info( $types, $addons, $reg ) {
+function trp_reg_form_options_info( $types, $addons, $reg, $only = '' ) {
 	$who_note = array(
 		'youth' => __( 'scouts', 'troop_press' ),
 		'adult' => __( 'adults', 'troop_press' ),
 	);
-	$block    = function ( $options, $grub ) use ( $reg, $who_note ) {
+	$block    = function ( $options, $grub ) use ( $reg, $who_note, $only ) {
 		$html = '';
 		foreach ( $options as $o ) {
 			if ( '' === trim( wp_strip_all_tags( (string) $o['description'] ) ) ) {
 				continue;
 			}
+			if ( '' !== $only && ! in_array( $o['who'], array( $only, 'any' ), true ) ) {
+				continue;
+			}
 			$prices = array();
-			foreach ( 'any' === $o['who'] ? array( 'youth', 'adult' ) : array( $o['who'] ) as $w ) {
+			foreach ( '' !== $only ? array( $only ) : ( 'any' === $o['who'] ? array( 'youth', 'adult' ) : array( $o['who'] ) ) as $w ) {
 				$prices[ $w ] = (float) $o['price'] + ( $grub ? trp_reg_grub_for( $reg, $w ) : 0 );
 			}
 			$prices = array_unique( $prices );
 			$price  = 1 === count( $prices )
 				? '$' . number_format( reset( $prices ), 2 )
 				: sprintf( /* translators: 1: scout price, 2: adult price */ __( 'scouts $%1$s, adults $%2$s', 'troop_press' ), number_format( $prices['youth'], 2 ), number_format( $prices['adult'], 2 ) );
-			$for    = isset( $who_note[ $o['who'] ] ) ? ' · ' . sprintf( /* translators: %s: scouts or adults */ __( 'for %s', 'troop_press' ), $who_note[ $o['who'] ] ) : '';
+			$for    = '' === $only && isset( $who_note[ $o['who'] ] ) ? ' · ' . sprintf( /* translators: %s: scouts or adults */ __( 'for %s', 'troop_press' ), $who_note[ $o['who'] ] ) : '';
 			$html  .= '<div class="trp-opt-info"><p class="trp-opt-name"><strong>' . esc_html( $o['label'] ) . '</strong> <span>(' . esc_html( $price . $for ) . ')</span></p>'
 				. '<div class="trp-opt-desc">' . wpautop( wp_kses_post( (string) $o['description'] ) ) . '</div></div>';
 		}
@@ -306,7 +313,15 @@ function trp_reg_form_options_info( $types, $addons, $reg ) {
 	if ( '' !== $more ) {
 		$html .= '<p class="trp-opt-head"><strong>' . esc_html__( 'Extras', 'troop_press' ) . '</strong></p>' . $more;
 	}
-	return $html;
+	if ( '' === $html ) {
+		return '';
+	}
+	$titles = array(
+		''      => __( 'Registration options', 'troop_press' ),
+		'youth' => __( 'Scout registration options', 'troop_press' ),
+		'adult' => __( 'Adult registration options', 'troop_press' ),
+	);
+	return '<p class="trp-opt-title">' . esc_html( $titles[ $only ] ?? $titles[''] ) . '</p>' . $html; // 0.4.41.
 }
 
 /**
@@ -477,6 +492,18 @@ function trp_reg_form_pre_render( $form, $preview = false ) {
 	);
 	$drop = array();
 	// Descriptions above the choices (0.4.39); left out when there are none.
+	// 0.4.41: one block for scouts and one for adults (shown by the choice);
+	// a form not yet updated has the one block for everyone.
+	foreach ( array( 'trp-type-info-scout' => 'youth', 'trp-type-info-adult' => 'adult' ) as $mark => $only ) {
+		if ( isset( $fields[ $mark ] ) ) {
+			$info = trp_reg_form_options_info( $types, $addons, $reg, $only );
+			if ( '' === $info ) {
+				$drop[] = $mark;
+			} else {
+				$fields[ $mark ]->meta->text_editor = $info;
+			}
+		}
+	}
 	if ( isset( $fields['trp-type-info'] ) ) {
 		$info = trp_reg_form_options_info( $types, $addons, $reg );
 		if ( '' === $info ) {
@@ -609,6 +636,7 @@ function trp_reg_form_pre_render( $form, $preview = false ) {
 	if ( $id( 'trp-own-food' ) && $id( 'trp-dietary' ) ) {
 		trp_reg_form_set_conditional( $form, 'Own food', trp_reg_form_cond_checked( array( $id( 'trp-dietary' ) => $diet_rows ), array( $id( 'trp-own-food' ) ) ) );
 	}
+	trp_reg_form_youth_driver( $form, $fields, $event_id, (string) ( $event['start_date'] ?? '' ) ); // 0.4.41, includes/registration-family.php.
 	trp_reg_form_prune_conditionals( $form );
 	return $form;
 }
@@ -671,34 +699,60 @@ function trp_reg_form_prune_conditionals( $form ) {
 	if ( ! isset( $form->meta->conditional->groups[0]->rows ) ) {
 		return;
 	}
-	$present = array();
+	// 0.4.41: sections too, and a conditional keeps the actions whose fields or
+	// sections are still there (before, one missing target dropped it all, so
+	// e.g. the adult role never showed on an event without Travel).
+	$present = array(
+		'field'   => array(),
+		'section' => array(),
+	);
 	foreach ( (array) $form->groups as $group ) {
 		foreach ( (array) $group->sections as $section ) {
+			$present['section'][ (string) $section->id ] = true;
 			foreach ( (array) $section->fields as $field ) {
-				$present[ (string) $field->id ] = true;
+				$present['field'][ (string) $field->id ] = true;
 			}
 		}
 	}
+	$gone = function ( $o ) use ( $present ) {
+		$kind = (string) ( $o['object'] ?? '' );
+		return isset( $present[ $kind ] ) && ! isset( $present[ $kind ][ (string) ( $o['object_id'] ?? '' ) ] );
+	};
 	$rows = array();
 	foreach ( (array) $form->meta->conditional->groups[0]->rows as $row ) {
 		$data = isset( $row->data[1] ) ? json_decode( (string) $row->data[1], true ) : null;
-		$ids  = array();
+		if ( ! is_array( $data ) ) {
+			continue;
+		}
+		// $ids = ...; $missing = array_diff( $ids, array_keys( $present ) ); if ( ! $missing ) { $rows[] = $row; } (before 0.4.41)
+		$tested_gone = false;
 		foreach ( (array) ( $data['if'] ?? array() ) as $if ) {
 			foreach ( (array) ( $if['conditions'] ?? array() ) as $c ) {
-				if ( 'field' === ( $c['object'] ?? '' ) ) {
-					$ids[] = (string) $c['object_id'];
+				$tested_gone = $tested_gone || $gone( $c );
+			}
+		}
+		if ( $tested_gone ) {
+			continue; // Tests something not in the form.
+		}
+		$changed = false;
+		foreach ( array( 'then', 'else' ) as $part ) {
+			$keep = array();
+			foreach ( (array) ( $data[ $part ] ?? array() ) as $a ) {
+				if ( $gone( $a ) ) {
+					$changed = true;
+				} else {
+					$keep[] = $a;
 				}
 			}
+			$data[ $part ] = $keep;
 		}
-		foreach ( array_merge( (array) ( $data['then'] ?? array() ), (array) ( $data['else'] ?? array() ) ) as $a ) {
-			if ( 'field' === ( $a['object'] ?? '' ) ) {
-				$ids[] = (string) $a['object_id'];
-			}
+		if ( ! $data['then'] && ! $data['else'] ) {
+			continue; // Nothing left to show or hide.
 		}
-		$missing = array_diff( $ids, array_keys( $present ) );
-		if ( ! $missing ) {
-			$rows[] = $row;
+		if ( $changed ) {
+			$row->data[1] = wp_json_encode( $data );
 		}
+		$rows[] = $row;
 	}
 	$form->meta->conditional->groups[0]->rows = $rows;
 }

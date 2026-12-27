@@ -133,6 +133,18 @@
 .trp-reg-page .trp-opt-name span {
 	color: #50575e;
 }
+/* Title over the descriptions, and the youth driver warning (0.4.41). */
+.trp-reg-page .trp-opt-title {
+	font-weight: 600;
+	font-size: 1.05em;
+	margin: 0 0 .6em;
+}
+.trp-reg-page .trp-warn {
+	border-left: 4px solid #dba617;
+	background: #fcf9e8;
+	padding: .6em .9em;
+	margin: 0 0 1em;
+}
 .trp-reg-page .trp-opt-desc {
 	font-size: .95em;
 	line-height: 1.5;

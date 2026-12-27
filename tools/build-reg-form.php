@@ -136,7 +136,7 @@ function f( $id, $label, $type, $mark, $meta = array() ) {
  * @param int     $index  Sort index.
  * @return array
  */
-function s( $id, $label, $mark, $fields, $index ) {
+function s( $id, $label, $mark, $fields, $index, $hidden = false ) {
 	return array(
 		'label'       => $label,
 		'child_count' => '0',
@@ -144,7 +144,8 @@ function s( $id, $label, $mark, $fields, $index ) {
 		'id'          => (string) $id,
 		'meta'        => array(
 			'label_render'          => '' === $label ? '' : 'on',
-			'hidden_section'        => '',
+			// 'hidden_section'        => '', (0.4.41: hidden until a conditional shows it)
+			'hidden_section'        => $hidden ? 'on' : '',
 			'section_repeatable'    => '',
 			'class_section_wrapper' => $mark,
 			'disabled_section'      => '',
@@ -246,6 +247,53 @@ function show_when_any( $label, $tests, $targets ) {
 	return array( $label, json_encode( $cond ) );
 }
 
+/**
+ * Also show or hide whole sections with a conditional (0.4.41).
+ *
+ * @param array $row      show_when() result.
+ * @param int[] $sections Section ids.
+ * @return array
+ */
+function and_sections( $row, $sections ) {
+	$cond = json_decode( $row[1], true );
+	foreach ( $sections as $sid ) {
+		foreach ( array( 'then' => '', 'else' => 'off' ) as $part => $value ) {
+			$cond[ $part ][] = array(
+				'id'            => count( $cond[ $part ] ) + 1,
+				'object'        => 'section',
+				'object_id'     => (string) $sid,
+				'object_row_id' => '',
+				'action'        => 'visibility',
+				'value'         => $value,
+			);
+		}
+	}
+	return array( $row[0], json_encode( $cond ) );
+}
+
+/**
+ * The youth driver warning's starting condition: a scout whose age (guest)
+ * is 16 or more. TroopPress rewrites it per form, adding family scouts by
+ * birth date (0.4.41).
+ *
+ * @return array Data grid row data.
+ */
+function youth_driver_condition() {
+	list( $label, $json ) = show_when( 'Youth driver', 1005, array( 1 ), array( 1066 ) );
+	$cond                         = json_decode( $json, true );
+	$cond['if'][0]['conditions'][] = array(
+		'id'             => 2,
+		'object'         => 'field',
+		'object_id'      => '1062',
+		'object_row_id'  => '',
+		'logic'          => '>=',
+		'value'          => '16',
+		'case_sensitive' => true,
+		'logic_previous' => '&&',
+	);
+	return array( $label, json_encode( $cond ) );
+}
+
 function show_when_value( $label, $field, $value, $targets ) {
 	list( $l, $json ) = show_when( $label, $field, array( 0 ), $targets, 'selected_value_equals' );
 	$cond = json_decode( $json, true );
@@ -277,12 +325,17 @@ $person = array(
 			'select_field_value' => '1',
 		)
 	),
-	f( 1003, 'First name', 'text', 'trp-first', array( 'required' => 'on', 'breakpoint_size_25' => '6' ) ),
-	f( 1004, 'Last name', 'text', 'trp-last', array( 'required' => 'on', 'breakpoint_size_25' => '6' ) ),
+	// f( 1003, 'First name', 'text', 'trp-first', array( 'required' => 'on', 'breakpoint_size_25' => '6' ) ),
+	// f( 1004, 'Last name', 'text', 'trp-last', array( 'required' => 'on', 'breakpoint_size_25' => '6' ) ),
+	// 0.4.41: side by side from tablet width up, stacked on phones.
+	f( 1003, 'First name', 'text', 'trp-first', array( 'required' => 'on', 'breakpoint_size_75' => '6' ) ),
+	f( 1004, 'Last name', 'text', 'trp-last', array( 'required' => 'on', 'breakpoint_size_75' => '6' ) ),
 	// Guests (0.4.36): someone not picked from a family. Shown for "Someone
 	// else", and always on the plain event link.
-	f( 1061, 'Email', 'email', 'trp-guest-email', array( 'hidden' => 'on', 'required' => 'on', 'breakpoint_size_25' => '6', 'help' => 'For questions about this registration.' ) ),
-	f( 1062, 'Age', 'number', 'trp-guest-age', array( 'hidden' => 'on', 'required' => 'on', 'breakpoint_size_25' => '6', 'min' => '1', 'max' => '120', 'step' => '1' ) ),
+	// f( 1061, 'Email', 'email', 'trp-guest-email', array( 'hidden' => 'on', 'required' => 'on', 'breakpoint_size_25' => '6', 'help' => 'For questions about this registration.' ) ),
+	// f( 1062, 'Age', 'number', 'trp-guest-age', array( 'hidden' => 'on', 'required' => 'on', 'breakpoint_size_25' => '6', 'min' => '1', 'max' => '120', 'step' => '1' ) ),
+	f( 1061, 'Email', 'email', 'trp-guest-email', array( 'hidden' => 'on', 'required' => 'on', 'breakpoint_size_75' => '6' ) ),
+	f( 1062, 'Age', 'number', 'trp-guest-age', array( 'hidden' => 'on', 'required' => 'on', 'breakpoint_size_75' => '6', 'min' => '1', 'max' => '120', 'step' => '1' ) ),
 	f(
 		1005,
 		'Scout or adult?',
@@ -297,7 +350,10 @@ $person = array(
 		)
 	),
 	// The types' (and add-ons') descriptions, above the choices; TroopPress fills it in, or leaves it out (0.4.39).
-	f( 1009, 'About the choices', 'texteditor', 'trp-type-info', array( 'label_render' => '', 'text_editor' => '<p>TroopPress fills in the descriptions.</p>' ) ),
+	// f( 1009, 'About the choices', 'texteditor', 'trp-type-info', array( 'label_render' => '', 'text_editor' => '<p>TroopPress fills in the descriptions.</p>' ) ),
+	// 0.4.41: one for scouts and one for adults, shown once Scout or Adult is chosen.
+	f( 1064, 'Scout options', 'texteditor', 'trp-type-info-scout', array( 'hidden' => 'on', 'label_render' => '', 'text_editor' => '<p>TroopPress fills in the scout options.</p>' ) ),
+	f( 1065, 'Adult options', 'texteditor', 'trp-type-info-adult', array( 'hidden' => 'on', 'label_render' => '', 'text_editor' => '<p>TroopPress fills in the adult options.</p>' ) ),
 	// Rows: Label, Value (TroopPress option id), Price, For (Scout|Adult). Filled per event; this row is only a sample.
 	f(
 		1006,
@@ -349,8 +405,11 @@ $person = array(
 // ----- Travel -----
 $sort   = 0;
 $travel = array(
+	// 0.4.41: for a scout 16 or older on the event's first day (TroopPress writes the condition from the roster's birth dates, or the guest's age).
+	f( 1066, 'Youth driver warning', 'texteditor', 'trp-youth-driver', array( 'hidden' => 'on', 'label_render' => '', 'text_editor' => '<p class="trp-warn">It is against Scouting America policy for youth (under 18) to drive themselves to campouts.</p>' ) ),
 	f( 1010, 'Is this adult driving to and from the campout?', 'radio', 'trp-driving', array( 'hidden' => 'on', 'data_grid_radio' => $yes_no, 'radio_field_label' => '0', 'radio_field_value' => '0' ) ),
-	f( 1011, 'Is the scout\'s driver going on the campout?', 'radio', 'trp-driver-going', array( 'hidden' => 'on', 'help' => 'Leave blank if they ride the bus.', 'data_grid_radio' => $yes_no, 'radio_field_label' => '0', 'radio_field_value' => '0' ) ),
+	// f( 1011, 'Is the scout\'s driver going on the campout?', 'radio', 'trp-driver-going', array( 'hidden' => 'on', 'help' => 'Leave blank if they ride the bus.', 'data_grid_radio' => $yes_no, 'radio_field_label' => '0', 'radio_field_value' => '0' ) ), (bus options come later, 0.4.41)
+	f( 1011, 'Is the scout\'s driver going on the campout?', 'radio', 'trp-driver-going', array( 'hidden' => 'on', 'data_grid_radio' => $yes_no, 'radio_field_label' => '0', 'radio_field_value' => '0' ) ),
 	f( 1012, 'Name and phone number of the driver', 'textarea', 'trp-driver-name', array( 'hidden' => 'on' ) ),
 );
 
@@ -530,12 +589,14 @@ $cart = array(
 
 $sections = array(
 	s( 101, 'Who\'s going', 'trp-sec-person', $person, 1 ),
-	s( 102, 'Travel', 'trp-sec-travel', $travel, 2 ),
+	// s( 102, 'Travel', 'trp-sec-travel', $travel, 2 ),
+	s( 102, 'Travel', 'trp-sec-travel', $travel, 2, true ), // 0.4.41: shown once Scout or Adult is chosen.
 	s( 103, 'Arrival', 'trp-sec-arrival', $arrival, 3 ),
 	s( 104, 'Dietary needs', 'trp-sec-dietary', $dietary, 4 ),
 	s( 105, 'Medical', 'trp-sec-medical', $medical, 5 ),
 	s( 110, '', 'trp-sec-details', $details, 6 ), // Kept when the event asks dietary or medical questions.
-	s( 106, 'Adult registration', 'trp-sec-adult_reg', $adult, 7 ),
+	// s( 106, 'Adult registration', 'trp-sec-adult_reg', $adult, 7 ),
+	s( 106, 'Adult registration', 'trp-sec-adult_reg', $adult, 7, true ), // 0.4.41: shown for adults.
 	s( 107, 'Code of Camping Conduct', 'trp-sec-conduct', $conduct, 8 ),
 	s( 108, 'Cancellation policy', 'trp-sec-cancellation', $cancel, 9 ),
 	s( 109, '', 'trp-sec-cart', $cart, 10 ),
@@ -544,7 +605,12 @@ $sections = array(
 $conditional = g(
 	array( 'Condition', 'Data' ),
 	array(
-		show_when( 'Adult questions', 1005, array( 2 ), array( 1008, 1010, 1030 ) ),
+		// show_when( 'Adult questions', 1005, array( 2 ), array( 1008, 1010, 1030 ) ), (0.4.41: and the Adult registration section)
+		and_sections( show_when( 'Adult questions', 1005, array( 2 ), array( 1008, 1010, 1030 ) ), array( 106 ) ),
+		and_sections( show_when( 'Travel', 1005, array( 1, 2 ), array() ), array( 102 ) ),
+		show_when( 'Scout options', 1005, array( 1 ), array( 1064 ) ),
+		show_when( 'Adult options', 1005, array( 2 ), array( 1065 ) ),
+		youth_driver_condition(),
 		show_when( 'Scout driver', 1005, array( 1 ), array( 1011 ) ),
 		show_when( 'Driver not going', 1011, array( 2 ), array( 1012 ) ),
 		// show_when( 'Medication policy', 1025, array( 2, 3 ), array( 1026 ) ), (0.4.38: and its text)
