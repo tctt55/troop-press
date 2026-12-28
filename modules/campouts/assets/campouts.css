@@ -107,6 +107,10 @@
 
 .trp-event-count { font-size: .8em; font-weight: 400; color: var(--trp-ink-3); }
 .trp-event-table-wrap { overflow-x: auto; }
+/* Weekend patrols (0.4.42). */
+.trp-event-patrol { margin: 1.1rem 0 .3rem; padding: .3rem .6rem; font-size: 1em; border-left: 4px solid #337a3d; background: #eef6ef; border-radius: 0 4px 4px 0; color: #23592c; }
+.trp-event-patrol.is-none { border-left-color: #b0b0b0; background: #f3f3f3; color: #555; }
+.trp-event-patrols .trp-event-table th:first-child { width: 55%; }
 .trp-event-table { width: 100%; border-collapse: collapse; margin: 0; }
 .trp-event-table th, .trp-event-table td { padding: .4rem .6rem; border: 0; border-bottom: 1px solid #e5e5e5; text-align: left; }
 .trp-event-table th { font-size: .8em; text-transform: uppercase; letter-spacing: .04em; color: var(--trp-ink-3); background: #f6f7f7; }

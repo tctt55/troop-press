@@ -490,6 +490,43 @@ function trp_event_shortcode( $atts ) {
 			</section>
 		<?php endif; ?>
 
+		<?php // Scouts by weekend patrol (0.4.42): one table per patrol, or per combined patrols (includes/event-patrols.php). ?>
+		<section class="trp-event-people trp-event-patrols">
+			<h3><?php esc_html_e( 'Scouts', 'troop_press' ); ?> <span class="trp-event-count"><?php echo count( $people['youth'] ); ?></span></h3>
+			<?php if ( ! $people['youth'] ) : ?>
+				<p class="trp-event-none"><?php echo esc_html( $past ? __( 'None recorded.', 'troop_press' ) : __( 'Nobody registered yet.', 'troop_press' ) ); ?></p>
+			<?php else : ?>
+				<?php foreach ( trp_evp_groups( $people['youth'] ) as $gid => $group ) : ?>
+					<h4 class="trp-event-patrol<?php echo $gid ? '' : ' is-none'; ?>"><?php echo esc_html( $group['name'] ); ?> <span class="trp-event-count"><?php echo count( $group['people'] ); ?></span></h4>
+					<div class="trp-event-table-wrap">
+						<table class="trp-event-table">
+							<thead><tr>
+								<th><?php esc_html_e( 'Name', 'troop_press' ); ?></th>
+								<th><?php esc_html_e( 'POR', 'troop_press' ); ?></th>
+							</tr></thead>
+							<tbody>
+							<?php foreach ( $group['people'] as $p ) : ?>
+								<tr>
+									<td>
+										<?php
+										echo esc_html( $p['name'] ) . trp_event_status_tag( $p, $past ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the function.
+										if ( $p['moved'] && '' !== $p['term_patrol'] ) {
+											/* translators: %s: the scout's patrol this term */
+											echo ' <span class="trp-event-tag">' . esc_html( sprintf( __( 'from %s', 'troop_press' ), $p['term_patrol'] ) ) . '</span>';
+										}
+										?>
+									</td>
+									<td><?php echo esc_html( implode( ', ', $p['pors'] ) ); ?></td>
+								</tr>
+							<?php endforeach; ?>
+							</tbody>
+						</table>
+					</div>
+				<?php endforeach; ?>
+			<?php endif; ?>
+		</section>
+
+		<?php if ( false ) : // Before 0.4.42: one Scouts table with a Patrol column. ?>
 		<section class="trp-event-people">
 			<h3><?php esc_html_e( 'Scouts', 'troop_press' ); ?> <span class="trp-event-count"><?php echo count( $people['youth'] ); ?></span></h3>
 			<?php if ( ! $people['youth'] ) : ?>
@@ -515,6 +552,7 @@ function trp_event_shortcode( $atts ) {
 				</div>
 			<?php endif; ?>
 		</section>
+		<?php endif; ?>
 
 		<section class="trp-event-people">
 			<h3><?php esc_html_e( 'Adults', 'troop_press' ); ?> <span class="trp-event-count"><?php echo count( $people['adult'] ); ?></span></h3>

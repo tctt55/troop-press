@@ -498,7 +498,8 @@ function trp_er_pors_on( $date ) {
  * @param array    $e        Event row.
  * @param string[] $statuses Attendance statuses to include.
  * @return array youth => rows, adult => rows. Row: id, name, first_name, last_name,
- *               patrol, pors[], roles[], status, first_night, last_night,
+ *               patrol (weekend group name), term_patrol, patrol_id, moved, group_id,
+ *               pors[], roles[], status, first_night, last_night,
  *               missed_nights, note, checked_in_at, checked_out_at.
  */
 function trp_er_people( $e, $statuses = array( 'registered', 'present', 'day_only' ) ) {
@@ -512,12 +513,12 @@ function trp_er_people( $e, $statuses = array( 'registered', 'present', 'day_onl
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 	$rows = $wpdb->get_results(
 		$wpdb->prepare(
-			"SELECT r.id, r.first_name, r.last_name, r.goes_by, {$youth} AS is_youth, p.name AS patrol,
+			// "SELECT r.id, ..., {$youth} AS is_youth, p.name AS patrol, ... LEFT JOIN {$patrols} p ON p.id = m.patrol_id (before 0.4.42: weekend patrols)
+			"SELECT r.id, r.first_name, r.last_name, r.goes_by, {$youth} AS is_youth, m.patrol_id AS term_patrol_id, a.patrol_id AS weekend_patrol_id,
 				a.status, a.first_night, a.last_night, a.missed_nights, a.note, a.checked_in_at, a.checked_out_at
 			FROM " . trp_ev_table( 'attendance' ) . " a
 			JOIN {$roster} r ON r.id = a.roster_id
 			LEFT JOIN {$members} m ON m.roster_id = r.id AND m.term_start = %s
-			LEFT JOIN {$patrols} p ON p.id = m.patrol_id
 			WHERE a.event_id = %d AND a.status IN ({$in})
 			ORDER BY " . trp_name_order_sql( 'r' ),
 			$term,
@@ -526,6 +527,7 @@ function trp_er_people( $e, $statuses = array( 'registered', 'present', 'day_onl
 		ARRAY_A
 	);
 	// phpcs:enable
+	trp_evp_apply( $e, $rows ); // Weekend patrol: patrol, term_patrol, patrol_id, moved, group_id (includes/event-patrols.php).
 	$pors  = trp_er_pors_on( $e['start_date'] );
 	$roles = trp_er_roles_by_person( $e );
 	$out   = array(
@@ -536,7 +538,7 @@ function trp_er_people( $e, $statuses = array( 'registered', 'present', 'day_onl
 		$id          = (int) $r['id'];
 		$r['id']     = $id;
 		$r['name']   = trp_er_name( $r );
-		$r['patrol'] = (string) $r['patrol'];
+		// $r['patrol'] = (string) $r['patrol']; (set by trp_evp_apply(), 0.4.42)
 		$r['pors']   = isset( $pors[ $id ] ) ? $pors[ $id ] : array();
 		$r['roles']  = isset( $roles[ $id ] ) ? $roles[ $id ] : array();
 		$out[ (int) $r['is_youth'] ? 'youth' : 'adult' ][] = $r;

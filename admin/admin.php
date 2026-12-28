@@ -30,6 +30,7 @@ require_once __DIR__ . '/grad-year.php';
 require_once __DIR__ . '/events.php';
 require_once __DIR__ . '/event-doubleknot.php';
 require_once __DIR__ . '/event-roles.php';
+require_once __DIR__ . '/event-patrols.php'; // Weekend patrols tab (0.4.42).
 require_once __DIR__ . '/event-tabs.php'; // One event's pages as tabs (0.5.0).
 require_once __DIR__ . '/registration.php'; // Event registration settings (0.4.32).
 require_once __DIR__ . '/history-import.php';
@@ -38,6 +39,7 @@ require_once __DIR__ . '/import-my-scouting.php';
 require_once __DIR__ . '/roster-merge.php';
 require_once __DIR__ . '/import-por-history.php';
 require_once __DIR__ . '/import-aol.php';
+require_once __DIR__ . '/import-rank-dates.php';
 require_once __DIR__ . '/eagles.php';
 require_once __DIR__ . '/new-scouts.php';
 require_once __DIR__ . '/roster-expiring.php';

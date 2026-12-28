@@ -590,6 +590,10 @@ function trp_ev_render_view( $key, $entity, $id ) {
 		echo '</div>';
 		return;
 	}
+	if ( 'patrols' === $tab ) {
+		trp_evp_render_tab( $event ); // admin/event-patrols.php (0.4.42).
+		return;
+	}
 	if ( 'expenses' === $tab ) {
 		trp_ev_render_expenses_tab( $event );
 		return;

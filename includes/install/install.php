@@ -45,7 +45,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.35.0' ); // 1.35.0: trp_reg_events, trp_reg_options (event registration settings).
 // define( 'TRP_DB_VERSION', '1.36.0' ); // 1.36.0: trp_reg_people (registrations); trp_roster.family_id (families).
 // define( 'TRP_DB_VERSION', '1.37.0' ); // 1.37.0: trp_reg_options.description; trp_reg_events.full_refund_by, grub.
-define( 'TRP_DB_VERSION', '1.38.0' ); // 1.38.0: trp_reg_options.description is text (longer descriptions).
+// define( 'TRP_DB_VERSION', '1.38.0' ); // 1.38.0: trp_reg_options.description is text (longer descriptions).
+define( 'TRP_DB_VERSION', '1.39.0' ); // 1.39.0: weekend patrols (trp_attendance.patrol_id, trp_event_patrols).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).

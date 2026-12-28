@@ -337,6 +337,7 @@ function trp_create_event_tables( $charset ) {
   checked_in_at datetime DEFAULT NULL,
   checked_out_at datetime DEFAULT NULL,
   note varchar(255) DEFAULT NULL,
+  patrol_id bigint(20) unsigned DEFAULT NULL,
   source varchar(20) NOT NULL DEFAULT 'manual',
   updated_by bigint(20) unsigned DEFAULT NULL,
   updated_by_name varchar(100) DEFAULT NULL,
@@ -347,4 +348,9 @@ function trp_create_event_tables( $charset ) {
   KEY roster_id (roster_id)
 ) {$charset};"
 	);
+
+	// attendance.patrol_id: weekend patrol override; combined patrols (includes/event-patrols.php, 1.39.0).
+	if ( function_exists( 'trp_create_event_patrol_tables' ) ) {
+		trp_create_event_patrol_tables( $charset );
+	}
 }
