@@ -67,7 +67,8 @@ function trp_merge_person( $id ) {
 /** Roster columns a merge chooses between (not id or timestamps). */
 function trp_merge_fields( $person ) {
 	// return array_values( array_diff( array_keys( $person ), array( 'id', 'created_at', 'updated_at', 'bsa_synced_at' ) ) ); (0.4.36: family joined, not chosen)
-	return array_values( array_diff( array_keys( $person ), array( 'id', 'created_at', 'updated_at', 'bsa_synced_at', 'family_id' ) ) );
+	// return array_values( array_diff( array_keys( $person ), array( 'id', 'created_at', 'updated_at', 'bsa_synced_at', 'family_id' ) ) ); (0.4.43: YPT is training, moved with the BSA ID)
+	return array_values( array_diff( array_keys( $person ), array( 'id', 'created_at', 'updated_at', 'bsa_synced_at', 'family_id', 'ypt_status', 'ypt_expires' ) ) );
 }
 
 function trp_merge_label( $field ) {
@@ -131,6 +132,7 @@ function trp_merge_counts( $p ) {
 		__( 'Elections', 'troop_press' )    => $q( "SELECT COUNT(*) FROM {$P}trp_election_voters WHERE roster_id = %d" ) + $q( "SELECT COUNT(*) FROM {$P}trp_election_candidates WHERE roster_id = %d" ),
 		__( 'Contacts', 'troop_press' )     => $q( "SELECT COUNT(*) FROM {$P}trp_contacts WHERE roster_id = %d" ),
 		__( 'Ranks', 'troop_press' )        => $p['bsa_id'] ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$P}trp_scout_ranks WHERE bsa_id = %d", $p['bsa_id'] ) ) : 0,
+		__( 'Training', 'troop_press' )     => $p['bsa_id'] && function_exists( 'trp_tr_table' ) ? (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . trp_tr_table() . ' WHERE bsa_id = %d', $p['bsa_id'] ) ) : 0,
 	);
 	if ( function_exists( 'trp_eagles_table' ) ) {
 		$out[ __( 'Eagle record', 'troop_press' ) ] = $q( 'SELECT COUNT(*) FROM ' . trp_eagles_table() . ' WHERE roster_id = %d' );
@@ -359,6 +361,29 @@ function trp_merge_people( $keep, $drop, $choose ) {
 			}
 		}
 		$run( $wpdb->delete( $P . 'trp_scout_ranks', array( 'bsa_id' => $old ) ) );
+
+		// Training (0.4.43): moves too; a course already there with the same
+		// expiry is kept once, with a completion date or certificate from either.
+		$tt = trp_tr_table();
+		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$tt} WHERE bsa_id = %d", $old ), ARRAY_A ) as $t ) {
+			$dup = $t['expires_on']
+				? $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$tt} WHERE bsa_id = %d AND code = %s AND expires_on = %s LIMIT 1", $final, $t['code'], $t['expires_on'] ), ARRAY_A )
+				: $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$tt} WHERE bsa_id = %d AND code = %s AND expires_on IS NULL LIMIT 1", $final, $t['code'] ), ARRAY_A );
+			if ( ! $dup ) {
+				$run( $wpdb->update( $tt, array( 'bsa_id' => $final ), array( 'id' => (int) $t['id'] ) ) );
+				continue;
+			}
+			$fill = array();
+			foreach ( array( 'completed_on', 'certificate_url' ) as $c ) {
+				if ( ! $dup[ $c ] && $t[ $c ] ) {
+					$fill[ $c ] = $t[ $c ];
+				}
+			}
+			if ( $fill ) {
+				$run( $wpdb->update( $tt, $fill, array( 'id' => (int) $dup['id'] ) ) );
+			}
+			$run( $wpdb->delete( $tt, array( 'id' => (int) $t['id'] ) ) );
+		}
 	}
 
 	$run( $wpdb->update( $P . 'trp_roster', $data, array( 'id' => $keep ) ) );

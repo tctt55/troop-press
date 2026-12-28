@@ -26,6 +26,7 @@ require_once __DIR__ . '/ballots-pdf.php';
 require_once __DIR__ . '/pick-list.php';
 require_once __DIR__ . '/por-reports.php';
 require_once __DIR__ . '/profile.php';
+require_once __DIR__ . '/profile-training.php'; // Training card (0.4.43).
 require_once __DIR__ . '/grad-year.php';
 require_once __DIR__ . '/events.php';
 require_once __DIR__ . '/event-doubleknot.php';
@@ -40,6 +41,8 @@ require_once __DIR__ . '/roster-merge.php';
 require_once __DIR__ . '/import-por-history.php';
 require_once __DIR__ . '/import-aol.php';
 require_once __DIR__ . '/import-rank-dates.php';
+require_once __DIR__ . '/import-training.php'; // Training report (0.4.43).
+require_once __DIR__ . '/settings-training.php'; // Settings > Training (0.4.43).
 require_once __DIR__ . '/eagles.php';
 require_once __DIR__ . '/new-scouts.php';
 require_once __DIR__ . '/roster-expiring.php';

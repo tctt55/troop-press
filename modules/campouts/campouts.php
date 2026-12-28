@@ -262,10 +262,21 @@ function trp_campouts_row( $e, $page, $login = '' ) {
 	}
 	$h .= '</div><div class="trp-camp-btn">';
 	$reg_url = trp_campouts_reg_url( $e );
+	/*
+	Before 0.4.43, Register replaced Details:
 	if ( '' !== $reg_url ) {
-		// $h .= '<a class="trp-camp-button is-register" href="' . esc_url( $e['reg_link'] ) . '">' . esc_html__( 'Register', 'troop_press' ) . '</a>'; (0.4.34)
 		$h .= '<a class="trp-camp-button is-register" href="' . esc_url( $reg_url ) . '">' . esc_html__( 'Register', 'troop_press' ) . '</a>';
 	} elseif ( $page ) {
+		$h .= '<a class="trp-camp-button" href="' . esc_url( $page ) . '">' . esc_html__( 'Details', 'troop_press' ) . '</a>';
+	} elseif ( $login ) {
+		$h .= '<a class="trp-camp-button" href="' . esc_url( $login ) . '" title="' . esc_attr__( 'Log in to see details', 'troop_press' ) . '">' . esc_html__( 'Details', 'troop_press' ) . '</a>';
+	}
+	*/
+	// Register and Details both show, stacked (0.4.43).
+	if ( '' !== $reg_url ) {
+		$h .= '<a class="trp-camp-button is-register" href="' . esc_url( $reg_url ) . '">' . esc_html__( 'Register', 'troop_press' ) . '</a>';
+	}
+	if ( $page ) {
 		$h .= '<a class="trp-camp-button" href="' . esc_url( $page ) . '">' . esc_html__( 'Details', 'troop_press' ) . '</a>';
 	} elseif ( $login ) {
 		$h .= '<a class="trp-camp-button" href="' . esc_url( $login ) . '" title="' . esc_attr__( 'Log in to see details', 'troop_press' ) . '">' . esc_html__( 'Details', 'troop_press' ) . '</a>';
@@ -556,6 +567,29 @@ function trp_event_shortcode( $atts ) {
 
 		<section class="trp-event-people">
 			<h3><?php esc_html_e( 'Adults', 'troop_press' ); ?> <span class="trp-event-count"><?php echo count( $people['adult'] ); ?></span></h3>
+			<?php
+			// Training current through the last day (0.4.43, includes/training.php): icons after names, counts here.
+			$tr_icons  = function_exists( 'trp_tr_campout_icons' ) ? trp_tr_campout_icons() : array();
+			$tr_badges = $tr_icons ? trp_tr_campout_badges( wp_list_pluck( $people['adult'], 'bsa_id' ), $e['end_date'] ? $e['end_date'] : $e['start_date'] ) : array();
+			if ( $tr_icons && $people['adult'] ) :
+				$tr_counts = array_fill_keys( array_keys( $tr_icons ), 0 );
+				foreach ( $tr_badges as $b ) {
+					foreach ( $b as $icon => $yes ) {
+						++$tr_counts[ $icon ];
+					}
+				}
+				?>
+				<p class="trp-event-training">
+					<?php
+					$bits = array();
+					foreach ( $tr_icons as $icon => $i ) {
+						/* translators: 1: number of adults, 2: training */
+						$bits[] = '<span class="trp-event-tr" title="' . esc_attr( sprintf( __( '%1$d current on %2$s', 'troop_press' ), $tr_counts[ $icon ], $i[0] ) ) . '">' . trp_tr_icon( $icon, $i[0] ) . ' ' . (int) $tr_counts[ $icon ] . '</span>';
+					}
+					echo implode( ' <span aria-hidden="true">·</span> ', $bits ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
+					?>
+				</p>
+			<?php endif; ?>
 			<?php if ( ! $people['adult'] ) : ?>
 				<p class="trp-event-none"><?php echo esc_html( $past ? __( 'None recorded.', 'troop_press' ) : __( 'Nobody registered yet.', 'troop_press' ) ); ?></p>
 			<?php else : ?>
@@ -568,7 +602,21 @@ function trp_event_shortcode( $atts ) {
 						<tbody>
 						<?php foreach ( $people['adult'] as $p ) : ?>
 							<tr>
-								<td><?php echo esc_html( $p['name'] ) . trp_event_status_tag( $p, $past ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the function. ?></td>
+								<?php /* <td><?php echo esc_html( $p['name'] ) . trp_event_status_tag( $p, $past ); ?></td> */ ?>
+								<td>
+									<?php
+									echo esc_html( $p['name'] ) . trp_event_status_tag( $p, $past ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the function.
+									if ( ! empty( $tr_badges[ (int) $p['bsa_id'] ] ) ) {
+										echo ' <span class="trp-event-tr-icons">';
+										foreach ( $tr_icons as $icon => $i ) {
+											if ( isset( $tr_badges[ (int) $p['bsa_id'] ][ $icon ] ) ) {
+												echo trp_tr_icon( $icon, $i[0] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside.
+											}
+										}
+										echo '</span>';
+									}
+									?>
+								</td>
 								<td><?php echo esc_html( implode( ', ', $p['roles'] ) ); ?></td>
 							</tr>
 						<?php endforeach; ?>

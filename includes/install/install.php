@@ -46,7 +46,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.36.0' ); // 1.36.0: trp_reg_people (registrations); trp_roster.family_id (families).
 // define( 'TRP_DB_VERSION', '1.37.0' ); // 1.37.0: trp_reg_options.description; trp_reg_events.full_refund_by, grub.
 // define( 'TRP_DB_VERSION', '1.38.0' ); // 1.38.0: trp_reg_options.description is text (longer descriptions).
-define( 'TRP_DB_VERSION', '1.39.0' ); // 1.39.0: weekend patrols (trp_attendance.patrol_id, trp_event_patrols).
+// define( 'TRP_DB_VERSION', '1.39.0' ); // 1.39.0: weekend patrols (trp_attendance.patrol_id, trp_event_patrols).
+// define( 'TRP_DB_VERSION', '1.40.0' ); // 1.40.0: training (trp_training_courses, trp_training); YPT moves there.
+define( 'TRP_DB_VERSION', '1.41.0' ); // 1.41.0: trp_roster.remote (remote scouts: left out of family links).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -58,6 +60,7 @@ function trp_install() {
 		trp_add_pasm_position();
 		trp_ongoing_upgrade(); // Adult positions are not limited to terms (includes/ongoing.php).
 	}
+	trp_tr_upgrade(); // Suggested campout courses (includes/training.php).
 	update_option( 'trp_db_version', TRP_DB_VERSION );
 }
 
@@ -108,6 +111,7 @@ function trp_create_tables() {
   renew_opt_out_reason varchar(100) DEFAULT NULL,
   bsa_synced_at datetime DEFAULT NULL,
   family_id bigint(20) unsigned DEFAULT NULL,
+  remote tinyint(1) NOT NULL DEFAULT 0,
   created_at datetime DEFAULT NULL,
   updated_at datetime DEFAULT NULL,
   PRIMARY KEY  (id),
@@ -241,6 +245,7 @@ function trp_create_tables() {
 	trp_create_election_tables( $charset );
 	trp_create_rank_tables( $charset );
 	trp_create_event_tables( $charset ); // includes/events.php (1.9.0).
+	trp_create_training_tables( $charset ); // includes/training.php (1.40.0).
 	trp_create_location_tables( $charset ); // includes/locations.php (1.15.0).
 	trp_create_event_role_tables( $charset ); // includes/event-roles.php (1.16.0).
 	trp_seed_event_roles(); // Only when the roles table is empty.
@@ -652,6 +657,11 @@ function trp_maybe_upgrade() {
 	// with a copy of its parent's levels (includes/permissions.php).
 	if ( $installed && version_compare( $installed, '1.28.0', '<' ) && function_exists( 'trp_access_upgrade_subs' ) ) {
 		trp_access_upgrade_subs();
+	}
+
+	// 1.40.0: training tables; YPT dates on the roster become Y01 training rows.
+	if ( ! $installed || version_compare( $installed, '1.40.0', '<' ) ) {
+		trp_tr_upgrade();
 	}
 
 	update_option( 'trp_db_version', TRP_DB_VERSION );

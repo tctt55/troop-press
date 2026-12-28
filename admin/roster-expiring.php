@@ -32,19 +32,25 @@ function trp_rx_rows( $what, $days ) {
 	$roster  = $wpdb->prefix . 'trp_roster';
 	$members = $wpdb->prefix . 'trp_patrol_members';
 	$patrols = $wpdb->prefix . 'trp_patrols';
-	$col     = 'ypt' === $what ? 'ypt_expires' : 'reg_expires';
+	// $col     = 'ypt' === $what ? 'ypt_expires' : 'reg_expires';
+	// YPT is read from the training table (latest Y01 expiry by BSA ID, includes/training.php).
+	$col     = 'ypt' === $what ? 'y.ypt_expires' : 'r.reg_expires';
 	$extra   = 'ypt' === $what ? "AND r.member_type <> 'youth'" : '';
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	return $wpdb->get_results(
 		$wpdb->prepare(
-			"SELECT r.id, r.bsa_id, r.first_name, r.last_name, r.goes_by, r.member_type, r.reg_expires, r.ypt_expires, r.renew_opt_out,
-				r.{$col} AS expires, p.name AS patrol
+			/*
+			Old: "SELECT r.id, …, r.reg_expires, r.ypt_expires, r.renew_opt_out, r.{$col} AS expires, … WHERE … AND r.{$col} IS NOT NULL …"
+			*/
+			"SELECT r.id, r.bsa_id, r.first_name, r.last_name, r.goes_by, r.member_type, r.reg_expires, y.ypt_expires, r.renew_opt_out,
+				{$col} AS expires, p.name AS patrol
 			FROM {$roster} r
+			LEFT JOIN " . trp_ypt_sql() . " y ON y.bsa_id = r.bsa_id
 			LEFT JOIN {$members} m ON m.roster_id = r.id AND m.term_start = %s
 			LEFT JOIN {$patrols} p ON p.id = m.patrol_id
 			WHERE r.status = 'active' AND COALESCE(r.renew_opt_out, 0) = 0
-				AND r.{$col} IS NOT NULL AND r.{$col} <> '0000-00-00' AND r.{$col} <= %s {$extra}
-			ORDER BY r.{$col}, " . trp_name_order_sql( 'r' ),
+				AND {$col} IS NOT NULL AND {$col} <> '0000-00-00' AND {$col} <= %s {$extra}
+			ORDER BY {$col}, " . trp_name_order_sql( 'r' ),
 			trp_term_current()['start'],
 			gmdate( 'Y-m-d', strtotime( current_time( 'Y-m-d' ) . ' +' . (int) $days . ' days UTC' ) )
 		),

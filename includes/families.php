@@ -38,15 +38,16 @@ function trp_family_of( $roster_id ) {
  *
  * @param int  $family_id   Family number.
  * @param bool $active_only Only active people.
- * @return array[] id, first_name, last_name, goes_by, member_type, status.
+ * @return array[] id, first_name, last_name, goes_by, member_type, status, remote.
  */
 function trp_family_members( $family_id, $active_only = false ) {
 	global $wpdb;
 	if ( ! $family_id ) {
 		return array();
 	}
+	// return (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, first_name, last_name, goes_by, member_type, status FROM … (before 0.4.43: remote)
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	return (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, first_name, last_name, goes_by, member_type, status FROM {$wpdb->prefix}trp_roster WHERE family_id = %d" . ( $active_only ? " AND status = 'active'" : '' ) . " ORDER BY member_type = 'youth' DESC, first_name, id", $family_id ), ARRAY_A );
+	return (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, first_name, last_name, goes_by, member_type, status, remote FROM {$wpdb->prefix}trp_roster WHERE family_id = %d" . ( $active_only ? " AND status = 'active'" : '' ) . " ORDER BY member_type = 'youth' DESC, first_name, id", $family_id ), ARRAY_A );
 }
 
 /**

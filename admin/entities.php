@@ -116,6 +116,12 @@ function trp_admin_entities() {
 						'alumni'   => __( 'Alumni', 'troop_press' ),
 					),
 				),
+				'remote'      => array(
+					'label'       => __( 'Remote scout', 'troop_press' ),
+					'type'        => 'checkbox',
+					'default'     => 0,
+					'description' => __( 'Registered with the troop but doesn\'t take part locally (e.g. lives away). Left out of family registration links.', 'troop_press' ),
+				),
 				'bsa_id'      => array(
 					'label'  => __( 'BSA ID', 'troop_press' ),
 					'type'   => 'int',

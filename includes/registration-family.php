@@ -108,6 +108,9 @@ function trp_reg_person_in_cart( $roster_id, $event_id ) {
 function trp_reg_family_people( $family_id, $event_id ) {
 	$out = array();
 	foreach ( trp_family_members( $family_id, true ) as $p ) {
+		if ( ! empty( $p['remote'] ) ) {
+			continue; // Remote scouts are left out of family links (0.4.43).
+		}
 		$first = ! empty( $p['goes_by'] ) ? $p['goes_by'] : $p['first_name'];
 		$state = '';
 		if ( trp_reg_person_registered( (int) $p['id'], $event_id ) ) {
@@ -441,7 +444,12 @@ add_filter( 'trp_reg_submit_person', 'trp_reg_family_submit_person', 10, 3 );
  * Families to send an event's links to, and where each goes.
  *
  * @param int $event_id Event.
- * @return array[] family_id => people[] (from trp_reg_family_people()), to[] (addresses), lead (roster id).
+ * Families are in order of their first scout's last name (adult-only
+ * families after, by last name). Remote scouts are left out; a family whose
+ * scouts are all remote is left out altogether (0.4.43).
+ *
+ * @return array[] family_id => people[] (from trp_reg_family_people()), to[] (addresses), lead (roster id),
+ *                 group (scouts|adults: no active scouts), registered (someone in it is registered), sort.
  */
 function trp_reg_family_targets( $event_id ) {
 	global $wpdb;
@@ -450,6 +458,20 @@ function trp_reg_family_targets( $event_id ) {
 	foreach ( $wpdb->get_col( "SELECT DISTINCT family_id FROM {$wpdb->prefix}trp_roster WHERE family_id IS NOT NULL AND status = 'active' ORDER BY family_id" ) as $fid ) {
 		$fid     = (int) $fid;
 		$members = trp_family_members( $fid, true );
+		$had_yth = (bool) array_filter(
+			$members,
+			function ( $p ) {
+				return 'youth' === $p['member_type'];
+			}
+		);
+		$members = array_values(
+			array_filter(
+				$members,
+				function ( $p ) {
+					return empty( $p['remote'] );
+				}
+			)
+		);
 		if ( ! $members ) {
 			continue;
 		}
@@ -459,6 +481,9 @@ function trp_reg_family_targets( $event_id ) {
 				return 'youth' === $p['member_type'];
 			}
 		);
+		if ( $had_yth && ! $youth ) {
+			continue; // Only remote scouts (and their parents).
+		}
 		$to    = array();
 		foreach ( $youth ? $youth : $members as $p ) {
 			$addr = $youth ? ( function_exists( 'trp_scout_unit_email' ) ? trp_scout_unit_email( $p ) : '' ) : trp_er_email( (int) $p['id'] );
@@ -466,12 +491,28 @@ function trp_reg_family_targets( $event_id ) {
 				$to[] = strtolower( $addr );
 			}
 		}
+		$people = trp_reg_family_people( $fid, $event_id );
+		// Sort by the scouts' last name, then first (adults' for an adult-only family).
+		$keys = array();
+		foreach ( $youth ? $youth : $members as $p ) {
+			$keys[] = strtolower( remove_accents( $p['last_name'] . ' ' . ( $p['goes_by'] ? $p['goes_by'] : $p['first_name'] ) ) );
+		}
+		sort( $keys );
 		$out[ $fid ] = array(
-			'people' => trp_reg_family_people( $fid, $event_id ),
-			'to'     => array_values( array_unique( $to ) ),
-			'lead'   => (int) $members[0]['id'],
+			'people'     => $people,
+			'to'         => array_values( array_unique( $to ) ),
+			'lead'       => (int) $members[0]['id'],
+			'group'      => $youth ? 'scouts' : 'adults',
+			'registered' => in_array( 'registered', wp_list_pluck( $people, 'state' ), true ),
+			'sort'       => $keys[0],
 		);
 	}
+	uasort(
+		$out,
+		function ( $a, $b ) {
+			return strcmp( $a['sort'], $b['sort'] );
+		}
+	);
 	return $out;
 }
 

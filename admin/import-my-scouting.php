@@ -324,7 +324,8 @@ function trp_msr_parse_csv( $path ) {
 
 /** Registration fields, always taken from the report. */
 function trp_msr_reg_fields() {
-	return array( 'reg_expires', 'reg_status', 'ypt_status', 'ypt_expires', 'renew_opt_out', 'renew_opt_out_reason' );
+	// return array( 'reg_expires', 'reg_status', 'ypt_status', 'ypt_expires', 'renew_opt_out', 'renew_opt_out_reason' );
+	return array( 'reg_expires', 'reg_status', 'renew_opt_out', 'renew_opt_out_reason' ); // YPT is a training row now (includes/training.php).
 }
 
 function trp_msr_name_key( $first, $last, $type ) {
@@ -357,6 +358,7 @@ function trp_msr_build_plan( $people ) {
 		'new'        => array(),
 		'fill'       => array(),
 		'reg'        => array(),
+		'ypt'        => array(), // BSA ID => a YPT expiry not yet in the training table.
 		'unchanged'  => 0,
 		'reactivate' => array(),
 		'type'       => array(),
@@ -373,7 +375,17 @@ function trp_msr_build_plan( $people ) {
 	);
 	$matched  = array();
 
+	// YPT dates already recorded in the training table, 'bsa|date'.
+	$ypt_have = array();
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	foreach ( (array) $wpdb->get_results( 'SELECT bsa_id, expires_on FROM ' . trp_tr_table() . " WHERE code = 'Y01' AND expires_on IS NOT NULL", ARRAY_A ) as $y ) {
+		$ypt_have[ $y['bsa_id'] . '|' . $y['expires_on'] ] = true;
+	}
+
 	foreach ( $people as $bsa => $row ) {
+		if ( $row['ypt_expires'] && ! isset( $ypt_have[ $bsa . '|' . $row['ypt_expires'] ] ) ) {
+			$plan['ypt'][ $bsa ] = $row['ypt_expires']; // Everyone in the report, on the roster or not (like ranks).
+		}
 		foreach ( $row['positions'] as $name ) {
 			if ( ! array_key_exists( $name, $map ) ) {
 				$plan['unmapped'][ $name ] = isset( $plan['unmapped'][ $name ] ) ? $plan['unmapped'][ $name ] + 1 : 1;
@@ -533,6 +545,7 @@ function trp_msr_apply( $people, $choices ) {
 		'added'       => 0,
 		'filled'      => 0,
 		'reg'         => 0,
+		'ypt'         => 0,
 		'reactivated' => 0,
 		'deactivated' => 0,
 		'type'        => 0,
@@ -587,6 +600,13 @@ function trp_msr_apply( $people, $choices ) {
 			++$result['reg'];
 		}
 		$wpdb->update( $table, $data, array( 'id' => $id ) );
+	}
+
+	// YPT dates become Safeguarding Youth (Y01) training rows.
+	foreach ( $plan['ypt'] as $bsa => $date ) {
+		if ( 'added' === trp_tr_add( (int) $bsa, 'Y01', $date, null, 'msr' ) ) {
+			++$result['ypt'];
+		}
 	}
 
 	// 3. Status and type.
@@ -971,7 +991,9 @@ function trp_msr_render_preview() {
 
 	<table class="widefat striped trp-msr-sum"><tbody>
 		<tr><td><?php esc_html_e( 'New people', 'troop_press' ); ?></td><td><strong><?php echo count( $plan['new'] ); ?></strong></td></tr>
-		<tr><td><?php esc_html_e( 'Registration or YPT details changed', 'troop_press' ); ?></td><td><strong><?php echo count( $plan['reg'] ); ?></strong></td></tr>
+		<?php /* <tr><td><?php esc_html_e( 'Registration or YPT details changed', 'troop_press' ); ?></td><td><strong><?php echo count( $plan['reg'] ); ?></strong></td></tr> */ ?>
+		<tr><td><?php esc_html_e( 'Registration details changed', 'troop_press' ); ?></td><td><strong><?php echo count( $plan['reg'] ); ?></strong></td></tr>
+		<tr><td><?php esc_html_e( 'New Safeguarding Youth dates (saved as training)', 'troop_press' ); ?></td><td><strong><?php echo count( $plan['ypt'] ); ?></strong></td></tr>
 		<tr><td><?php esc_html_e( 'Blank name fields to fill in', 'troop_press' ); ?></td><td><strong><?php echo count( $plan['fill'] ); ?></strong></td></tr>
 		<tr><td><?php esc_html_e( 'Adult emails and phones to add / remove', 'troop_press' ); ?></td><td><strong><?php echo count( $plan['contact']['add'] ) . ' / ' . count( $plan['contact']['remove'] ); ?></strong></td></tr>
 		<tr><td>
@@ -1206,7 +1228,10 @@ function trp_msr_render_done() {
 		/* translators: %d: count */
 		sprintf( _n( '%d person added.', '%d people added.', $result['added'], 'troop_press' ), $result['added'] ),
 		/* translators: %d: count */
-		sprintf( _n( '%d person had registration or YPT details updated.', '%d people had registration or YPT details updated.', $result['reg'], 'troop_press' ), $result['reg'] ),
+		// sprintf( _n( '%d person had registration or YPT details updated.', '%d people had registration or YPT details updated.', $result['reg'], 'troop_press' ), $result['reg'] ),
+		sprintf( _n( '%d person had registration details updated.', '%d people had registration details updated.', $result['reg'], 'troop_press' ), $result['reg'] ),
+		/* translators: %d: count */
+		sprintf( _n( '%d Safeguarding Youth date saved as training.', '%d Safeguarding Youth dates saved as training.', isset( $result['ypt'] ) ? $result['ypt'] : 0, 'troop_press' ), isset( $result['ypt'] ) ? $result['ypt'] : 0 ),
 		/* translators: %d: count */
 		sprintf( _n( '%d person had blank names filled in.', '%d people had blank names filled in.', $result['filled'], 'troop_press' ), $result['filled'] ),
 		/* translators: %d: count */

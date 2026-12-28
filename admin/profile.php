@@ -192,6 +192,9 @@ function trp_profile_render( $key, $entity, $id ) {
 					if ( ! $personal ) {
 						unset( $items[ __( 'Date of birth', 'troop_press' ) ] );
 					}
+					if ( ! empty( $person['remote'] ) ) {
+						$items[ __( 'Remote scout', 'troop_press' ) ] = __( 'Yes: left out of family registration links', 'troop_press' );
+					}
 					// Left the unit (1.27.0): "March 3, 2026 · Transferred to another unit · Troop 1000".
 					if ( trp_date_left( $person ) ) {
 						$why = trp_left_reasons();
@@ -210,8 +213,17 @@ function trp_profile_render( $key, $entity, $id ) {
 					if ( $person['reg_expires'] || $person['reg_status'] ) {
 						$items[ __( 'Registration', 'troop_press' ) ] = trim( ( $person['reg_expires'] ? sprintf( /* translators: %s: date */ __( 'expires %s', 'troop_press' ), trp_profile_date( $person['reg_expires'] ) ) : '' ) . ( $person['reg_status'] ? ' · ' . $person['reg_status'] : '' ), ' ·' );
 					}
+					/*
+					Old: from the roster columns ypt_status / ypt_expires.
 					if ( $person['ypt_status'] ) {
-						$items[ __( 'Safeguarding Youth', 'troop_press' ) ] = $person['ypt_status'] . ( $person['ypt_expires'] ? ' · ' . sprintf( /* translators: %s: date */ __( 'expires %s', 'troop_press' ), trp_profile_date( $person['ypt_expires'] ) ) : '' );
+						$items[ __( 'Safeguarding Youth', 'troop_press' ) ] = $person['ypt_status'] . ( $person['ypt_expires'] ? ' · ' . sprintf( __( 'expires %s', 'troop_press' ), trp_profile_date( $person['ypt_expires'] ) ) : '' );
+					}
+					*/
+					// The latest Safeguarding Youth expiry in the training table (includes/training.php).
+					$ypt = trp_ypt_expires( $person['bsa_id'] );
+					if ( $ypt ) {
+						/* translators: 1: Current / Expires soon / Expired, 2: date */
+						$items[ __( 'Safeguarding Youth', 'troop_press' ) ] = sprintf( __( '%1$s · expires %2$s', 'troop_press' ), trp_ypt_status( $ypt ), trp_profile_date( $ypt ) );
 					}
 					if ( null !== $person['renew_opt_out'] ) {
 						$items[ __( 'Auto-renewal', 'troop_press' ) ] = $person['renew_opt_out'] ? __( 'Opted out', 'troop_press' ) . ( $person['renew_opt_out_reason'] ? ' · ' . $person['renew_opt_out_reason'] : '' ) : __( 'On', 'troop_press' );
@@ -259,6 +271,8 @@ function trp_profile_render( $key, $entity, $id ) {
 				trp_profile_positions_card( __( 'Positions of responsibility', 'troop_press' ), $assignments );
 			}
 			?>
+
+			<?php trp_profile_training_card( $person ); // admin/profile-training.php. ?>
 
 			<?php if ( $is_youth || $patrols ) : ?>
 				<section class="trp-profile-card">

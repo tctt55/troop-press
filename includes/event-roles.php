@@ -497,7 +497,7 @@ function trp_er_pors_on( $date ) {
  *
  * @param array    $e        Event row.
  * @param string[] $statuses Attendance statuses to include.
- * @return array youth => rows, adult => rows. Row: id, name, first_name, last_name,
+ * @return array youth => rows, adult => rows. Row: id, bsa_id, name, first_name, last_name,
  *               patrol (weekend group name), term_patrol, patrol_id, moved, group_id,
  *               pors[], roles[], status, first_night, last_night,
  *               missed_nights, note, checked_in_at, checked_out_at.
@@ -514,7 +514,8 @@ function trp_er_people( $e, $statuses = array( 'registered', 'present', 'day_onl
 	$rows = $wpdb->get_results(
 		$wpdb->prepare(
 			// "SELECT r.id, ..., {$youth} AS is_youth, p.name AS patrol, ... LEFT JOIN {$patrols} p ON p.id = m.patrol_id (before 0.4.42: weekend patrols)
-			"SELECT r.id, r.first_name, r.last_name, r.goes_by, {$youth} AS is_youth, m.patrol_id AS term_patrol_id, a.patrol_id AS weekend_patrol_id,
+			// "SELECT r.id, r.first_name, r.last_name, r.goes_by, {$youth} AS is_youth, … (before 0.4.43: bsa_id for training icons)
+			"SELECT r.id, r.bsa_id, r.first_name, r.last_name, r.goes_by, {$youth} AS is_youth, m.patrol_id AS term_patrol_id, a.patrol_id AS weekend_patrol_id,
 				a.status, a.first_night, a.last_night, a.missed_nights, a.note, a.checked_in_at, a.checked_out_at
 			FROM " . trp_ev_table( 'attendance' ) . " a
 			JOIN {$roster} r ON r.id = a.roster_id

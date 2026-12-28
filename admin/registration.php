@@ -239,7 +239,7 @@ function trp_reg_admin_render() {
  * @param int  $event_id Event.
  * @param bool $edit     May send.
  */
-function trp_reg_family_section( $event_id, $edit ) {
+function trp_reg_family_section_0436( $event_id, $edit ) { // Old (before 0.4.43: every family in one list), not called.
 	if ( '' === trp_reg_event_url( $event_id ) ) {
 		return; // No product yet: the notice above says so.
 	}
@@ -340,6 +340,166 @@ function trp_reg_family_section( $event_id, $edit ) {
 	<?php
 }
 
+/**
+ * Family links (0.4.43): families with an active scout and nobody registered
+ * yet, by the scout's last name. Adult-only families are listed separately
+ * (and left out of "Email family links"); families with someone registered
+ * are only counted. Remote scouts are left out (trp_reg_family_targets()).
+ *
+ * @param int  $event_id Event.
+ * @param bool $edit     May send.
+ */
+function trp_reg_family_section( $event_id, $edit ) {
+	if ( '' === trp_reg_event_url( $event_id ) ) {
+		return; // No product yet: the notice above says so.
+	}
+	$all      = trp_reg_family_targets( $event_id );
+	$sent     = trp_reg_family_sent( $event_id );
+	$personal = trp_can_personal();
+	$reg      = trp_reg_get( $event_id );
+	$lists    = trp_reg_family_lists( $all );
+	$targets  = $lists['scouts'];
+	$no_addr  = count(
+		array_filter(
+			$targets,
+			function ( $t ) {
+				return ! $t['to'];
+			}
+		)
+	);
+	$table = function ( $rows ) use ( $event_id, $edit, $sent, $personal ) {
+		?>
+		<table class="widefat striped" style="max-width:1100px;margin-top:.5em">
+			<thead><tr>
+				<th><?php esc_html_e( 'Family', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Sends to', 'troop_press' ); ?></th>
+				<th><?php esc_html_e( 'Sent', 'troop_press' ); ?></th>
+				<th></th>
+			</tr></thead>
+			<tbody>
+			<?php foreach ( $rows as $fid => $t ) : ?>
+				<tr>
+					<td>
+						<?php
+						$names = array();
+						foreach ( $t['people'] as $p ) {
+							$names[] = esc_html( $p['name'] ) . ( 'adult' === $p['who'] && 'scouts' === $t['group'] ? ' <span class="description">' . esc_html__( '(adult)', 'troop_press' ) . '</span>' : '' );
+						}
+						echo implode( ', ', $names ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
+						?>
+					</td>
+					<td><?php echo $t['to'] ? ( $personal ? esc_html( implode( ', ', $t['to'] ) ) : esc_html( sprintf( /* translators: %d: count */ _n( '%d address', '%d addresses', count( $t['to'] ), 'troop_press' ), count( $t['to'] ) ) ) ) : '<em>' . esc_html__( 'No address', 'troop_press' ) . '</em>'; ?></td>
+					<td><?php echo isset( $sent[ $fid ] ) ? esc_html( date_i18n( 'M j, g:i a', strtotime( get_date_from_gmt( $sent[ $fid ] ) ) ) ) : '—'; ?></td>
+					<td style="white-space:nowrap">
+						<?php $link = trp_family_reg_url( (int) $fid, $event_id ); ?>
+						<button type="button" class="button button-small" onclick="var b=this;(navigator.clipboard?navigator.clipboard.writeText(b.dataset.link):Promise.reject()).then(function(){b.textContent='<?php echo esc_js( __( 'Copied', 'troop_press' ) ); ?>';},function(){window.prompt('<?php echo esc_js( __( 'Copy this link', 'troop_press' ) ); ?>',b.dataset.link);});" data-link="<?php echo esc_attr( $link ); ?>"><?php esc_html_e( 'Copy link', 'troop_press' ); ?></button>
+						<?php if ( $edit && $t['to'] ) : ?>
+							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline">
+								<input type="hidden" name="action" value="trp_reg_family_send">
+								<input type="hidden" name="event" value="<?php echo (int) $event_id; ?>">
+								<input type="hidden" name="family" value="<?php echo (int) $fid; ?>">
+								<?php wp_nonce_field( 'trp_reg_family_send_' . $event_id ); ?>
+								<button type="submit" class="button button-small"><?php echo esc_html( isset( $sent[ $fid ] ) ? __( 'Send again', 'troop_press' ) : __( 'Send', 'troop_press' ) ); ?></button>
+							</form>
+						<?php endif; ?>
+					</td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+		<?php
+	};
+	?>
+	<h2 id="family-links">
+		<?php
+		/* translators: %d: number of families */
+		echo esc_html( sprintf( __( 'Family links (%d families)', 'troop_press' ), count( $targets ) ) );
+		?>
+	</h2>
+	<?php if ( ! $all ) : ?>
+		<p class="description">
+			<?php esc_html_e( 'No families yet.', 'troop_press' ); ?>
+			<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-families' ) ); ?>"><?php esc_html_e( 'Set up families', 'troop_press' ); ?></a>
+		</p>
+		<?php
+		return;
+	endif;
+	?>
+	<p class="description">
+		<?php esc_html_e( 'Families with an active scout and nobody registered yet, by the scout\'s last name. Each family gets its own link: it lists their people to choose from, plus Someone else. It goes to the unit email of each active scout in the family. Remote scouts are left out.', 'troop_press' ); ?>
+		<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-families' ) ); ?>"><?php esc_html_e( 'Families', 'troop_press' ); ?></a>
+	</p>
+	<?php if ( $lists['registered'] ) : ?>
+		<p class="description">
+			<?php
+			/* translators: %d: number of families */
+			echo esc_html( sprintf( _n( '%d family already has someone registered and isn\'t listed.', '%d families already have someone registered and aren\'t listed.', $lists['registered'], 'troop_press' ), $lists['registered'] ) );
+			?>
+		</p>
+	<?php endif; ?>
+	<?php if ( ! trp_reg_is_open( $reg ) ) : ?>
+		<div class="notice notice-warning inline"><p><?php echo esc_html( sprintf( /* translators: %s: status */ __( 'Registration is not open (%s): families who open their link now see that it is not open yet.', 'troop_press' ), trp_reg_status_text( $reg ) ) ); ?></p></div>
+	<?php endif; ?>
+	<?php if ( $edit && $targets ) : ?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin:.5em 0">
+			<input type="hidden" name="action" value="trp_reg_family_send">
+			<input type="hidden" name="event" value="<?php echo (int) $event_id; ?>">
+			<input type="hidden" name="family" value="all">
+			<?php wp_nonce_field( 'trp_reg_family_send_' . $event_id ); ?>
+			<label><input type="checkbox" name="unsent" value="1" checked> <?php esc_html_e( 'Only families not sent their link yet', 'troop_press' ); ?></label>
+			<button type="submit" class="button button-primary" onclick="return confirm('<?php echo esc_js( __( 'Email the family links now?', 'troop_press' ) ); ?>');"><?php esc_html_e( 'Email family links', 'troop_press' ); ?></button>
+			<?php if ( $no_addr ) : ?>
+				<span class="description">
+					<?php
+					/* translators: %d: number of families */
+					echo esc_html( sprintf( _n( '%d family has no address and is skipped.', '%d families have no address and are skipped.', $no_addr, 'troop_press' ), $no_addr ) );
+					?>
+				</span>
+			<?php endif; ?>
+		</form>
+	<?php endif; ?>
+	<?php if ( $targets ) : ?>
+		<details>
+			<summary><?php esc_html_e( 'Show each family\'s link', 'troop_press' ); ?></summary>
+			<?php $table( $targets ); ?>
+		</details>
+	<?php endif; ?>
+	<?php if ( $lists['adults'] ) : ?>
+		<details style="margin-top:.6em">
+			<summary>
+				<?php
+				/* translators: %d: number of families */
+				echo esc_html( sprintf( __( 'Adult-only families (%d): not included in Email family links', 'troop_press' ), count( $lists['adults'] ) ) );
+				?>
+			</summary>
+			<?php $table( $lists['adults'] ); ?>
+		</details>
+	<?php endif; ?>
+	<?php
+}
+
+/**
+ * Split family targets for the links section (0.4.43).
+ *
+ * @param array $all From trp_reg_family_targets().
+ * @return array scouts => targets, adults => targets, registered => count (left out of both).
+ */
+function trp_reg_family_lists( $all ) {
+	$out = array(
+		'scouts'     => array(),
+		'adults'     => array(),
+		'registered' => 0,
+	);
+	foreach ( $all as $fid => $t ) {
+		if ( $t['registered'] ) {
+			++$out['registered'];
+		} else {
+			$out[ 'adults' === $t['group'] ? 'adults' : 'scouts' ][ $fid ] = $t;
+		}
+	}
+	return $out;
+}
+
 /** Email family links: one family, or all (not yet sent, or everyone). */
 function trp_reg_handle_family_send() {
 	$event_id = isset( $_POST['event'] ) ? absint( $_POST['event'] ) : 0;
@@ -352,7 +512,10 @@ function trp_reg_handle_family_send() {
 	$sent    = trp_reg_family_sent( $event_id );
 	$ok      = 0;
 	$errors  = array();
-	foreach ( trp_reg_family_targets( $event_id ) as $fid => $t ) {
+	// foreach ( trp_reg_family_targets( $event_id ) as $fid => $t ) { (0.4.43: "all" is the main list only)
+	$all_t = trp_reg_family_targets( $event_id );
+	$main  = trp_reg_family_lists( $all_t )['scouts'];
+	foreach ( 'all' === $which ? $main : $all_t as $fid => $t ) {
 		if ( 'all' !== $which && (int) $which !== (int) $fid ) {
 			continue;
 		}

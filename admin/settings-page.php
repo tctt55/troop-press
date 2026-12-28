@@ -493,6 +493,7 @@ function trp_settings_render_page() {
 				'new-scouts'   => __( 'New Scouts', 'troop_press' ),
 				'expenses'     => __( 'Expenses', 'troop_press' ),
 				'events'       => __( 'Events', 'troop_press' ), // Event roles (0.5.0; was a tab on Events).
+				'training'     => __( 'Training', 'troop_press' ), // Campout training icons (0.4.43).
 				'registration' => __( 'Registration', 'troop_press' ),
 				'emails'       => __( 'Emails', 'troop_press' ),
 				'shortcodes'   => __( 'Shortcodes', 'troop_press' ),
@@ -1097,6 +1098,10 @@ function trp_settings_render_page() {
 				<a class="button" href="<?php echo esc_url( trp_admin_url( 'event_roles', array( 'action' => 'new' ) ) ); ?>"><?php esc_html_e( 'Add a role', 'troop_press' ); ?></a>
 				<span class="description"><?php esc_html_e( 'Manage to change the order (drag the rows) or retire a role.', 'troop_press' ); ?></span>
 			</p>
+			</div>
+
+			<div class="trp-settings-panel" data-tab="training">
+			<?php trp_tr_settings_panel(); // admin/settings-training.php. ?>
 			</div>
 
 			<div class="trp-settings-panel" data-tab="registration">

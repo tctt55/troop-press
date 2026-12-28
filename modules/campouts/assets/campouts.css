@@ -50,7 +50,7 @@
 	font-size: .82em; font-weight: 600; line-height: 1.6; padding: 0 .6em; border-radius: 999px;
 	background: #fff; border: 1px solid var(--trp-edge, #8c8f94); color: var(--trp-ink);
 }
-.trp-camp-btn { text-align: center; }
+.trp-camp-btn { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; } /* Register above Details (0.4.43). */
 .trp-camp-button {
 	display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
 	min-width: 90px; min-height: 2.2rem; padding: .3rem .6rem; text-align: center; text-decoration: none;
@@ -65,7 +65,7 @@
 	.trp-camp-when { grid-column: 1; grid-row: 1; }
 	.has-photos .trp-camp-photo { grid-column: 2; grid-row: 1; }
 	.trp-camp-where, .trp-camp-acts { grid-column: 1 / -1; }
-	.trp-camp-btn { grid-column: 1 / -1; text-align: left; }
+	.trp-camp-btn { grid-column: 1 / -1; text-align: left; flex-direction: row; justify-content: flex-start; }
 	.trp-camp-btn:empty { display: none; }
 }
 
@@ -157,3 +157,9 @@
 .trp-wx-alert.is-severe, .trp-wx-alert.is-extreme { background: #f8d7d7; border-left-color: #a3191a; }
 .trp-wx-src, .trp-wx-later { font-size: .8em; color: var(--trp-ink-3); margin: .4rem 0 0; }
 .trp-wx-later { font-size: .95em; }.trp-event-admin-hint { margin: 0 0 .6rem; font-size: .9em; color: var(--trp-ink-3); }
+/* Training icons on the Adults list (0.4.43). */
+.trp-event-training { margin: 0 0 .6em; font-size: .95em; }
+.trp-event-tr { white-space: nowrap; }
+.trp-tr-ico { display: inline-block; line-height: 0; vertical-align: -2px; color: #1d5f99; }
+.trp-tr-ico svg { width: 16px; height: 16px; }
+.trp-event-tr-icons .trp-tr-ico { margin-left: 3px; }
