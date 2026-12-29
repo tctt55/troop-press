@@ -720,17 +720,140 @@ function trp_mbc_coverage( $counselors = null ) {
 
 /* ----- Settings ----- */
 
-/** @return array cc (Advancement chair copy), intro (finder text), rate (contacts per scout per day). */
+/** @return array cc (Advancement chair copy), intro (finder text), rate (contacts per scout per day), folder (badge pictures, under uploads). */
 function trp_mbc_settings() {
 	$s = get_option( 'trp_mbc_settings', array() );
 	return wp_parse_args(
 		is_array( $s ) ? $s : array(),
 		array(
+			'folder' => 'merit-badges',
 			'cc'    => '',
 			'intro' => __( 'Find a troop counselor for the badge you want to work on, then use Contact to send them a message. It goes to the counselor and to your unit email (you and your parents), so everyone can reply to set up a time.', 'troop_press' ),
 			'rate'  => 5,
 		)
 	);
+}
+
+/**
+ * Folder under uploads for badge pictures, e.g. "merit-badges".
+ *
+ * @param string|null $text Typed value to clean (null = the saved setting).
+ * @return string
+ */
+function trp_mbc_icon_folder( $text = null ) {
+	$text   = null === $text ? (string) trp_mbc_settings()['folder'] : (string) $text;
+	$folder = preg_replace( '#/+#', '/', trim( preg_replace( '#[^a-z0-9/_-]#', '', strtolower( $text ) ), '/' ) );
+	return '' === $folder ? 'merit-badges' : $folder;
+}
+
+/**
+ * Save a badge's picture into uploads/{folder}/, named after the badge
+ * ("camping.png"), as a media attachment. The badge's previous picture is
+ * deleted when it was one of these (in the folder, used by no other badge).
+ *
+ * @param int   $badge_id Badge.
+ * @param array $file     Entry of $_FILES.
+ * @return int|WP_Error Attachment ID.
+ */
+function trp_mbc_save_icon( $badge_id, $file ) {
+	global $wpdb;
+	require_once ABSPATH . 'wp-admin/includes/file.php';
+	require_once ABSPATH . 'wp-admin/includes/image.php';
+	require_once ABSPATH . 'wp-admin/includes/media.php';
+	$badges = trp_mbc_badges();
+	if ( ! isset( $badges[ $badge_id ] ) ) {
+		return new WP_Error( 'mbc', __( 'Badge not found.', 'troop_press' ) );
+	}
+	$b = $badges[ $badge_id ];
+	if ( empty( $file['size'] ) || $file['size'] > 10 * MB_IN_BYTES ) {
+		return new WP_Error( 'mbc', __( 'The picture must be smaller than 10 MB.', 'troop_press' ) );
+	}
+	$mimes = array(
+		'jpg|jpeg|jpe' => 'image/jpeg',
+		'png'          => 'image/png',
+		'gif'          => 'image/gif',
+		'webp'         => 'image/webp',
+	);
+	// A pasted picture has no useful name: go by its content.
+	$type = wp_check_filetype_and_ext( $file['tmp_name'], 'x.png', $mimes );
+	$real = function_exists( 'wp_get_image_mime' ) ? wp_get_image_mime( $file['tmp_name'] ) : '';
+	$exts = array(
+		'image/jpeg' => 'jpg',
+		'image/png'  => 'png',
+		'image/gif'  => 'gif',
+		'image/webp' => 'webp',
+	);
+	$mime = $real ? $real : ( $type['type'] ? $type['type'] : '' );
+	if ( ! isset( $exts[ $mime ] ) ) {
+		return new WP_Error( 'mbc', __( 'Please use a JPG, PNG, GIF or WebP picture.', 'troop_press' ) );
+	}
+	$old = (int) $b['icon_id'];
+
+	$folder       = trp_mbc_icon_folder();
+	$file['name'] = $b['slug'] . '.' . $exts[ $mime ];
+	$file['type'] = $mime;
+	$dir_filter   = function ( $dirs ) use ( $folder ) {
+		$dirs['subdir'] = '/' . $folder;
+		$dirs['path']   = $dirs['basedir'] . '/' . $folder;
+		$dirs['url']    = $dirs['baseurl'] . '/' . $folder;
+		return $dirs;
+	};
+	// Free the name first, so the new file is "camping.png", not "camping-1.png".
+	if ( $old && trp_mbc_icon_is_ours( $old, $badge_id ) ) {
+		$wpdb->update( trp_mbc_table( 'badges' ), array( 'icon_id' => null ), array( 'id' => (int) $badge_id ) );
+		wp_delete_attachment( $old, true );
+		$old = 0;
+	}
+	add_filter( 'upload_dir', $dir_filter );
+	$up = wp_handle_upload(
+		$file,
+		array(
+			'test_form' => false,
+			'test_type' => false, // Checked above from the content.
+			'mimes'     => $mimes,
+			'action'    => 'trp_mbc_icon',
+		)
+	);
+	if ( isset( $up['error'] ) ) {
+		remove_filter( 'upload_dir', $dir_filter );
+		return new WP_Error( 'mbc', $up['error'] );
+	}
+	$att = wp_insert_attachment(
+		array(
+			'post_mime_type' => $mime,
+			/* translators: %s: badge name */
+			'post_title'     => sprintf( __( '%s merit badge', 'troop_press' ), $b['name'] ),
+			'post_status'    => 'inherit',
+		),
+		$up['file']
+	);
+	if ( is_wp_error( $att ) || ! $att ) {
+		remove_filter( 'upload_dir', $dir_filter );
+		wp_delete_file( $up['file'] );
+		return is_wp_error( $att ) ? $att : new WP_Error( 'mbc', __( 'The picture could not be saved.', 'troop_press' ) );
+	}
+	wp_update_attachment_metadata( $att, wp_generate_attachment_metadata( $att, $up['file'] ) ); // Badge pictures are small.
+	remove_filter( 'upload_dir', $dir_filter );
+	$wpdb->update( trp_mbc_table( 'badges' ), array( 'icon_id' => $att ), array( 'id' => (int) $badge_id ) );
+	trp_mbc_badges( true );
+	return (int) $att;
+}
+
+/**
+ * Was this picture saved by trp_mbc_save_icon() (in the badge folder) and used by this badge only?
+ *
+ * @param int $att      Attachment.
+ * @param int $badge_id Badge.
+ * @return bool
+ */
+function trp_mbc_icon_is_ours( $att, $badge_id ) {
+	global $wpdb;
+	$path = (string) get_post_meta( $att, '_wp_attached_file', true );
+	if ( 0 !== strpos( $path, trp_mbc_icon_folder() . '/' ) ) {
+		return false;
+	}
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	return ! $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . trp_mbc_table( 'badges' ) . ' WHERE icon_id = %d AND id <> %d LIMIT 1', $att, $badge_id ) );
 }
 
 /* ----- Email ----- */

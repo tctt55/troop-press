@@ -482,7 +482,15 @@ function trp_mbc_tab_badges() {
 	}
 	?>
 	<p class="trp-mbc-muted"><?php esc_html_e( '"Other spellings" are how a report may write the name (my.scouting shortens many, e.g. "Cit. in Comm."). The import uses them to match.', 'troop_press' ); ?></p>
-	<table class="widefat striped trp-mbc-badges">
+	<?php if ( $edit ) : ?>
+		<p class="trp-mbc-pichelp"><strong><?php esc_html_e( 'Pictures:', 'troop_press' ); ?></strong>
+			<?php
+			/* translators: %s: folder */
+			echo esc_html( sprintf( __( 'drop an image on a badge\'s row, click its picture to choose a file, or click the row and paste (Ctrl+V). Saved in uploads/%s, named after the badge.', 'troop_press' ), trp_mbc_icon_folder() ) );
+			?>
+		</p>
+	<?php endif; ?>
+	<table class="widefat striped trp-mbc-badges<?php echo $edit ? ' is-droppable' : ''; ?>" data-ajax="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" data-nonce="<?php echo esc_attr( $edit ? wp_create_nonce( 'trp_mbc_icon' ) : '' ); ?>">
 		<thead><tr>
 			<th><?php esc_html_e( 'Badge', 'troop_press' ); ?></th>
 			<th><?php esc_html_e( 'Eagle', 'troop_press' ); ?></th>
@@ -492,8 +500,14 @@ function trp_mbc_tab_badges() {
 		</tr></thead>
 		<tbody>
 		<?php foreach ( $badges as $id => $b ) : ?>
-			<tr<?php echo (int) $b['discontinued'] ? ' class="trp-mbc-disc"' : ''; ?>>
-				<td class="trp-mbc-cov-name"><?php echo trp_mbc_icon( $b, 26 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> <span><?php echo esc_html( $b['name'] ); ?><?php echo (int) $b['discontinued'] ? ' <small class="trp-mbc-pill">' . esc_html__( 'Discontinued', 'troop_press' ) . '</small>' : ''; ?></span></td>
+			<tr<?php echo (int) $b['discontinued'] ? ' class="trp-mbc-disc"' : ''; ?> data-badge="<?php echo (int) $id; ?>">
+				<td class="trp-mbc-cov-name">
+					<?php if ( $edit ) : ?>
+						<button type="button" class="trp-mbc-pic" title="<?php esc_attr_e( 'Choose a picture', 'troop_press' ); ?>"><?php echo trp_mbc_icon( $b, 26 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
+					<?php else : ?>
+						<?php echo trp_mbc_icon( $b, 26 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+					<?php endif; ?>
+					<span><?php echo esc_html( $b['name'] ); ?><?php echo (int) $b['discontinued'] ? ' <small class="trp-mbc-pill">' . esc_html__( 'Discontinued', 'troop_press' ) . '</small>' : ''; ?></span></td>
 				<td><?php echo (int) $b['eagle'] ? esc_html( $b['eagle_group'] && isset( $groups[ $b['eagle_group'] ] ) ? $groups[ $b['eagle_group'] ] : __( 'Required', 'troop_press' ) ) : ''; ?></td>
 				<td class="trp-mbc-muted"><?php echo esc_html( implode( ' · ', $b['aliases'] ) ); ?></td>
 				<td class="num"><?php echo count( $cov[ $id ]['ready'] ) + count( $cov[ $id ]['expired'] ) + count( $cov[ $id ]['inactive'] ) + count( $cov[ $id ]['not_counseling'] ); ?></td>
@@ -503,9 +517,54 @@ function trp_mbc_tab_badges() {
 		</tbody>
 	</table>
 	<?php if ( $edit ) : ?>
+		<input type="file" id="trp-mbc-picfile" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+		<?php trp_mbc_picture_script(); ?>
 		<h2><?php esc_html_e( 'Add a badge', 'troop_press' ); ?></h2>
 		<?php trp_mbc_render_badge_form( null, $groups ); ?>
 	<?php endif; ?>
+	<?php
+}
+
+/** Drop, paste or choose a picture on the Badges list. */
+function trp_mbc_picture_script() {
+	?>
+	<script>
+	(function(){
+		var table=document.querySelector('.trp-mbc-badges.is-droppable');if(!table){return;}
+		var input=document.getElementById('trp-mbc-picfile'),cur=null,target=null;
+		var msg={busy:<?php echo wp_json_encode( __( 'Saving…', 'troop_press' ) ); ?>,fail:<?php echo wp_json_encode( __( 'Could not save the picture.', 'troop_press' ) ); ?>,notimg:<?php echo wp_json_encode( __( 'That is not a picture.', 'troop_press' ) ); ?>};
+		function status(tr,text,cls){var s=tr.querySelector('.trp-mbc-picmsg');if(!s){s=document.createElement('small');s.className='trp-mbc-picmsg';tr.querySelector('.trp-mbc-cov-name').appendChild(s);}s.textContent=text;s.className='trp-mbc-picmsg '+(cls||'');}
+		function select(tr){if(cur){cur.classList.remove('is-cur');}cur=tr;if(tr){tr.classList.add('is-cur');}}
+		function send(tr,file){
+			if(!file||!/^image\/(png|jpe?g|gif|webp)$/.test(file.type)){status(tr,msg.notimg,'is-err');return;}
+			var fd=new FormData();fd.append('action','trp_mbc_icon');fd.append('_ajax_nonce',table.getAttribute('data-nonce'));fd.append('badge',tr.getAttribute('data-badge'));fd.append('file',file,file.name||'pasted.png');
+			status(tr,msg.busy);tr.classList.add('is-busy');
+			fetch(table.getAttribute('data-ajax'),{method:'POST',body:fd,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){
+				tr.classList.remove('is-busy');
+				if(j&&j.success){tr.querySelector('.trp-mbc-pic').innerHTML=j.data.html;status(tr,j.data.file,'is-ok');}
+				else{status(tr,(j&&j.data&&j.data.message)||msg.fail,'is-err');}
+			}).catch(function(){tr.classList.remove('is-busy');status(tr,msg.fail,'is-err');});
+		}
+		table.addEventListener('click',function(e){
+			var tr=e.target.closest('tr[data-badge]');if(!tr){return;}
+			select(tr);
+			if(e.target.closest('.trp-mbc-pic')){target=tr;input.value='';input.click();}
+		});
+		input.addEventListener('change',function(){if(target&&input.files[0]){send(target,input.files[0]);}});
+		table.addEventListener('dragover',function(e){var tr=e.target.closest('tr[data-badge]');if(!tr){return;}e.preventDefault();e.dataTransfer.dropEffect='copy';table.querySelectorAll('tr.is-over').forEach(function(x){if(x!==tr){x.classList.remove('is-over');}});tr.classList.add('is-over');});
+		table.addEventListener('dragleave',function(e){var tr=e.target.closest('tr[data-badge]');if(tr&&!tr.contains(e.relatedTarget)){tr.classList.remove('is-over');}});
+		table.addEventListener('drop',function(e){var tr=e.target.closest('tr[data-badge]');if(!tr){return;}e.preventDefault();tr.classList.remove('is-over');select(tr);var f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f){send(tr,f);}});
+		// Dropping outside a row should not open the image in the browser.
+		window.addEventListener('dragover',function(e){if(e.dataTransfer&&Array.prototype.indexOf.call(e.dataTransfer.types,'Files')>-1){e.preventDefault();}});
+		window.addEventListener('drop',function(e){if(!e.target.closest||!e.target.closest('.trp-mbc-badges')){e.preventDefault();}});
+		document.addEventListener('paste',function(e){
+			if(!cur){return;}
+			var t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable)){return;}
+			var items=(e.clipboardData&&e.clipboardData.items)||[];
+			for(var i=0;i<items.length;i++){if(items[i].kind==='file'&&/^image\//.test(items[i].type)){e.preventDefault();send(cur,items[i].getAsFile());return;}}
+		});
+	})();
+	</script>
 	<?php
 }
 
@@ -542,7 +601,7 @@ function trp_mbc_render_badge_form( $b, $groups ) {
 					<p class="description"><?php esc_html_e( 'Separate them with |.', 'troop_press' ); ?></p></td></tr>
 			<?php if ( $id ) : ?>
 				<tr><th><?php esc_html_e( 'Picture', 'troop_press' ); ?></th>
-					<td><input type="hidden" name="icon_id" id="trp-mbcb-icon" value="<?php echo (int) $b['icon_id']; ?>">
+					<td><input type="hidden" name="icon_id" id="trp-mbcb-icon" value="<?php echo (int) $b['icon_id']; ?>"><input type="hidden" name="icon_was" value="<?php echo (int) $b['icon_id']; ?>">
 						<button type="button" class="button" id="trp-mbcb-pick"><?php esc_html_e( 'Choose picture', 'troop_press' ); ?></button>
 						<button type="button" class="button-link" id="trp-mbcb-clear" <?php echo $b['icon_id'] ? '' : 'hidden'; ?>><?php esc_html_e( 'Use the initials badge', 'troop_press' ); ?></button>
 						<p class="description"><?php esc_html_e( 'Optional. Without one, the badge shows its initials.', 'troop_press' ); ?></p></td></tr>
@@ -619,6 +678,9 @@ function trp_mbc_tab_settings() {
 		<input type="hidden" name="action" value="trp_mbc_save_settings">
 		<?php wp_nonce_field( 'trp_mbc_settings' ); ?>
 		<table class="form-table" role="presentation">
+			<tr><th><label for="trp-mbcs-folder"><?php esc_html_e( 'Badge pictures folder', 'troop_press' ); ?></label></th>
+				<td><code><?php echo esc_html( trailingslashit( wp_upload_dir( null, false )['basedir'] ) ); ?></code><input type="text" id="trp-mbcs-folder" name="folder" class="regular-text" maxlength="80" value="<?php echo esc_attr( trp_mbc_icon_folder() ); ?>" <?php disabled( ! $edit ); ?>>
+					<p class="description"><?php esc_html_e( 'Pictures dropped or pasted on the Badges list are saved here, named after the badge (e.g. camping.png), not in the monthly media folders.', 'troop_press' ); ?></p></td></tr>
 			<tr><th><label for="trp-mbcs-cc"><?php esc_html_e( 'Copy Contact emails to', 'troop_press' ); ?></label></th>
 				<td><input type="email" id="trp-mbcs-cc" name="cc" class="regular-text" value="<?php echo esc_attr( $s['cc'] ); ?>" <?php disabled( ! $edit ); ?>>
 					<p class="description"><?php esc_html_e( 'Optional, e.g. the Advancement Chair. Leave blank for no copy.', 'troop_press' ); ?></p></td></tr>
@@ -672,6 +734,14 @@ function trp_mbc_admin_styles() {
 	.trp-mbc-edit-badges{max-width:760px;margin:10px 0}
 	.trp-mbc-danger{color:#b32d2e!important}
 	.trp-mbc-cov,.trp-mbc-badges{max-width:1100px}
+	.trp-mbc-pic{border:0;background:none;padding:0;margin:0;cursor:pointer;line-height:0;border-radius:50%;outline-offset:2px}
+	.trp-mbc-pic:hover .trp-mbc-ico,.trp-mbc-pic:focus .trp-mbc-ico{box-shadow:0 0 0 2px #2271b1}
+	.trp-mbc-badges.is-droppable tbody tr{cursor:default}
+	.trp-mbc-badges tr.is-cur td{background:#eef4fb!important}
+	.trp-mbc-badges tr.is-over td{background:#dcebf9!important;outline:2px dashed #2271b1;outline-offset:-2px}
+	.trp-mbc-badges tr.is-busy{opacity:.6}
+	.trp-mbc-picmsg{margin-left:6px;color:#646970}.trp-mbc-picmsg.is-ok{color:#1e6b34}.trp-mbc-picmsg.is-err{color:#b32d2e}
+	.trp-mbc-pichelp{background:#fff;border:1px solid #dcdcde;border-left:4px solid #72aee6;padding:8px 12px;max-width:1074px}
 	.trp-mbc-cov .num,.trp-mbc-badges .num{text-align:center;width:80px}
 	.trp-mbc-cov-name{display:flex;gap:8px;align-items:center}
 	.trp-mbc-cov tr.is-zero td.num{background:#fbe5e5;color:#a12626}
@@ -798,19 +868,46 @@ function trp_mbc_handle_save_badge() {
 		trp_mbc_back( array( 'tab' => 'badges', 'edit' => $id ), array( 'type' => 'error', 'html' => esc_html__( 'There is already a badge with that name.', 'troop_press' ) ) );
 	}
 	$icon = isset( $_POST['icon_id'] ) ? absint( $_POST['icon_id'] ) : 0;
-	$wpdb->update(
-		$t,
-		$data + array(
-			'name'    => mb_substr( $name, 0, 100 ),
-			'slug'    => $slug,
-			'icon_id' => $icon && wp_attachment_is_image( $icon ) ? $icon : null,
-		),
-		array( 'id' => $id )
+	$was  = isset( $_POST['icon_was'] ) ? absint( $_POST['icon_was'] ) : -1;
+	$set  = array(
+		'name' => mb_substr( $name, 0, 100 ),
+		'slug' => $slug,
 	);
+	// Only when changed in this form: a picture dropped on the list meanwhile stays.
+	if ( $icon !== $was ) {
+		$set['icon_id'] = $icon && wp_attachment_is_image( $icon ) ? $icon : null;
+	}
+	$wpdb->update( $t, $data + $set, array( 'id' => $id ) );
 	trp_mbc_badges( true );
 	trp_mbc_back( array( 'tab' => 'badges' ), array( 'type' => 'success', 'html' => esc_html__( 'Badge saved.', 'troop_press' ) ) );
 }
 add_action( 'admin_post_trp_mbc_save_badge', 'trp_mbc_handle_save_badge' );
+
+/** Picture dropped, pasted or chosen on the Badges list (admin-ajax trp_mbc_icon). */
+function trp_mbc_ajax_icon() {
+	check_ajax_referer( 'trp_mbc_icon' );
+	if ( ! trp_can( 'merit', 'edit' ) ) {
+		wp_send_json_error( array( 'message' => __( 'Sorry, you are not allowed to do that.', 'troop_press' ) ), 403 );
+	}
+	$id = isset( $_POST['badge'] ) ? absint( $_POST['badge'] ) : 0;
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- checked by trp_mbc_save_icon() and wp_handle_upload().
+	$file = isset( $_FILES['file'] ) ? $_FILES['file'] : null;
+	if ( ! $file || UPLOAD_ERR_OK !== $file['error'] || ! is_uploaded_file( $file['tmp_name'] ) ) {
+		wp_send_json_error( array( 'message' => __( 'The picture did not arrive. Please try again.', 'troop_press' ) ) );
+	}
+	$att = trp_mbc_save_icon( $id, $file );
+	if ( is_wp_error( $att ) ) {
+		wp_send_json_error( array( 'message' => $att->get_error_message() ) );
+	}
+	$b = trp_mbc_badges()[ $id ];
+	wp_send_json_success(
+		array(
+			'html' => trp_mbc_icon( $b, 26 ),
+			'file' => wp_basename( (string) get_attached_file( $att ) ),
+		)
+	);
+}
+add_action( 'wp_ajax_trp_mbc_icon', 'trp_mbc_ajax_icon' );
 
 function trp_mbc_handle_save_settings() {
 	trp_mbc_require();
@@ -819,6 +916,7 @@ function trp_mbc_handle_save_settings() {
 	update_option(
 		'trp_mbc_settings',
 		array(
+			'folder' => trp_mbc_icon_folder( isset( $_POST['folder'] ) ? sanitize_text_field( wp_unslash( $_POST['folder'] ) ) : '' ),
 			'cc'    => is_email( $cc ) ? $cc : '',
 			'intro' => isset( $_POST['intro'] ) ? sanitize_textarea_field( wp_unslash( $_POST['intro'] ) ) : '',
 			'rate'  => isset( $_POST['rate'] ) ? min( 50, max( 1, absint( $_POST['rate'] ) ) ) : 5,
