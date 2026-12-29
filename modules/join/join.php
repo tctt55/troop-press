@@ -220,6 +220,10 @@ function trp_join_shortcode( $atts ) {
 						</div>
 					<?php endforeach; ?>
 					</div>
+					<?php if ( count( $events ) > 4 ) : ?>
+						<?php // Phones: open the rest in place (join.js); hidden on wide screens, where the list scrolls. ?>
+						<button type="button" class="tj-coming-more" aria-expanded="false" data-more="<?php echo esc_attr( sprintf( /* translators: %d: number of events */ __( 'Show all %d', 'troop_press' ), count( $events ) ) ); ?>" data-less="<?php esc_attr_e( 'Show fewer', 'troop_press' ); ?>"><?php echo esc_html( sprintf( /* translators: %d: number of events */ __( 'Show all %d', 'troop_press' ), count( $events ) ) ); ?></button>
+					<?php endif; ?>
 				<?php else : ?>
 					<p class="tj-muted"><?php echo esc_html( trp_join_meeting_text( $s ) ); ?></p>
 				<?php endif; ?>

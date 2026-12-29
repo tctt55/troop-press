@@ -85,8 +85,13 @@ body.trp-join-page .post-meta-wrapper { display: none; }
 	#trp-join .tj-coming-list::-webkit-scrollbar-thumb { background: var(--tj-brown); border-radius: 8px; }
 	#trp-join .tj-coming-list:focus-visible { outline: 3px solid var(--tj-gold); }
 }
+/* Phones: the first four, then "Show all" opens the rest in place (join.js). */
+#trp-join .tj-coming-more { display: none; }
 @media (max-width: 899px) {
-	#trp-join .tj-coming-row:nth-child(n+5) { display: none; }
+	/* #trp-join .tj-coming-row:nth-child(n+5) { display: none; } */
+	#trp-join .tj-coming-list:not(.is-open) .tj-coming-row:nth-child(n+5) { display: none; }
+	#trp-join .tj-coming-more { display: block; width: 100%; margin: 8px 0 0; padding: 10px; background: transparent; border: 2px solid var(--tj-line); border-radius: 12px; font: inherit; font-weight: 700; color: inherit; cursor: pointer; }
+	#trp-join .tj-coming-more:focus-visible { outline: 3px solid var(--tj-gold); }
 }
 #trp-join .tj-muted { color: var(--tj-muted); white-space: pre-line; }
 #trp-join .tj-small { font-size: 13px; color: var(--tj-muted); margin-top: 8px; }

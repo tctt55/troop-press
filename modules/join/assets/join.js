@@ -21,6 +21,20 @@
 	var plan = null;
 	var asked = 0;
 
+	// "Coming up" on phones: show all / show fewer.
+	var more = root.querySelector( '.tj-coming-more' );
+	if ( more ) {
+		more.addEventListener( 'click', function () {
+			var list = root.querySelector( '.tj-coming-list' );
+			var isOpen = list.classList.toggle( 'is-open' );
+			more.setAttribute( 'aria-expanded', isOpen ? 'true' : 'false' );
+			more.textContent = isOpen ? more.getAttribute( 'data-less' ) : more.getAttribute( 'data-more' );
+			if ( ! isOpen ) {
+				list.closest( '.tj-coming' ).scrollIntoView( { block: 'nearest' } );
+			}
+		} );
+	}
+
 	function fields() {
 		var out = {};
 		[ 'dob', 'grade', 'aol', 'gender' ].forEach( function ( k ) {
