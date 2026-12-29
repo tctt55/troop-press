@@ -319,23 +319,40 @@ function trp_pick_admin_render() {
 					<thead><tr>
 						<th><?php esc_html_e( 'Patrol', 'troop_press' ); ?></th>
 						<th><?php esc_html_e( 'Patrol Leader', 'troop_press' ); ?></th>
-						<th><?php esc_html_e( 'Members', 'troop_press' ); ?></th>
+						<?php /* <th><?php esc_html_e( 'Members', 'troop_press' ); ?></th> */ ?>
+						<th><?php esc_html_e( 'Members (open) [1st choice]', 'troop_press' ); ?></th>
 						<?php foreach ( $levels as $label ) : ?>
 							<?php /* translators: %s: activity level */ ?>
-							<th><?php echo esc_html( sprintf( __( '%s (open)', 'troop_press' ), $label ) ); ?></th>
+							<?php /* <th><?php echo esc_html( sprintf( __( '%s (open)', 'troop_press' ), $label ) ); ?></th> */ ?>
+							<?php /* translators: %s: activity level */ ?>
+							<th><?php echo esc_html( sprintf( __( '%s (open) [1st choice]', 'troop_press' ), $label ) ); ?></th>
 						<?php endforeach; ?>
-						<th><?php esc_html_e( '1st choice of', 'troop_press' ); ?></th>
+						<?php /* <th><?php esc_html_e( '1st choice of', 'troop_press' ); ?></th> (0.4.44: shown in each column) */ ?>
 					</tr></thead>
 					<tbody>
+					<?php
+					// "[n]": unplaced scouts with this patrol as their 1st choice; green if they fit the open spots, red if not (0.4.44).
+					$pk_first = function ( $n, $open ) {
+						if ( ! $n ) {
+							return ' <span class="trp-pk-first is-none">[0]</span>';
+						}
+						$fits = $n <= $open;
+						/* translators: 1: scouts, 2: open spots */
+						$tip = sprintf( __( '%1$d unplaced scouts chose this first; %2$d open', 'troop_press' ), $n, $open );
+						return ' <span class="trp-pk-first ' . ( $fits ? 'is-fits' : 'is-over' ) . '" title="' . esc_attr( $tip ) . '">[' . (int) $n . ']</span>';
+					};
+					?>
 					<?php foreach ( $pats as $p ) : ?>
 						<tr>
 							<td><strong><?php echo esc_html( $p['name'] ); ?></strong></td>
 							<td><?php echo esc_html( $p['pl'] ? implode( ', ', wp_list_pluck( wp_list_filter( $p['members'], array( 'pl' => true ) ), 'full' ) ) : '—' ); ?></td>
-							<td><?php echo (int) count( $p['members'] ); ?></td>
+							<?php /* <td><?php echo (int) count( $p['members'] ); ?></td> */ ?>
+							<td><?php echo (int) count( $p['members'] ); ?> <span class="trp-pk-open">(<?php echo (int) array_sum( $p['open'] ); ?>)</span><?php echo $pk_first( array_sum( $p['firsts'] ), array_sum( $p['open'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
 							<?php foreach ( array_keys( $levels ) as $k ) : ?>
-								<td><?php echo (int) $p['counts'][ $k ]; ?> <span class="trp-pk-open">(<?php echo (int) $p['open'][ $k ]; ?>)</span></td>
+								<?php /* <td><?php echo (int) $p['counts'][ $k ]; ?> <span class="trp-pk-open">(<?php echo (int) $p['open'][ $k ]; ?>)</span></td> */ ?>
+								<td><?php echo (int) $p['counts'][ $k ]; ?> <span class="trp-pk-open">(<?php echo (int) $p['open'][ $k ]; ?>)</span><?php echo $pk_first( $p['firsts'][ $k ], $p['open'][ $k ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
 							<?php endforeach; ?>
-							<td><?php echo (int) $p['first']; ?></td>
+							<?php /* <td><?php echo (int) $p['first']; ?></td> */ ?>
 						</tr>
 					<?php endforeach; ?>
 					</tbody>
@@ -509,7 +526,7 @@ function trp_pick_admin_render() {
 	.trp-pk-muted{color:#646970;font-size:12px}
 	.trp-pk-term{margin:8px 0 4px}
 	.trp-pk-table{max-width:1100px;margin-bottom:10px}
-	.trp-pk-open{color:#2271b1;font-weight:600}
+	.trp-pk-open{color:#2271b1;font-weight:600}.trp-pk-first{font-weight:700;margin-left:2px}.trp-pk-first.is-fits{color:#00753a}.trp-pk-first.is-over{color:#b32d2e}.trp-pk-first.is-none{color:#8c8f94;font-weight:400}
 	.trp-pk-num{font-variant-numeric:tabular-nums;white-space:nowrap}
 	.trp-pk-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 	.trp-pk-choices{margin:0 0 0 18px;font-size:12px}

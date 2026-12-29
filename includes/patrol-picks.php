@@ -532,6 +532,7 @@ function trp_pick_patrols( $round, $scouts = null ) {
 					'counts'  => trp_pick_zero_levels(),
 					'open'    => trp_pick_zero_levels(),
 					'first'   => 0,
+					'firsts'  => trp_pick_zero_levels(), // Unplaced scouts' first choices, by activity level (0.4.44).
 				);
 			}
 		}
@@ -596,6 +597,9 @@ function trp_pick_patrols( $round, $scouts = null ) {
 		foreach ( array_slice( $s['choices'], 0, 1 ) as $first ) {
 			if ( isset( $out[ $first ] ) ) {
 				++$out[ $first ]['first'];
+				if ( ! $s['patrol_id'] ) {
+					++$out[ $first ]['firsts'][ $s['level'] ];
+				}
 			}
 		}
 	}

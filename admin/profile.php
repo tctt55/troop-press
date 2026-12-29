@@ -167,8 +167,14 @@ function trp_profile_render( $key, $entity, $id ) {
 		</div>
 
 		<?php if ( $is_youth || $was_youth ) : ?>
-			<section class="trp-profile-card trp-profile-timeline">
+			<?php /* <section class="trp-profile-card trp-profile-timeline"> */ ?>
+			<section class="trp-profile-card trp-profile-timeline trp-tl-export-root" data-tl-file="<?php echo esc_attr( sanitize_file_name( 'Timeline ' . $full . ' ' . current_time( 'Y-m-d' ) ) ); ?>">
 				<h2 class="trp-profile-tl-head"><span><?php esc_html_e( 'Timeline', 'troop_press' ); ?></span><span class="trp-profile-tl-name"><?php echo esc_html( $full ); ?></span></h2>
+				<?php // Just the timeline as a PDF (print) or a picture (0.4.44, modules/timeline/assets/timeline.js). ?>
+				<p class="trp-tl-export trp-profile-noprint">
+					<button type="button" class="button button-small" data-trp-tl-export="print"><?php esc_html_e( 'Print / PDF', 'troop_press' ); ?></button>
+					<button type="button" class="button button-small" data-trp-tl-export="png"><?php esc_html_e( 'Save image', 'troop_press' ); ?></button>
+				</p>
 				<?php trp_timeline_render( $id ); ?>
 			</section>
 		<?php endif; ?>
@@ -273,6 +279,8 @@ function trp_profile_render( $key, $entity, $id ) {
 			?>
 
 			<?php trp_profile_training_card( $person ); // admin/profile-training.php. ?>
+
+			<?php trp_profile_awards_card( $person ); // admin/awards.php (0.4.44). ?>
 
 			<?php if ( $is_youth || $patrols ) : ?>
 				<section class="trp-profile-card">
@@ -613,7 +621,16 @@ function trp_profile_styles() {
 			#wpcontent { margin-left: 0 !important; padding: 0 !important; }
 			html.wp-toolbar { padding-top: 0 !important; }
 			.trp-profile-card, .trp-profile-stats > div { break-inside: avoid; }
+			/* Print / PDF of just the timeline (0.4.44): the body gets trp-print-tl while printing. */
+			.trp-print-tl .trp-profile > *:not(.trp-profile-timeline), .trp-print-tl #screen-meta, .trp-print-tl #screen-meta-links { display: none !important; }
+			.trp-print-tl .trp-profile-timeline { margin: 0; border: 0; box-shadow: none; padding: 0; }
 		}
+		@media screen {
+			.trp-profile-timeline { position: relative; }
+			.trp-tl-export { position: absolute; top: 12px; right: 16px; margin: 0; display: flex; gap: 4px; }
+			.trp-profile-timeline .trp-profile-tl-head { padding-right: 190px; }
+		}
+		@media screen and (max-width: 600px) { .trp-tl-export { position: static; margin: 0 0 8px; } .trp-profile-timeline .trp-profile-tl-head { padding-right: 0; } }
 	</style>
 	<?php
 }

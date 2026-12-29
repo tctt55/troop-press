@@ -140,6 +140,9 @@ function trp_merge_counts( $p ) {
 	if ( function_exists( 'trp_history_people_table' ) ) {
 		$out[ __( 'History items', 'troop_press' ) ] = $q( 'SELECT COUNT(*) FROM ' . trp_history_people_table() . ' WHERE roster_id = %d' );
 	}
+	if ( function_exists( 'trp_aw_count_for' ) ) {
+		$out[ __( 'Awards', 'troop_press' ) ] = trp_aw_count_for( $id ); // Award and requirement records (0.4.44).
+	}
 	// phpcs:enable
 	return $out;
 }
@@ -310,6 +313,9 @@ function trp_merge_people( $keep, $drop, $choose ) {
 			$run( $wpdb->query( $wpdb->prepare( "DELETE d FROM {$ps} d JOIN {$ps} k ON k.round_id = d.round_id AND k.roster_id = %d WHERE d.roster_id = %d", $keep, $drop ) ) );
 			$run( $wpdb->update( $ps, array( 'roster_id' => $keep ), array( 'roster_id' => $drop ) ) );
 		}
+	}
+	if ( function_exists( 'trp_aw_merge' ) ) {
+		trp_aw_merge( $keep, $drop, $run ); // Awards (0.4.44): includes/awards.php.
 	}
 	$moves = array();
 	if ( function_exists( 'trp_email_log_table' ) ) {

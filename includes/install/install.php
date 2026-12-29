@@ -48,7 +48,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.38.0' ); // 1.38.0: trp_reg_options.description is text (longer descriptions).
 // define( 'TRP_DB_VERSION', '1.39.0' ); // 1.39.0: weekend patrols (trp_attendance.patrol_id, trp_event_patrols).
 // define( 'TRP_DB_VERSION', '1.40.0' ); // 1.40.0: training (trp_training_courses, trp_training); YPT moves there.
-define( 'TRP_DB_VERSION', '1.41.0' ); // 1.41.0: trp_roster.remote (remote scouts: left out of family links).
+// define( 'TRP_DB_VERSION', '1.41.0' ); // 1.41.0: trp_roster.remote (remote scouts: left out of family links).
+define( 'TRP_DB_VERSION', '1.42.0' ); // 1.42.0: awards (trp_awards, trp_award_reqs, trp_award_scouts, trp_award_done); Texas Award.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -61,6 +62,7 @@ function trp_install() {
 		trp_ongoing_upgrade(); // Adult positions are not limited to terms (includes/ongoing.php).
 	}
 	trp_tr_upgrade(); // Suggested campout courses (includes/training.php).
+	trp_aw_seed(); // The Texas Award (includes/awards.php).
 	update_option( 'trp_db_version', TRP_DB_VERSION );
 }
 
@@ -246,6 +248,7 @@ function trp_create_tables() {
 	trp_create_rank_tables( $charset );
 	trp_create_event_tables( $charset ); // includes/events.php (1.9.0).
 	trp_create_training_tables( $charset ); // includes/training.php (1.40.0).
+	trp_create_award_tables( $charset ); // includes/awards.php (1.42.0).
 	trp_create_location_tables( $charset ); // includes/locations.php (1.15.0).
 	trp_create_event_role_tables( $charset ); // includes/event-roles.php (1.16.0).
 	trp_seed_event_roles(); // Only when the roles table is empty.
@@ -662,6 +665,11 @@ function trp_maybe_upgrade() {
 	// 1.40.0: training tables; YPT dates on the roster become Y01 training rows.
 	if ( ! $installed || version_compare( $installed, '1.40.0', '<' ) ) {
 		trp_tr_upgrade();
+	}
+
+	// 1.42.0: award tables; the Texas Award is added (includes/awards.php).
+	if ( ! $installed || version_compare( $installed, '1.42.0', '<' ) ) {
+		trp_aw_seed();
 	}
 
 	update_option( 'trp_db_version', TRP_DB_VERSION );
