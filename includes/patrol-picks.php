@@ -200,7 +200,8 @@ function trp_pick_deadline_text( $round ) {
 /* ----- People ----- */
 
 /**
- * Active youth with no patrol in a term (as on Patrol Assignments).
+ * Active youth with no patrol in a term (as on Patrol Assignments). Remote
+ * scouts are left out.
  *
  * @param string $term Term start.
  * @return array[] Roster rows.
@@ -214,8 +215,9 @@ function trp_pick_unassigned( $term ) {
 			"SELECT r.id, r.first_name, r.last_name, r.goes_by, r.dob, r.member_type
 			FROM {$P}trp_roster r
 			LEFT JOIN {$P}trp_patrol_members m ON m.roster_id = r.id AND m.term_start = %s
-			WHERE " . trp_youth_in_term_sql( 'r', $term ) . " AND r.status = 'active' AND m.id IS NULL
+			WHERE " . trp_youth_in_term_sql( 'r', $term ) . " AND r.status = 'active' AND r.remote = 0 AND m.id IS NULL
 			ORDER BY " . trp_name_order_sql( 'r' ),
+			// Was: ... AND r.status = 'active' AND m.id IS NULL (0.4.45: remote scouts are left out of patrols).
 			$term
 		),
 		ARRAY_A
@@ -260,8 +262,9 @@ function trp_pick_scouts( $round ) {
 			FROM " . trp_pick_table( 'scouts' ) . " s
 			JOIN {$P}trp_roster r ON r.id = s.roster_id
 			LEFT JOIN {$P}trp_patrol_members m ON m.roster_id = r.id AND m.term_start = %s
-			WHERE s.round_id = %d
+			WHERE s.round_id = %d AND r.remote = 0
 			ORDER BY m.patrol_id IS NOT NULL, " . trp_name_order_sql( 'r' ),
+			// Was: WHERE s.round_id = %d (0.4.45: remote scouts are left out, so their links stop working).
 			$round['term_start'],
 			$round['term_start'],
 			$round['id']

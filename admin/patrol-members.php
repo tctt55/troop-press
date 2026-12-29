@@ -194,7 +194,7 @@ function trp_pm_handle_copy() {
 			"INSERT IGNORE INTO {$members} (term_start, patrol_id, roster_id)
 			SELECT %s, m.patrol_id, m.roster_id
 			FROM {$members} m
-			JOIN {$roster} r ON r.id = m.roster_id AND r.status = 'active'
+			JOIN {$roster} r ON r.id = m.roster_id AND r.status = 'active' AND r.remote = 0
 			JOIN {$patrols} p ON p.id = m.patrol_id AND " . trp_patrol_active_sql( $to, 'p' ) . "
 			WHERE m.term_start = %s",
 			$to,
@@ -202,6 +202,7 @@ function trp_pm_handle_copy() {
 		)
 	);
 	// Was: JOIN ... AND p.is_active = 1 (now: patrols active in the term copied to, 0.4.27).
+	// Was: JOIN {$roster} r ON r.id = m.roster_id AND r.status = 'active' (0.4.45: remote scouts are not copied).
 
 	wp_safe_redirect(
 		trp_pm_page_url(
@@ -288,7 +289,11 @@ function trp_pm_assets() {
 .trp-pm-placeholder{height:28px;margin:0 0 4px;border:1px dashed #2271b1;border-radius:3px;background:#f0f6fc}
 .trp-pm-status{min-height:1.5em;color:#646970}
 .trp-pm-status.is-error{color:#d63638}
-.trp-pm-onoff{display:block;font-size:11px;font-weight:400;margin-top:1px}'
+.trp-pm-onoff{display:block;font-size:11px;font-weight:400;margin-top:1px}
+.trp-pm-remote{margin-top:12px}
+.trp-pm-remote-list{list-style:none;margin:0;padding:6px;max-height:40vh;overflow-y:auto}
+.trp-pm-remote .trp-pm-card{cursor:default;background:#fff}
+.trp-pm-tag{font-size:11px;background:#f0f0f1;border:1px solid #c3c4c7;border-radius:3px;padding:0 4px;margin-left:4px;color:#50575e}'
 	);
 
 	wp_register_script( 'trp-patrol-members', false, array( 'jquery', 'jquery-ui-sortable' ), TRP_VERSION, true );
@@ -446,7 +451,8 @@ function trp_pm_card( $person ) {
 		esc_attr( $sort ),
 		isset( $person['activity'] ) ? trp_activity_rank( trp_activity_level( $person['activity'] ) ) : 1,
 		isset( $person['activity'] ) ? trp_activity_dot( $person['activity'] ) . ' ' : '',
-		esc_html( $first . ' ' . $person['last_name'] ),
+		// A remote scout still placed in a patrol is marked (0.4.45).
+		esc_html( $first . ' ' . $person['last_name'] ) . ( ! empty( $person['remote'] ) && ! empty( $person['patrol_id'] ) ? ' <span class="trp-pm-tag">' . esc_html__( 'Remote', 'troop_press' ) . '</span>' : '' ),
 		null !== $age ? '<span class="trp-pm-age" title="' . esc_attr__( 'Age', 'troop_press' ) . '">' . (int) $age . '</span>' : ''
 	);
 }
@@ -563,7 +569,7 @@ function trp_pm_render_page() {
 	// Active youth, plus anyone already placed in a patrol this term.
 	$people = $wpdb->get_results(
 		$wpdb->prepare(
-			"SELECT r.id, r.first_name, r.last_name, r.goes_by, r.dob, m.patrol_id
+			"SELECT r.id, r.first_name, r.last_name, r.goes_by, r.dob, r.remote, m.patrol_id
 			FROM {$roster_t} r
 			LEFT JOIN {$members_t} m ON m.roster_id = r.id AND m.term_start = %s
 			WHERE ( " . trp_youth_in_term_sql( 'r', $term_id ) . " AND r.status = 'active' ) OR m.id IS NOT NULL
@@ -586,8 +592,15 @@ function trp_pm_render_page() {
 	foreach ( $patrols as $patrol ) {
 		$by_patrol[ (int) $patrol['id'] ] = array();
 	}
+	// Remote scouts with no patrol are listed on their own, below Unassigned
+	// (0.4.45). One already placed this term stays in the patrol, marked Remote.
+	$remote = array();
 	foreach ( $people as $person ) {
-		$pid                 = (int) $person['patrol_id'];
+		$pid = (int) $person['patrol_id'];
+		if ( ! empty( $person['remote'] ) && ( ! $pid || ! isset( $by_patrol[ $pid ] ) ) ) {
+			$remote[] = $person;
+			continue;
+		}
 		$by_patrol[ isset( $by_patrol[ $pid ] ) ? $pid : 0 ][] = $person;
 	}
 
@@ -698,6 +711,22 @@ function trp_pm_render_page() {
 	<div class="trp-pm-board<?php echo $locked ? ' is-locked' : ''; ?>" data-term="<?php echo esc_attr( $term_id ); ?>">
 		<div class="trp-pm-unassigned">
 			<?php trp_pm_column( 0, __( 'Unassigned', 'troop_press' ), $by_patrol[0] ); ?>
+			<?php if ( $remote ) : ?>
+				<?php // Not a drop target: remote scouts are not placed in patrols. ?>
+				<div class="trp-pm-col trp-pm-remote">
+					<div class="trp-pm-head">
+						<h2><?php esc_html_e( 'Remote scouts', 'troop_press' ); ?><span class="trp-pm-section"><?php esc_html_e( 'Not placed in patrols. Untick Remote scout on their roster record to place one.', 'troop_press' ); ?></span></h2>
+						<span class="trp-pm-count"><?php echo count( $remote ); ?></span>
+					</div>
+					<ul class="trp-pm-remote-list">
+						<?php
+						foreach ( $remote as $person ) {
+							trp_pm_card( $person );
+						}
+						?>
+					</ul>
+				</div>
+			<?php endif; ?>
 		</div>
 		<div class="trp-pm-patrols">
 			<?php

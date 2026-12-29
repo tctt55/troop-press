@@ -179,7 +179,10 @@ function trp_admin_entities() {
 				// Patrol is the scout's patrol in the current term (Patrol Assignments page).
 				// 'select'   => 'r.*, cp.name AS patrol',
 				// is_eagle: turning an Eagle "inactive" asks whether they are alumni instead.
-				'select'   => 'r.*, cp.name AS patrol, ' . trp_roster_eagle_sql( 'r' ) . ' AS is_eagle',
+				// 'select'   => 'r.*, cp.name AS patrol, ' . trp_roster_eagle_sql( 'r' ) . ' AS is_eagle',
+				// eagle_id: their Eagle Tracker record, for the row link (0.4.45).
+				'select'   => 'r.*, cp.name AS patrol, ' . trp_roster_eagle_sql( 'r' ) . " AS is_eagle, ( SELECT eg.id FROM {$wpdb->prefix}trp_eagles eg WHERE eg.roster_id = r.id ) AS eagle_id",
+				'row_actions_cb' => 'trp_admin_roster_row_actions',
 				'from'     => "{$roster} r
 					LEFT JOIN {$members} cm ON cm.roster_id = r.id AND cm.term_start = '" . esc_sql( $current['start'] ) . "'
 					LEFT JOIN {$patrols} cp ON cp.id = cm.patrol_id",
@@ -920,6 +923,22 @@ function trp_admin_render_first_name( $item ) {
 /** Last name, plus suffix. */
 function trp_admin_render_last_name( $item ) {
 	return esc_html( $item['last_name'] . ( ! empty( $item['suffix'] ) ? ' ' . $item['suffix'] : '' ) );
+}
+
+/**
+ * Roster row links: add their Eagle Tracker page when they have one (0.4.45).
+ *
+ * @param array $actions Links.
+ * @param array $item    Row (with eagle_id).
+ * @return array
+ */
+function trp_admin_roster_row_actions( $actions, $item ) {
+	if ( ! empty( $item['eagle_id'] ) && current_user_can( TRP_EAGLE_CAP ) && function_exists( 'trp_eagle_url' ) ) {
+		$link = array( 'eagle' => '<a href="' . esc_url( trp_eagle_url( array( 'action' => 'edit', 'id' => (int) $item['eagle_id'] ) ) ) . '">' . esc_html__( 'Eagle Tracker', 'troop_press' ) . '</a>' );
+		$at   = array_search( 'edit', array_keys( $actions ), true );
+		$actions = false === $at ? $actions + $link : array_slice( $actions, 0, $at + 1, true ) + $link + array_slice( $actions, $at + 1, null, true );
+	}
+	return $actions;
 }
 
 /** Switch that turns the person active or inactive (saved by AJAX). */

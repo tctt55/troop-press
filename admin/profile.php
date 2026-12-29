@@ -113,6 +113,13 @@ function trp_profile_render( $key, $entity, $id ) {
 		<a href="<?php echo esc_url( trp_profile_edit_url( $id ) ); ?>" class="page-title-action"><?php esc_html_e( 'Edit', 'troop_press' ); ?></a>
 		<a href="<?php echo esc_url( trp_merge_url( $id, 0 ) ); ?>" class="page-title-action"><?php esc_html_e( 'Merge…', 'troop_press' ); ?></a>
 		<a href="#" class="page-title-action" onclick="window.print();return false;"><?php esc_html_e( 'Print', 'troop_press' ); ?></a>
+		<?php
+		// Their Eagle Tracker page, when they have one (0.4.45).
+		$eagle_row = function_exists( 'trp_eagle_for_roster' ) && current_user_can( TRP_EAGLE_CAP ) ? trp_eagle_for_roster( $id ) : null;
+		if ( $eagle_row ) :
+			?>
+			<a href="<?php echo esc_url( trp_eagle_url( array( 'action' => 'edit', 'id' => (int) $eagle_row['id'] ) ) ); ?>" class="page-title-action"><?php esc_html_e( 'Eagle Tracker', 'troop_press' ); ?></a>
+		<?php endif; ?>
 		<hr class="wp-header-end">
 		<?php trp_admin_render_notices(); ?>
 
@@ -142,14 +149,14 @@ function trp_profile_render( $key, $entity, $id ) {
 					?>
 					</strong>
 					<?php if ( $record ) : ?>
-						<small><?php echo esc_html( trp_profile_date( $record['date'] ) ); ?></small>
+						<small><?php echo esc_html( ! $record['date'] && ! empty( $record['year'] ) ? (string) $record['year'] : trp_profile_date( $record['date'] ) ); ?></small>
 					<?php endif; ?>
 				</div>
 				<div><span><?php esc_html_e( 'Patrol', 'troop_press' ); ?></span><strong><?php echo esc_html( $patrol_now ? $patrol_now : '—' ); ?></strong><small><?php echo esc_html( trp_term_label( $current['start'] ) ); ?></small></div>
 			<?php elseif ( $record ) : ?>
 				<div><span><?php esc_html_e( 'Rank as a scout', 'troop_press' ); ?></span>
 					<strong><?php echo esc_html( $ranks[ $record['rank'] ] ?? '#' . $record['rank'] ); ?></strong>
-					<small><?php echo esc_html( trp_profile_date( $record['date'] ) ); ?></small>
+					<small><?php echo esc_html( ! $record['date'] && ! empty( $record['year'] ) ? (string) $record['year'] : trp_profile_date( $record['date'] ) ); ?></small>
 				</div>
 			<?php endif; ?>
 			<div><span><?php esc_html_e( 'Position', 'troop_press' ); ?></span><strong><?php echo esc_html( $positions_now ? implode( ', ', $positions_now ) : '—' ); ?></strong><small><?php echo esc_html( trp_term_label( $current['start'] ) ); ?></small></div>
@@ -398,6 +405,11 @@ function trp_profile_rank_card( $person, $ranks, $apps, $is_youth = true ) {
 	}
 	$have = array_map( 'intval', wp_list_pluck( $history, 'rank_level' ) );
 	$top  = $have ? max( $have ) : null;
+	// Life / Eagle kept on their Eagle Tracker row (no BSA ID, or only an Eagle year), 0.4.45.
+	$eagle_ranks = function_exists( 'trp_eagle_board_ranks' ) ? trp_eagle_board_ranks( $id, $have ) : array();
+	foreach ( $eagle_ranks as $er ) {
+		$top = max( (int) $top, (int) $er['rank_level'] );
+	}
 
 	// Next rank and the campouts it needs (trp_ranks.campouts_for_rank).
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -414,6 +426,28 @@ function trp_profile_rank_card( $person, $ranks, $apps, $is_youth = true ) {
 	?>
 	<section class="trp-profile-card">
 		<h2><?php $is_youth ? esc_html_e( 'Rank', 'troop_press' ) : esc_html_e( 'Rank (as a scout)', 'troop_press' ); ?></h2>
+
+		<?php if ( $eagle_ranks ) : ?>
+			<table class="widefat striped">
+				<thead><tr><th><?php esc_html_e( 'Rank', 'troop_press' ); ?></th><th><?php esc_html_e( 'Earned', 'troop_press' ); ?></th><th class="trp-profile-noprint"></th></tr></thead>
+				<tbody>
+				<?php foreach ( $eagle_ranks as $er ) : ?>
+					<tr>
+						<td><?php echo esc_html( $ranks[ (int) $er['rank_level'] ] ?? '#' . $er['rank_level'] ); ?></td>
+						<td><?php echo esc_html( $er['rank_date'] ? trp_profile_date( $er['rank_date'] ) : ( $er['year'] ? (string) $er['year'] : '—' ) ); ?></td>
+						<td class="trp-profile-noprint" style="text-align:right">
+							<?php if ( current_user_can( TRP_EAGLE_CAP ) ) : ?>
+								<a href="<?php echo esc_url( trp_eagle_url( array( 'action' => 'edit', 'id' => (int) $er['eagle_id'] ) ) ); ?>"><?php esc_html_e( 'Eagle Tracker', 'troop_press' ); ?></a>
+							<?php else : ?>
+								<?php esc_html_e( 'Eagle Tracker', 'troop_press' ); ?>
+							<?php endif; ?>
+						</td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+			<p class="description"><?php echo esc_html( $person['bsa_id'] ? __( 'Kept on their Eagle Tracker record: it has a year but no board date.', 'troop_press' ) : __( 'Kept on their Eagle Tracker record, because ranks here are recorded by BSA ID and they have none.', 'troop_press' ) ); ?></p>
+		<?php endif; ?>
 
 		<?php if ( ! $person['bsa_id'] ) : ?>
 			<p class="trp-profile-empty">

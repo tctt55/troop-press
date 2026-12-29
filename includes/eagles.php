@@ -672,6 +672,52 @@ function trp_eagle_set_board( $e, $k, $date, $year = true ) {
 }
 
 /**
+ * A roster person's Eagle Tracker row (id and board dates), or null.
+ *
+ * @param int $roster_id Roster person.
+ * @return array|null id, life_bor, eagle_bor, eagle_year.
+ */
+function trp_eagle_for_roster( $roster_id ) {
+	global $wpdb;
+	$row = $wpdb->get_row( $wpdb->prepare( 'SELECT id, life_bor, eagle_bor, eagle_year FROM ' . trp_eagles_table() . ' WHERE roster_id = %d', $roster_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	return $row ? $row : null;
+}
+
+/**
+ * Life / Eagle kept on the Eagle row (people with no BSA ID, or an Eagle year
+ * with no board date), for ranks the rank history does not have. Read, not
+ * copied: the rank history stays keyed by BSA ID.
+ *
+ * @param int   $roster_id Roster person.
+ * @param int[] $have      Rank levels already in their rank history.
+ * @return array[] rank_level, rank_date (Y-m-d or null), year (int or null), eagle_id; highest first.
+ */
+function trp_eagle_board_ranks( $roster_id, $have = array() ) {
+	$e = trp_eagle_for_roster( $roster_id );
+	if ( ! $e ) {
+		return array();
+	}
+	$out = array();
+	if ( ! in_array( TRP_RANK_EAGLE, $have, true ) && ( $e['eagle_bor'] || $e['eagle_year'] ) ) {
+		$out[] = array(
+			'rank_level' => TRP_RANK_EAGLE,
+			'rank_date'  => $e['eagle_bor'] ? $e['eagle_bor'] : null,
+			'year'       => $e['eagle_year'] ? (int) $e['eagle_year'] : null,
+			'eagle_id'   => (int) $e['id'],
+		);
+	}
+	if ( ! in_array( TRP_RANK_LIFE, $have, true ) && $e['life_bor'] ) {
+		$out[] = array(
+			'rank_level' => TRP_RANK_LIFE,
+			'rank_date'  => $e['life_bor'],
+			'year'       => null,
+			'eagle_id'   => (int) $e['id'],
+		);
+	}
+	return $out;
+}
+
+/**
  * Fill blanks on a roster person from what an import or the Add form gave
  * for them. Never overwrites what the roster has.
  *

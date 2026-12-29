@@ -65,10 +65,11 @@ function trp_ranks( $with_none = false ) {
 }
 
 /**
- * A scout's highest rank on record in trp_scout_ranks.
+ * A scout's highest rank on record in trp_scout_ranks, or a higher Life /
+ * Eagle kept on their Eagle Tracker row (0.4.45).
  *
  * @param int $roster_id Person (matched by their BSA ID).
- * @return array|null rank (int), date (Y-m-d), or null if none on record.
+ * @return array|null rank (int), date (Y-m-d, or null with only a year), year, or null if none on record.
  */
 function trp_rank_on_record( $roster_id ) {
 	global $wpdb;
@@ -76,9 +77,21 @@ function trp_rank_on_record( $roster_id ) {
 	$scout  = $wpdb->prefix . 'trp_scout_ranks';
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$row = $wpdb->get_row( $wpdb->prepare( "SELECT sr.rank_level, sr.rank_date FROM {$scout} sr JOIN {$roster} r ON r.bsa_id = sr.bsa_id WHERE r.id = %d ORDER BY sr.rank_level DESC LIMIT 1", $roster_id ), ARRAY_A );
+	// Life / Eagle kept on the Eagle Tracker row (no BSA ID, or a year with no board date), 0.4.45.
+	if ( function_exists( 'trp_eagle_board_ranks' ) ) {
+		$extra = trp_eagle_board_ranks( $roster_id, $row ? range( 0, (int) $row['rank_level'] ) : array() );
+		if ( $extra ) {
+			$row = array(
+				'rank_level' => $extra[0]['rank_level'],
+				'rank_date'  => $extra[0]['rank_date'], // Null when only the Eagle year is known.
+				'year'       => $extra[0]['year'],
+			);
+		}
+	}
 	return $row ? array(
 		'rank' => (int) $row['rank_level'],
 		'date' => $row['rank_date'],
+		'year' => isset( $row['year'] ) ? $row['year'] : null,
 	) : null;
 }
 
