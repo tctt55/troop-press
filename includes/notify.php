@@ -126,7 +126,11 @@ function trp_notify_pick_send( $id ) {
 	global $wpdb;
 	$key  = 'trp_pick_notify_' . (int) $id;
 	$made = 'made' === get_option( $key );
-	delete_option( $key );
+	// delete_option( $key );
+	// Only the request that removes the waiting flag sends (two at once send one email).
+	if ( ! delete_option( $key ) ) {
+		return;
+	}
 	if ( empty( trp_get_setting( 'notify_picks' ) ) || ! function_exists( 'trp_pick_table' ) ) {
 		return;
 	}
@@ -165,6 +169,24 @@ function trp_notify_pick_send( $id ) {
 }
 // add_action( 'trp_pick_submitted', 'trp_notify_pick_saved', 10, 2 ); (now above: it schedules trp_notify_pick_send)
 add_action( 'trp_notify_pick_send', 'trp_notify_pick_send' );
+
+/**
+ * The scout left their patrol page (admin-ajax: trp_pick_done, sent by their
+ * browser): send a waiting email now rather than when the site's scheduler
+ * next runs, which on a quiet site can be much later. The link value is the
+ * key; it only sends an email that was already waiting.
+ */
+function trp_notify_pick_done() {
+	$value = isset( $_POST['trp_pick'] ) ? sanitize_text_field( wp_unslash( $_POST['trp_pick'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the link code is the key, as on the page.
+	$pick  = function_exists( 'trp_pick_find' ) ? trp_pick_find( $value ) : null;
+	if ( $pick && false !== get_option( 'trp_pick_notify_' . (int) $pick['id'] ) ) {
+		wp_clear_scheduled_hook( 'trp_notify_pick_send', array( (int) $pick['id'] ) );
+		trp_notify_pick_send( (int) $pick['id'] );
+	}
+	wp_die( '', '', array( 'response' => 204 ) );
+}
+add_action( 'wp_ajax_nopriv_trp_pick_done', 'trp_notify_pick_done' );
+add_action( 'wp_ajax_trp_pick_done', 'trp_notify_pick_done' );
 
 /**
  * The wording, editable in Settings > Emails.

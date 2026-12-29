@@ -1200,6 +1200,22 @@ h1{font-size:26px;margin:0 0 2px}
 		sending = true;
 		save.textContent = <?php echo wp_json_encode( __( 'Saving…', 'troop_press' ) ); ?>;
 	} );
+	// Leaving the page (closing it, switching apps): send the leaders' email
+	// now, with where they ended up, instead of waiting for the site's
+	// scheduler (0.4.45). Not when leaving to save again.
+	var told = false;
+	function done() {
+		if ( told || sending || ! navigator.sendBeacon ) { return; }
+		told = true;
+		var d = new FormData();
+		d.append( "action", "trp_pick_done" );
+		d.append( "trp_pick", <?php echo wp_json_encode( $value ); ?> );
+		navigator.sendBeacon( <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>, d );
+	}
+	document.addEventListener( "visibilitychange", function () {
+		if ( "hidden" === document.visibilityState ) { done(); } else { told = false; }
+	} );
+	window.addEventListener( "pagehide", done );
 } )();
 </script>
 <?php endif; ?>
