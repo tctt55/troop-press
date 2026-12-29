@@ -332,14 +332,18 @@ function trp_pick_admin_render() {
 					<tbody>
 					<?php
 					// "[n]": unplaced scouts with this patrol as their 1st choice; green if they fit the open spots, red if not (0.4.44).
-					$pk_first = function ( $n, $open ) {
+					// $pk_first = function ( $n, $open ) {
+					// 0.4.45: with the patrol, a count is a link that filters the scout list to its 1st choices.
+					$pk_first = function ( $n, $open, $pid = 0 ) {
 						if ( ! $n ) {
 							return ' <span class="trp-pk-first is-none">[0]</span>';
 						}
 						$fits = $n <= $open;
 						/* translators: 1: scouts, 2: open spots */
 						$tip = sprintf( __( '%1$d unplaced scouts chose this first; %2$d open', 'troop_press' ), $n, $open );
-						return ' <span class="trp-pk-first ' . ( $fits ? 'is-fits' : 'is-over' ) . '" title="' . esc_attr( $tip ) . '">[' . (int) $n . ']</span>';
+						// return ' <span class="trp-pk-first ' . ( $fits ? 'is-fits' : 'is-over' ) . '" title="' . esc_attr( $tip ) . '">[' . (int) $n . ']</span>';
+						$tag = $pid ? 'a href="#scouts" data-pk-filter="' . (int) $pid . '"' : 'span';
+						return ' <' . $tag . ' class="trp-pk-first ' . ( $fits ? 'is-fits' : 'is-over' ) . '" title="' . esc_attr( $tip ) . '">[' . (int) $n . ']</' . ( $pid ? 'a' : 'span' ) . '>';
 					};
 					?>
 					<?php foreach ( $pats as $p ) : ?>
@@ -347,7 +351,7 @@ function trp_pick_admin_render() {
 							<td><strong><?php echo esc_html( $p['name'] ); ?></strong></td>
 							<td><?php echo esc_html( $p['pl'] ? implode( ', ', wp_list_pluck( wp_list_filter( $p['members'], array( 'pl' => true ) ), 'full' ) ) : '—' ); ?></td>
 							<?php /* <td><?php echo (int) count( $p['members'] ); ?></td> */ ?>
-							<td><?php echo (int) count( $p['members'] ); ?> <span class="trp-pk-open">(<?php echo (int) array_sum( $p['open'] ); ?>)</span><?php echo $pk_first( array_sum( $p['firsts'] ), array_sum( $p['open'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
+							<td><?php echo (int) count( $p['members'] ); ?> <span class="trp-pk-open">(<?php echo (int) array_sum( $p['open'] ); ?>)</span><?php echo $pk_first( array_sum( $p['firsts'] ), array_sum( $p['open'] ), (int) $p['id'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
 							<?php foreach ( array_keys( $levels ) as $k ) : ?>
 								<?php /* <td><?php echo (int) $p['counts'][ $k ]; ?> <span class="trp-pk-open">(<?php echo (int) $p['open'][ $k ]; ?>)</span></td> */ ?>
 								<td><?php echo (int) $p['counts'][ $k ]; ?> <span class="trp-pk-open">(<?php echo (int) $p['open'][ $k ]; ?>)</span><?php echo $pk_first( $p['firsts'][ $k ], $p['open'][ $k ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
@@ -386,7 +390,29 @@ function trp_pick_admin_render() {
 							</span>
 						</p>
 					<?php endif; ?>
-					<table class="widefat striped trp-pk-table">
+					<?php // Filter by patrol choice (0.4.45): in the browser; hidden rows keep their ticks and Place in. ?>
+					<p class="trp-pk-filter">
+						<label for="trp-pk-fpat"><strong><?php esc_html_e( 'Show', 'troop_press' ); ?></strong></label>
+						<select id="trp-pk-fpat">
+							<option value=""><?php esc_html_e( 'All scouts', 'troop_press' ); ?></option>
+							<?php foreach ( $pats as $p ) : ?>
+								<option value="<?php echo (int) $p['id']; ?>"><?php echo esc_html( $p['name'] ); ?></option>
+							<?php endforeach; ?>
+							<?php if ( array_filter( wp_list_pluck( $waiting, 'osp' ) ) ) : ?>
+								<option value="<?php echo (int) TRP_PICK_OSP; ?>"><?php esc_html_e( 'Move to OSP', 'troop_press' ); ?></option>
+							<?php endif; ?>
+							<option value="none"><?php esc_html_e( 'No choices yet', 'troop_press' ); ?></option>
+						</select>
+						<label for="trp-pk-fpos" class="screen-reader-text"><?php esc_html_e( 'Chosen as', 'troop_press' ); ?></label>
+						<select id="trp-pk-fpos" disabled>
+							<option value="1"><?php esc_html_e( 'as 1st choice', 'troop_press' ); ?></option>
+							<option value="2"><?php esc_html_e( 'in their top 2', 'troop_press' ); ?></option>
+							<option value="3"><?php esc_html_e( 'in their top 3', 'troop_press' ); ?></option>
+							<option value="99"><?php esc_html_e( 'anywhere in their choices', 'troop_press' ); ?></option>
+						</select>
+						<span class="trp-pk-muted" id="trp-pk-fcount" aria-live="polite"></span>
+					</p>
+					<table class="widefat striped trp-pk-table" id="trp-pk-scouts">
 						<thead><tr>
 							<th class="check-column"><input type="checkbox" class="trp-pk-all" aria-label="<?php esc_attr_e( 'Notify everyone', 'troop_press' ); ?>" title="<?php esc_attr_e( 'Notify', 'troop_press' ); ?>"></th>
 							<th><?php esc_html_e( 'Scout', 'troop_press' ); ?></th>
@@ -405,7 +431,7 @@ function trp_pick_admin_render() {
 							$addr = trp_pick_address( $s );
 							$name = trim( ( $s['goes_by'] ? $s['goes_by'] : $s['first_name'] ) . ' ' . $s['last_name'] );
 							?>
-							<tr>
+							<tr data-choices="<?php echo esc_attr( implode( ',', array_map( 'intval', $s['choices'] ) ) ); ?>">
 								<th scope="row" class="check-column">
 									<input type="hidden" name="listed[]" value="<?php echo (int) $rid; ?>">
 									<input type="checkbox" name="notify[]" value="<?php echo (int) $rid; ?>" class="trp-pk-notify" <?php checked( (int) $pk['notify'], 1 ); ?> <?php disabled( ! $edit ); ?> aria-label="<?php /* translators: %s: name */ echo esc_attr( sprintf( __( 'Notify %s', 'troop_press' ), $name ) ); ?>">
@@ -536,6 +562,9 @@ function trp_pick_admin_render() {
 	.trp-pk-done{color:#007017;font-weight:600}
 	.trp-pk-link{font-size:12px}
 	.trp-pk-placed{margin-left:18px;list-style:disc}
+	.trp-pk-filter{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:8px 0}
+	a.trp-pk-first{text-decoration:none}a.trp-pk-first:hover{text-decoration:underline}
+	.trp-pk-table tr[hidden]{display:none}
 	</style>
 	<script>
 	( function () {
@@ -543,10 +572,45 @@ function trp_pick_admin_render() {
 			b.addEventListener( "click", function ( e ) { if ( ! confirm( b.dataset.confirm ) ) { e.preventDefault(); } } );
 		} );
 		var all = document.querySelector( ".trp-pk-all" );
+		// 0.4.45: the tick-all box ticks the scouts showing (after a filter), not hidden ones.
+		var shownBoxes = function () {
+			return [].filter.call( document.querySelectorAll( ".trp-pk-notify:not(:disabled)" ), function ( b ) { return ! b.closest( "tr" ).hidden; } );
+		};
+		var syncAll = function () {
+			if ( all ) { var bx = shownBoxes(); all.checked = bx.length > 0 && bx.every( function ( b ) { return b.checked; } ); }
+		};
 		if ( all ) {
-			var boxes = document.querySelectorAll( ".trp-pk-notify:not(:disabled)" );
-			all.checked = boxes.length && [].every.call( boxes, function ( b ) { return b.checked; } );
-			all.addEventListener( "change", function () { boxes.forEach( function ( b ) { b.checked = all.checked; } ); } );
+			// var boxes = document.querySelectorAll( ".trp-pk-notify:not(:disabled)" );
+			// all.checked = boxes.length && [].every.call( boxes, function ( b ) { return b.checked; } );
+			// all.addEventListener( "change", function () { boxes.forEach( function ( b ) { b.checked = all.checked; } ); } );
+			syncAll();
+			all.addEventListener( "change", function () { shownBoxes().forEach( function ( b ) { b.checked = all.checked; } ); } );
+		}
+
+		// Filter the scouts by patrol choice (0.4.45).
+		var fpat = document.getElementById( "trp-pk-fpat" ), fpos = document.getElementById( "trp-pk-fpos" ), fcount = document.getElementById( "trp-pk-fcount" );
+		var rows = [].slice.call( document.querySelectorAll( "#trp-pk-scouts tbody tr" ) );
+		var showing = <?php echo wp_json_encode( __( 'Showing %1$d of %2$d. Hidden scouts keep their ticks and Place in choices.', 'troop_press' ) ); ?>;
+		function filter() {
+			if ( ! fpat ) { return; }
+			var pat = fpat.value, upto = +fpos.value, n = 0;
+			fpos.disabled = "" === pat || "none" === pat;
+			rows.forEach( function ( tr ) {
+				var ch = tr.dataset.choices ? tr.dataset.choices.split( "," ) : [], at = ch.indexOf( pat ), show;
+				if ( "" === pat ) { show = true; } else if ( "none" === pat ) { show = ! ch.length; } else { show = at > -1 && at < upto; }
+				tr.hidden = ! show;
+				n += show ? 1 : 0;
+			} );
+			fcount.textContent = "" === pat ? "" : showing.replace( "%1$d", n ).replace( "%2$d", rows.length );
+			syncAll();
+		}
+		if ( fpat ) {
+			fpat.addEventListener( "change", filter );
+			fpos.addEventListener( "change", filter );
+			// A [n] count in the Patrols table: that patrol's 1st choices.
+			document.querySelectorAll( "[data-pk-filter]" ).forEach( function ( a ) {
+				a.addEventListener( "click", function () { fpat.value = a.dataset.pkFilter; fpos.value = "1"; filter(); } );
+			} );
 		}
 		document.querySelectorAll( ".trp-pk-copy" ).forEach( function ( b ) {
 			b.addEventListener( "click", function () {
