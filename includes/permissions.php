@@ -121,6 +121,7 @@ function trp_register_core_access_areas() {
 	trp_register_access_area( 'por', __( 'POR', 'troop_press' ), __( 'Positions, assignments, applications, elections, POR reports', 'troop_press' ), 50 );
 	trp_register_access_area( 'events', __( 'Events', 'troop_press' ), __( 'Events, attendance, locations, event roles', 'troop_press' ), 60 );
 	trp_register_access_area( 'expenses', __( 'Expenses', 'troop_press' ), __( 'Expense requests', 'troop_press' ), 70 );
+	trp_register_access_area( 'merit', __( 'Merit Badges', 'troop_press' ), __( 'Merit badge counselors, badge coverage, contact log', 'troop_press' ), 80 );
 }
 add_action( 'init', 'trp_register_core_access_areas', 1 );
 

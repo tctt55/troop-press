@@ -28,6 +28,7 @@ require_once __DIR__ . '/por-reports.php';
 require_once __DIR__ . '/profile.php';
 require_once __DIR__ . '/profile-training.php'; // Training card (0.4.43).
 require_once __DIR__ . '/awards.php'; // Awards page and profile card (0.4.44).
+require_once __DIR__ . '/merit-badges.php'; // Merit Badges page, counselor import, profile card (0.4.47).
 require_once __DIR__ . '/grad-year.php';
 require_once __DIR__ . '/events.php';
 require_once __DIR__ . '/event-doubleknot.php';

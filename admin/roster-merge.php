@@ -317,6 +317,9 @@ function trp_merge_people( $keep, $drop, $choose ) {
 	if ( function_exists( 'trp_aw_merge' ) ) {
 		trp_aw_merge( $keep, $drop, $run ); // Awards (0.4.44): includes/awards.php.
 	}
+	if ( function_exists( 'trp_mbc_merge' ) ) {
+		trp_mbc_merge( $keep, $drop, $run ); // Merit badge counselors (0.4.47): includes/merit-badges.php.
+	}
 	$moves = array();
 	if ( function_exists( 'trp_email_log_table' ) ) {
 		$moves[] = trp_email_log_table();

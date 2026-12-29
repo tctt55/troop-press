@@ -108,6 +108,16 @@ function trp_shortcode_list() {
 			'options'  => array(),
 			'examples' => array(),
 		),
+		'trp_mbc_finder'      => array(
+			'title'    => __( 'Merit badge counselors', 'troop_press' ),
+			'what'     => __( 'Every merit badge with troop counselors, with a search box. Scouts use Contact to send a message to the counselor and their own unit email. Counselors whose Safeguarding Youth has expired show greyed out with no Contact button. Email addresses are never shown.', 'troop_press' ),
+			'who'      => __( 'Everyone who can open the page: password-protect it (Page > Visibility) to keep it to the troop.', 'troop_press' ),
+			'options'  => array(
+				'empty' => __( 'show (default) lists the badges with no troop counselor at the bottom; hide leaves them out.', 'troop_press' ),
+			),
+			'examples' => array( '[trp_mbc_finder empty="hide"]' ),
+			'note'     => __( 'Counselors: TroopPress > Merit Badges. Email wording: Settings > Emails.', 'troop_press' ),
+		),
 		'trp_sign_in'         => array(
 			'title'    => __( 'Sign in link', 'troop_press' ),
 			'what'     => __( 'Sign in, or once signed in: Go to TroopPress (for people who have TroopPress) and Sign out.', 'troop_press' ),
