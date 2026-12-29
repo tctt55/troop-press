@@ -977,15 +977,18 @@ function trp_mbc_finder_assets_html() {
 	.trp-mbcf-badge{border:1px solid var(--mbc-line);border-radius:10px;padding:12px 14px;background:#fff}
 	.trp-mbcf-badge h3{display:flex;gap:10px;align-items:center;margin:0 0 8px;font-size:1.05em;line-height:1.25}
 	.trp-mbcf-tag{display:inline-block;font-size:.75em;font-weight:600;color:#55606e;background:#eef0f3;border-radius:999px;padding:1px 8px;margin-left:2px}
-	.trp-mbcf-badge ul{list-style:none;margin:0;padding:0}
-	.trp-mbcf-badge li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 0;border-top:1px solid #eef0f3}
-	.trp-mbcf-name{font-weight:600;flex:1 1 auto}
-	.trp-mbcf-note{flex:1 1 100%;order:3;font-size:.9em;color:var(--mbc-muted)}
+	/* Themes style lists and buttons heavily: these win over them. */
+	.trp-mbcf .trp-mbcf-badge ul{list-style:none!important;margin:0!important;padding:0!important}
+	.trp-mbcf .trp-mbcf-badge li{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 10px;margin:0!important;padding:8px 0!important;border-top:1px solid #eef0f3;list-style:none!important;line-height:1.3}
+	.trp-mbcf .trp-mbcf-badge li::before,.trp-mbcf .trp-mbcf-badge li::marker{content:none!important}
+	.trp-mbcf-name{font-weight:600;min-width:0;overflow-wrap:anywhere}
+	.trp-mbcf-note{grid-column:1/-1;grid-row:2;font-size:.88em;color:var(--mbc-muted)}
 	.trp-mbcf-badge li.is-off{opacity:.55}
 	.trp-mbcf-badge li.is-off .trp-mbcf-name{font-weight:400}
-	.trp-mbcf-off{font-size:.85em;color:var(--mbc-muted)}
-	.trp-mbcf-contact,.trp-mbcf-send,.trp-mbcf-close{cursor:pointer;border-radius:6px;padding:6px 14px;font-size:.95em;border:1px solid #2c5aa0;background:#2c5aa0;color:#fff}
-	.trp-mbcf-close{background:#fff;color:#2c5aa0}
+	.trp-mbcf-off{font-size:.82em;color:var(--mbc-muted);text-align:right;max-width:8.5em;line-height:1.2}
+	.trp-mbcf button.trp-mbcf-contact,.trp-mbcf button.trp-mbcf-send,.trp-mbcf button.trp-mbcf-close{cursor:pointer;display:inline-block;width:auto!important;min-width:0!important;min-height:0!important;height:auto!important;margin:0!important;border-radius:6px!important;padding:5px 12px!important;font:600 13px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif!important;letter-spacing:normal!important;text-transform:none!important;text-decoration:none!important;box-shadow:none!important;border:1px solid #2c5aa0!important;background:#2c5aa0!important;color:#fff!important;white-space:nowrap}
+	.trp-mbcf button.trp-mbcf-contact:hover,.trp-mbcf button.trp-mbcf-send:hover{background:#234a85!important;border-color:#234a85!important}
+	.trp-mbcf button.trp-mbcf-close{background:#fff!important;color:#2c5aa0!important}
 	.trp-mbcf-missing{margin-top:10px}
 	.trp-mbcf-missing ul{columns:2 220px;margin:6px 0 0 1.2em}
 	.trp-mbc-ico{display:inline-flex;flex:none;line-height:0;border-radius:50%}
