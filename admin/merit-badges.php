@@ -121,6 +121,7 @@ function trp_mbc_tab_counselors() {
 	if ( $edit && $editing && isset( $counselors[ $editing ] ) ) {
 		trp_mbc_render_edit( $counselors[ $editing ], $badges );
 	}
+	trp_mbc_render_add_form();
 	$shown = 0;
 	$ready = 0;
 	foreach ( $counselors as $c ) {
@@ -214,6 +215,30 @@ function trp_mbc_tab_counselors() {
 		</div>
 	<?php endforeach; ?>
 	</div>
+	<script>
+	(function(){
+		var q=document.getElementById('trp-mbc-q'),f=document.getElementById('trp-mbc-f'),n=document.getElementById('trp-mbc-n');
+		function key(s){return (s||'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();}
+		function run(){
+			var w=key(q.value).split(' ').filter(Boolean),st=f.value,c=0,all=0;
+			document.querySelectorAll('.trp-mbc-card').forEach(function(el){
+				all++;var s=' '+el.getAttribute('data-search'),states=' '+el.getAttribute('data-state')+' ';
+				var ok=w.every(function(x){return s.indexOf(' '+x)>-1;})&&(!st||states.indexOf(' '+st+' ')>-1);
+				el.hidden=!ok;if(ok){c++;}
+			});
+			n.textContent=(w.length||st)?c+' / '+all:'';
+		}
+		q.addEventListener('input',run);f.addEventListener('change',run);
+	})();
+	</script>
+	<?php
+}
+
+/** Add a counselor by hand: an adult on the active roster who isn't one yet. */
+function trp_mbc_render_add_form() {
+	global $wpdb;
+	$edit = trp_can( 'merit', 'edit' );
+	?>
 	<?php if ( $edit ) : ?>
 		<?php
 		// Adults on the active roster who aren't counselors yet.
@@ -232,26 +257,10 @@ function trp_mbc_tab_counselors() {
 					<?php endforeach; ?>
 				</select>
 				<button type="submit" class="button"><?php esc_html_e( 'Add', 'troop_press' ); ?></button>
-				<span class="trp-mbc-muted"><?php esc_html_e( 'For someone the council has approved who isn\'t on the report yet. The next import doesn\'t remove them.', 'troop_press' ); ?></span>
+				<span class="trp-mbc-muted"><?php esc_html_e( 'For someone the council has approved who isn\'t on the report yet. Imports never remove them. They must be on the roster first (Roster > Add New).', 'troop_press' ); ?></span>
 			</form>
 		<?php endif; ?>
 	<?php endif; ?>
-	<script>
-	(function(){
-		var q=document.getElementById('trp-mbc-q'),f=document.getElementById('trp-mbc-f'),n=document.getElementById('trp-mbc-n');
-		function key(s){return (s||'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();}
-		function run(){
-			var w=key(q.value).split(' ').filter(Boolean),st=f.value,c=0,all=0;
-			document.querySelectorAll('.trp-mbc-card').forEach(function(el){
-				all++;var s=' '+el.getAttribute('data-search'),states=' '+el.getAttribute('data-state')+' ';
-				var ok=w.every(function(x){return s.indexOf(' '+x)>-1;})&&(!st||states.indexOf(' '+st+' ')>-1);
-				el.hidden=!ok;if(ok){c++;}
-			});
-			n.textContent=(w.length||st)?c+' / '+all:'';
-		}
-		q.addEventListener('input',run);f.addEventListener('change',run);
-	})();
-	</script>
 	<?php
 }
 
@@ -657,7 +666,7 @@ function trp_mbc_admin_styles() {
 	.trp-mbc-ico{display:inline-flex;flex:none;line-height:0;border-radius:50%}
 	.trp-mbc-ico.is-off{opacity:.3;filter:grayscale(1)}
 	.trp-mbc-note{margin:8px 0 0;color:#50575e;font-size:12px}
-	.trp-mbc-add{margin-top:18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+	.trp-mbc-add{margin:4px 0 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 	.trp-mbc-edit{background:#fff;border:1px solid #c3c4c7;border-left:4px solid #2271b1;padding:4px 16px 12px;margin:0 0 18px;max-width:900px}
 	.trp-mbc-edit h2{display:flex;gap:10px;align-items:center}
 	.trp-mbc-edit-badges{max-width:760px;margin:10px 0}
@@ -1129,10 +1138,22 @@ function trp_mbci_plan( $parsed, $map = array() ) {
  *
  * @param array $parsed From trp_mbci_parse_csv().
  * @param array $map    Unknown name choices.
+ * @param array $keep   Removals unticked in the preview: links => [ roster_id => [ badge IDs ] ], counselors => [ roster IDs ].
+ *                      They become "added by hand", so this and later imports leave them alone.
  * @return array counts and errors.
  */
-function trp_mbci_apply( $parsed, $map ) {
+function trp_mbci_apply( $parsed, $map, $keep = array() ) {
 	global $wpdb;
+	$kept = 0;
+	foreach ( isset( $keep['links'] ) ? (array) $keep['links'] : array() as $rid => $bids ) {
+		foreach ( (array) $bids as $bid ) {
+			$kept += (int) $wpdb->update( trp_mbc_table( 'links' ), array( 'source' => 'manual', 'on_latest' => 1 ), array( 'roster_id' => (int) $rid, 'badge_id' => (int) $bid, 'source' => 'import' ) );
+		}
+	}
+	foreach ( isset( $keep['counselors'] ) ? (array) $keep['counselors'] : array() as $rid ) {
+		$kept += (int) $wpdb->update( trp_mbc_table( 'counselors' ), array( 'source' => 'manual', 'on_latest' => 1 ), array( 'roster_id' => (int) $rid, 'source' => 'import' ) );
+		$wpdb->update( trp_mbc_table( 'links' ), array( 'source' => 'manual' ), array( 'roster_id' => (int) $rid, 'source' => 'import', 'on_latest' => 1 ) );
+	}
 	// Unknown names first, so the plan below sees the new badges and spellings.
 	$badges_new = 0;
 	foreach ( $map as $name => $choice ) {
@@ -1157,6 +1178,7 @@ function trp_mbci_apply( $parsed, $map ) {
 		'training'  => 0,
 		'badges'    => $badges_new,
 		'unmatched' => count( $plan['unmatched'] ),
+		'kept'      => $kept,
 	);
 	foreach ( $plan['counselors'] as $rid => $bids ) {
 		if ( ! $wpdb->get_var( $wpdb->prepare( "SELECT roster_id FROM {$ct} WHERE roster_id = %d", $rid ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -1285,6 +1307,36 @@ function trp_mbci_posted_map( $pending ) {
 	return array( $map, $plan );
 }
 
+/**
+ * Removals the preview showed but that were unticked.
+ *
+ * @param array $plan Plan the preview showed.
+ * @return array links => [ roster_id => [ badge IDs ] ], counselors => [ roster IDs ].
+ */
+function trp_mbci_posted_keep( $plan ) {
+	// phpcs:disable WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce checked by the caller; integers only.
+	$drop = isset( $_POST['drop'] ) ? (array) wp_unslash( $_POST['drop'] ) : array();
+	$gone = isset( $_POST['gone'] ) ? array_map( 'absint', (array) wp_unslash( $_POST['gone'] ) ) : array();
+	// phpcs:enable
+	$keep = array(
+		'links'      => array(),
+		'counselors' => array(),
+	);
+	foreach ( $plan['changed'] as $rid => $r ) {
+		$ticked = isset( $drop[ $rid ] ) ? array_map( 'absint', (array) $drop[ $rid ] ) : array();
+		$left   = array_values( array_diff( $r['drop'], $ticked ) );
+		if ( $left ) {
+			$keep['links'][ $rid ] = $left;
+		}
+	}
+	foreach ( array_keys( $plan['gone'] ) as $rid ) {
+		if ( ! in_array( (int) $rid, $gone, true ) ) {
+			$keep['counselors'][] = (int) $rid;
+		}
+	}
+	return $keep;
+}
+
 function trp_mbci_handle_run() {
 	trp_mbc_require();
 	check_admin_referer( 'trp_mbci_run' );
@@ -1299,7 +1351,7 @@ function trp_mbci_handle_run() {
 		wp_safe_redirect( trp_mbc_import_url( array( 'step' => 'preview' ) ) );
 		exit;
 	}
-	$result         = trp_mbci_apply( $pending, $map );
+	$result         = trp_mbci_apply( $pending, $map, trp_mbci_posted_keep( $plan ) );
 	$result['file'] = $pending['file'];
 	trp_import_log( 'mbc', $pending['file'], $pending['report'] ? mysql2date( get_option( 'date_format' ), $pending['report'] ) : '' );
 	delete_transient( trp_mbci_transient() );
@@ -1328,7 +1380,7 @@ function trp_mbci_render_page() {
 		trp_mbci_render_upload();
 	}
 	echo '</div>';
-	echo '<style>.trp-trn h2{margin-top:1.6em}.trp-trn .widefat{max-width:1000px}.trp-trn-sum{max-width:520px!important;margin-bottom:1em}.trp-trn-muted{color:#646970}</style>';
+	echo '<style>.trp-trn h2{margin-top:1.6em}.trp-trn .widefat{max-width:1000px}.trp-trn-sum{max-width:520px!important;margin-bottom:1em}.trp-trn-muted{color:#646970}.trp-mbci-rm{display:inline-block;margin:0 14px 4px 0;white-space:nowrap}</style>';
 }
 
 function trp_mbci_render_upload() {
@@ -1439,11 +1491,15 @@ function trp_mbci_render_preview() {
 			<table class="widefat striped">
 				<thead><tr><th><?php esc_html_e( 'Name', 'troop_press' ); ?></th><th><?php esc_html_e( 'Added', 'troop_press' ); ?></th><th><?php esc_html_e( 'No longer listed', 'troop_press' ); ?></th></tr></thead>
 				<tbody>
-				<?php foreach ( $plan['changed'] as $r ) : ?>
+				<?php foreach ( $plan['changed'] as $rid => $r ) : ?>
 					<tr>
 						<td><?php echo esc_html( $r['name'] ); ?><?php echo $r['back'] ? ' <span class="trp-trn-muted">' . esc_html__( '(back on the list)', 'troop_press' ) . '</span>' : ''; ?></td>
 						<td><?php echo esc_html( implode( ', ', array_filter( array_map( $bname, $r['add'] ) ) ) ); ?></td>
-						<td><?php echo esc_html( implode( ', ', array_filter( array_map( $bname, $r['drop'] ) ) ) ); ?></td>
+						<td>
+							<?php foreach ( $r['drop'] as $b ) : ?>
+								<label class="trp-mbci-rm"><input type="checkbox" name="drop[<?php echo (int) $rid; ?>][]" value="<?php echo (int) $b; ?>" checked> <?php echo esc_html( $bname( $b ) ); ?></label>
+							<?php endforeach; ?>
+						</td>
 					</tr>
 				<?php endforeach; ?>
 				</tbody>
@@ -1452,8 +1508,16 @@ function trp_mbci_render_preview() {
 
 		<?php if ( $plan['gone'] ) : ?>
 			<h2><?php esc_html_e( 'No longer on the list', 'troop_press' ); ?></h2>
-			<p class="trp-trn-muted"><?php esc_html_e( 'They will be marked and drop off the finder page. Nothing is deleted.', 'troop_press' ); ?></p>
-			<p><?php echo esc_html( implode( ', ', $plan['gone'] ) ); ?></p>
+			<p class="trp-trn-muted"><?php esc_html_e( 'Ticked counselors are marked and drop off the finder page. Nothing is deleted.', 'troop_press' ); ?></p>
+			<p>
+				<?php foreach ( $plan['gone'] as $rid => $gname ) : ?>
+					<label class="trp-mbci-rm"><input type="checkbox" name="gone[]" value="<?php echo (int) $rid; ?>" checked> <?php echo esc_html( $gname ); ?></label>
+				<?php endforeach; ?>
+			</p>
+		<?php endif; ?>
+
+		<?php if ( $plan['gone'] || array_filter( wp_list_pluck( $plan['changed'], 'drop' ) ) ) : ?>
+			<p class="trp-trn-muted"><?php esc_html_e( 'Untick a counselor or badge to keep it. Kept ones become "added by hand", so later imports leave them alone too. You can remove them on the Merit Badges page.', 'troop_press' ); ?></p>
 		<?php endif; ?>
 
 		<?php if ( $plan['unmatched'] ) : ?>
@@ -1498,6 +1562,10 @@ function trp_mbci_render_done() {
 	if ( $result['badges'] ) {
 		/* translators: %d: count */
 		$lines[] = sprintf( _n( '%d new badge added to the list.', '%d new badges added to the list.', $result['badges'], 'troop_press' ), $result['badges'] );
+	}
+	if ( ! empty( $result['kept'] ) ) {
+		/* translators: %d: count */
+		$lines[] = sprintf( _n( '%d unticked item kept (now added by hand).', '%d unticked items kept (now added by hand).', $result['kept'], 'troop_press' ), $result['kept'] );
 	}
 	if ( $result['emails'] ) {
 		/* translators: %d: count */
