@@ -90,18 +90,52 @@ function trp_notify_planner_opened( $link ) {
 }
 add_action( 'trp_planner_link_first_open', 'trp_notify_planner_opened' );
 
+/** Minutes to wait after a scout's last save before telling the admin (0.4.45). */
+define( 'TRP_NOTIFY_PICK_WAIT', 10 );
+
 /**
- * A scout saved their online patrol choices (0.4.30).
+ * A scout saved their online patrol choices (0.4.30). Before 0.4.45 the email
+ * went straight away, one per save; now it waits TRP_NOTIFY_PICK_WAIT minutes
+ * after the last save, so a scout trying a few orders sends one email with
+ * where they ended up.
  *
- * @param array $pick    Pick row (includes/patrol-picks.php).
+ * @param array $pick    Pick row (includes/patrol-picks.php), submitted_at as before this save.
  * @param int[] $choices Patrol IDs in order; TRP_PICK_OSP = Move to OSP.
  */
 function trp_notify_pick_saved( $pick, $choices ) {
-	global $wpdb;
 	if ( empty( trp_get_setting( 'notify_picks' ) ) ) {
 		return;
 	}
-	$round = function_exists( 'trp_pick_round_by_id' ) ? trp_pick_round_by_id( (int) $pick['round_id'] ) : null;
+	$id  = (int) $pick['id'];
+	$key = 'trp_pick_notify_' . $id;
+	// The first save of the wait decides "made" or "changed".
+	if ( false === get_option( $key ) ) {
+		add_option( $key, empty( $pick['submitted_at'] ) ? 'made' : 'changed', '', 'no' );
+	}
+	wp_clear_scheduled_hook( 'trp_notify_pick_send', array( $id ) );
+	wp_schedule_single_event( time() + TRP_NOTIFY_PICK_WAIT * MINUTE_IN_SECONDS, 'trp_notify_pick_send', array( $id ) );
+}
+add_action( 'trp_pick_submitted', 'trp_notify_pick_saved', 10, 2 );
+
+/**
+ * The email for trp_notify_pick_saved(), with the scout's choices as they are now.
+ *
+ * @param int $id Pick row ID.
+ */
+function trp_notify_pick_send( $id ) {
+	global $wpdb;
+	$key  = 'trp_pick_notify_' . (int) $id;
+	$made = 'made' === get_option( $key );
+	delete_option( $key );
+	if ( empty( trp_get_setting( 'notify_picks' ) ) || ! function_exists( 'trp_pick_table' ) ) {
+		return;
+	}
+	$pick = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . trp_pick_table( 'scouts' ) . ' WHERE id = %d', $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	if ( ! $pick || '' === (string) $pick['choices'] ) {
+		return;
+	}
+	$choices = array_map( 'intval', explode( ',', $pick['choices'] ) );
+	$round   = function_exists( 'trp_pick_round_by_id' ) ? trp_pick_round_by_id( (int) $pick['round_id'] ) : null;
 	$ids   = array_filter(
 		array_map( 'intval', (array) $choices ),
 		function ( $id ) {
@@ -118,15 +152,19 @@ function trp_notify_pick_saved( $pick, $choices ) {
 	trp_email_send(
 		'admin_patrol_pick',
 		trp_notify_recipients(),
-		trp_notify_person_vars( (int) $pick['roster_id'] ) + array(
+		// 'when' is when they last saved, not when the email went (first, so it wins over the person vars).
+		array( 'when' => date_i18n( 'D, M j, Y g:i a', strtotime( get_date_from_gmt( $pick['submitted_at'] ) ) ) )
+		+ trp_notify_person_vars( (int) $pick['roster_id'] ) + array(
 			'term'          => $term ? trp_term_label( $term ) : '',
 			'choices'       => implode( "\n", $lines ),
-			'changed'       => ! empty( $pick['submitted_at'] ) ? __( 'changed their choices', 'troop_press' ) : __( 'made their choices', 'troop_press' ),
+			// 'changed'       => ! empty( $pick['submitted_at'] ) ? __( 'changed their choices', 'troop_press' ) : __( 'made their choices', 'troop_press' ),
+			'changed'       => $made ? __( 'made their choices', 'troop_press' ) : __( 'changed their choices', 'troop_press' ),
 			'dashboard_url' => admin_url( 'admin.php?page=trp-patrol-picks' . ( $term ? '&term=' . rawurlencode( $term ) : '' ) ),
 		)
 	);
 }
-add_action( 'trp_pick_submitted', 'trp_notify_pick_saved', 10, 2 );
+// add_action( 'trp_pick_submitted', 'trp_notify_pick_saved', 10, 2 ); (now above: it schedules trp_notify_pick_send)
+add_action( 'trp_notify_pick_send', 'trp_notify_pick_send' );
 
 /**
  * The wording, editable in Settings > Emails.
@@ -169,7 +207,7 @@ function trp_notify_email_templates( $templates ) {
 	);
 	$templates['admin_patrol_pick'] = array(
 		'label'       => __( 'Admin: a scout saved their patrol choices', 'troop_press' ),
-		'description' => __( 'Sent each time a scout saves their choices in online patrol selection (turn on under "Tell me when" above).', 'troop_press' ),
+		'description' => __( 'Sent when a scout saves their choices in online patrol selection, 10 minutes after their last save, with where they ended up (turn on under "Tell me when" above).', 'troop_press' ),
 		'to'          => __( 'The notification addresses above.', 'troop_press' ),
 		'subject'     => __( 'TroopPress: {name} chose patrols for {term}', 'troop_press' ),
 		'body'        => __( "{name} {changed} for {term}:\n\n{choices}\n\nWhen: {when}\n\nOnline patrol selection: {dashboard_url}\nProfile: {profile_url}", 'troop_press' ),

@@ -765,6 +765,14 @@ function trp_pick_save_choices( $pick, $round, $ranks, $osp_ok = false ) {
 				: sprintf( _n( 'Please rank the patrol.', 'Please rank all %d patrols, 1st to last.', $need, 'troop_press' ), $need )
 		);
 	}
+	// Saved again with nothing changed (a double tap, or Save pressed twice): nothing to do (0.4.45).
+	$cur = $wpdb->get_row( $wpdb->prepare( 'SELECT choices, submitted_at FROM ' . trp_pick_table( 'scouts' ) . ' WHERE id = %d', $pick['id'] ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	if ( $cur && ! empty( $cur['submitted_at'] ) && (string) $cur['choices'] === implode( ',', $choices ) ) {
+		return $choices;
+	}
+	if ( $cur ) {
+		$pick['submitted_at'] = $cur['submitted_at']; // As it was before this save, for "made" or "changed".
+	}
 	$wpdb->update(
 		trp_pick_table( 'scouts' ),
 		array(
@@ -1184,6 +1192,14 @@ h1{font-size:26px;margin:0 0 2px}
 		sel( c ).addEventListener( "change", function () { tidy( c ); } );
 	} );
 	tidy();
+	// One save per tap: a second tap while the first is sending is ignored (0.4.45).
+	// (The button is not disabled: a disabled button does not send trp_pick_save.)
+	var sending = false;
+	form.addEventListener( "submit", function ( e ) {
+		if ( sending ) { e.preventDefault(); return; }
+		sending = true;
+		save.textContent = <?php echo wp_json_encode( __( 'Saving…', 'troop_press' ) ); ?>;
+	} );
 } )();
 </script>
 <?php endif; ?>
