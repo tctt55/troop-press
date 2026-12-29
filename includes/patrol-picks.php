@@ -262,9 +262,10 @@ function trp_pick_scouts( $round ) {
 			FROM " . trp_pick_table( 'scouts' ) . " s
 			JOIN {$P}trp_roster r ON r.id = s.roster_id
 			LEFT JOIN {$P}trp_patrol_members m ON m.roster_id = r.id AND m.term_start = %s
-			WHERE s.round_id = %d AND r.remote = 0
+			WHERE s.round_id = %d AND r.remote = 0 AND r.status = 'active'
 			ORDER BY m.patrol_id IS NOT NULL, " . trp_name_order_sql( 'r' ),
 			// Was: WHERE s.round_id = %d (0.4.45: remote scouts are left out, so their links stop working).
+			// Was: ... AND r.remote = 0 (0.4.46: and scouts made inactive or alumni since they were added).
 			$round['term_start'],
 			$round['term_start'],
 			$round['id']
@@ -507,8 +508,10 @@ function trp_pick_patrols( $round, $scouts = null ) {
 		$wpdb->prepare(
 			"SELECT m.patrol_id, r.id, r.first_name, r.last_name, r.goes_by FROM {$P}trp_patrol_members m
 			JOIN {$P}trp_roster r ON r.id = m.roster_id
-			WHERE m.term_start = %s AND m.patrol_id IN ({$in})
+			WHERE m.term_start = %s AND m.patrol_id IN ({$in}) AND r.status = 'active'
 			ORDER BY " . trp_name_order_sql( 'r' ),
+			// Was: WHERE m.term_start = %s AND m.patrol_id IN ({$in}) (0.4.46: active members only; someone
+			// made inactive after being placed is not shown or counted).
 			$round['term_start']
 		),
 		ARRAY_A
@@ -517,7 +520,7 @@ function trp_pick_patrols( $round, $scouts = null ) {
 		"SELECT a.patrol_id, r.id, r.first_name, r.last_name, r.goes_by FROM {$P}trp_assignments a
 		JOIN {$P}trp_positions p ON p.id = a.position_id
 		JOIN {$P}trp_roster r ON r.id = a.roster_id
-		WHERE " . trp_assignment_in_term_sql( $round['term_start'], 'a' ) . " AND a.patrol_id IN ({$in})
+		WHERE " . trp_assignment_in_term_sql( $round['term_start'], 'a' ) . " AND a.patrol_id IN ({$in}) AND r.status = 'active'
 			AND ( p.abbreviation = 'PL' OR p.title = 'Patrol Leader' )",
 		ARRAY_A
 	);
