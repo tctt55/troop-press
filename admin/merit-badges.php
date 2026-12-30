@@ -87,6 +87,7 @@ function trp_mbc_render_page() {
 	$tabs = array(
 		'counselors' => __( 'Counselors', 'troop_press' ),
 		'coverage'   => __( 'Coverage', 'troop_press' ),
+		'survey'     => __( 'Survey', 'troop_press' ), // 0.4.53 (admin/mbc-survey.php).
 		'badges'     => __( 'Badges', 'troop_press' ),
 		'contacts'   => __( 'Contacts', 'troop_press' ),
 		'settings'   => __( 'Settings', 'troop_press' ),
@@ -285,6 +286,16 @@ function trp_mbc_render_edit( $c, $badges ) {
 			<input type="hidden" name="roster_id" value="<?php echo (int) $rid; ?>">
 			<?php wp_nonce_field( 'trp_mbc_counselor_' . $rid ); ?>
 			<p><label><input type="checkbox" name="listed" value="1" <?php checked( (int) $c['listed'] ); ?>> <?php esc_html_e( 'Show on the finder page', 'troop_press' ); ?></label></p>
+			<p><label for="trp-mbc-active"><strong><?php esc_html_e( 'Actively counseling?', 'troop_press' ); ?></strong></label>
+				<select id="trp-mbc-active" name="active">
+					<option value="" <?php selected( null === $c['active'] ); ?>><?php esc_html_e( 'Not asked yet', 'troop_press' ); ?></option>
+					<option value="1" <?php selected( '1' === (string) $c['active'] ); ?>><?php esc_html_e( 'Yes', 'troop_press' ); ?></option>
+					<option value="0" <?php selected( '0' === (string) $c['active'] ); ?>><?php esc_html_e( 'No, not right now (hidden from the finder)', 'troop_press' ); ?></option>
+				</select>
+				<span class="description"><?php echo $c['surveyed_at'] ? esc_html( sprintf( /* translators: %s: date */ __( 'From the survey, %s.', 'troop_press' ), mysql2date( 'M j, Y', get_date_from_gmt( $c['surveyed_at'] ) ) ) ) : esc_html__( 'The survey asks this.', 'troop_press' ); ?></span></p>
+			<?php if ( '' !== (string) $c['survey_note'] ) : ?>
+				<p><strong><?php esc_html_e( 'Survey note:', 'troop_press' ); ?></strong> <?php echo nl2br( esc_html( (string) $c['survey_note'] ) ); ?></p>
+			<?php endif; ?>
 			<p><label for="trp-mbc-note"><strong><?php esc_html_e( 'Note for scouts', 'troop_press' ); ?></strong></label><br>
 				<input type="text" id="trp-mbc-note" name="public_note" class="large-text" maxlength="255" value="<?php echo esc_attr( (string) $c['public_note'] ); ?>" placeholder="<?php esc_attr_e( 'e.g. Weeknights only; prefers groups of 3–6', 'troop_press' ); ?>">
 				<span class="description"><?php esc_html_e( 'Shows under their name on the finder page.', 'troop_press' ); ?></span></p>
@@ -293,7 +304,8 @@ function trp_mbc_render_edit( $c, $badges ) {
 					<thead><tr>
 						<th><?php esc_html_e( 'Badge', 'troop_press' ); ?></th>
 						<th><?php esc_html_e( 'From', 'troop_press' ); ?></th>
-						<th><?php esc_html_e( 'Counseling it?', 'troop_press' ); ?></th>
+						<th><?php esc_html_e( 'Status', 'troop_press' ); ?></th>
+						<th><?php esc_html_e( 'Survey answers', 'troop_press' ); ?></th>
 					</tr></thead>
 					<tbody>
 					<?php foreach ( $c['links'] as $bid => $l ) : ?>
@@ -316,15 +328,19 @@ function trp_mbc_render_edit( $c, $badges ) {
 								?>
 							</td>
 							<td>
+								<?php /* Before 0.4.53: Yes (not asked) / Yes / No, not right now. Now the survey's statuses. */ ?>
+								<?php $lst = trp_mbc_link_status( $l ); ?>
 								<select name="counseling[<?php echo (int) $bid; ?>]">
-									<option value="" <?php selected( null === $l['counseling'] ); ?>><?php esc_html_e( 'Yes (not asked)', 'troop_press' ); ?></option>
-									<option value="1" <?php selected( '1' === (string) $l['counseling'] ); ?>><?php esc_html_e( 'Yes', 'troop_press' ); ?></option>
-									<option value="0" <?php selected( '0' === (string) $l['counseling'] ); ?>><?php esc_html_e( 'No, not right now', 'troop_press' ); ?></option>
+									<option value="" <?php selected( $lst, '' ); ?>><?php esc_html_e( 'Not asked yet (listed)', 'troop_press' ); ?></option>
+									<?php foreach ( trp_mbc_status_labels() as $sk => $slab ) : ?>
+										<option value="<?php echo esc_attr( $sk ); ?>" <?php selected( $lst, $sk ); ?>><?php echo esc_html( $slab ); ?></option>
+									<?php endforeach; ?>
 									<?php if ( 'manual' === $l['source'] || ! (int) $l['on_latest'] ) : ?>
 										<option value="remove"><?php esc_html_e( 'Remove this badge', 'troop_press' ); ?></option>
 									<?php endif; ?>
 								</select>
 							</td>
+							<td class="trp-mbc-muted"><?php echo $c['surveyed_at'] ? esc_html( trp_mbc_link_summary( $l ) ) : ''; ?></td>
 						</tr>
 					<?php endforeach; ?>
 					</tbody>
@@ -408,6 +424,7 @@ function trp_mbc_tab_coverage() {
 		</p></div>
 	<?php endif; ?>
 	<div class="trp-mbc-tools">
+		<a class="button button-primary" href="<?php echo esc_url( trp_mbc_pdf_url() ); ?>"><?php esc_html_e( 'Download PDF', 'troop_press' ); ?></a>
 		<label><input type="checkbox" id="trp-mbc-gap"> <?php esc_html_e( 'Only badges with fewer than 2', 'troop_press' ); ?></label>
 		<label><input type="checkbox" id="trp-mbc-eag"> <?php esc_html_e( 'Only Eagle-required', 'troop_press' ); ?></label>
 	</div>
@@ -441,7 +458,7 @@ function trp_mbc_tab_coverage() {
 				}
 				if ( $c['not_counseling'] ) {
 					/* translators: %s: names */
-					$other[] = sprintf( __( 'Not counseling: %s', 'troop_press' ), $names( $c['not_counseling'] ) );
+					$other[] = sprintf( __( 'Do Not List: %s', 'troop_press' ), $names( $c['not_counseling'] ) );
 				}
 				?>
 				<tr class="<?php echo 0 === $n ? 'is-zero' : ( 1 === $n ? 'is-one' : '' ); ?>" data-n="<?php echo (int) $n; ?>" data-eagle="<?php echo (int) $b['eagle']; ?>">
@@ -831,6 +848,7 @@ function trp_mbc_handle_save_counselor() {
 		trp_mbc_table( 'counselors' ),
 		array(
 			'listed'      => empty( $_POST['listed'] ) ? 0 : 1,
+			'active'      => isset( $_POST['active'] ) && in_array( $_POST['active'], array( '0', '1' ), true ) ? (int) $_POST['active'] : null, // 0.4.53.
 			'public_note' => mb_substr( isset( $_POST['public_note'] ) ? sanitize_text_field( wp_unslash( $_POST['public_note'] ) ) : '', 0, 255 ),
 			'updated_at'  => current_time( 'mysql', true ),
 		),
@@ -850,10 +868,20 @@ function trp_mbc_handle_save_counselor() {
 			}
 			continue;
 		}
+		/*
+		Before 0.4.53 (Yes / No / not asked):
 		$val = '' === $v ? null : ( '0' === $v ? 0 : 1 );
 		if ( (string) $l['counseling'] !== (string) $val ) {
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$wpdb->query( null === $val ? $wpdb->prepare( "UPDATE {$lt} SET counseling = NULL WHERE id = %d", $l['id'] ) : $wpdb->prepare( "UPDATE {$lt} SET counseling = %d WHERE id = %d", $val, $l['id'] ) );
+		}
+		*/
+		if ( '1' === $v ) {
+			$v = 'open'; // An old form.
+		} elseif ( '0' === $v ) {
+			$v = 'hide';
+		}
+		if ( ( '' === $v || isset( trp_mbc_status_labels()[ $v ] ) ) && trp_mbc_link_status( $l ) !== $v ) {
+			trp_mbc_set_link_status( (int) $l['id'], $v );
 		}
 	}
 	$add = isset( $_POST['add_badge'] ) ? absint( $_POST['add_badge'] ) : 0;

@@ -51,7 +51,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.41.0' ); // 1.41.0: trp_roster.remote (remote scouts: left out of family links).
 // define( 'TRP_DB_VERSION', '1.42.0' ); // 1.42.0: awards (trp_awards, trp_award_reqs, trp_award_scouts, trp_award_done); Texas Award.
 // define( 'TRP_DB_VERSION', '1.43.0' ); // 1.43.0: merit badges and counselors (trp_merit_badges, trp_mbc, trp_mbc_badges, trp_mbc_contacts).
-define( 'TRP_DB_VERSION', '1.44.0' ); // 1.44.0: trp_mbc_contacts.status, typed_name (Contact tries whose name wasn't found).
+// define( 'TRP_DB_VERSION', '1.44.0' ); // 1.44.0: trp_mbc_contacts.status, typed_name (Contact tries whose name wasn't found).
+define( 'TRP_DB_VERSION', '1.45.0' ); // 1.45.0: merit badge counselor survey (trp_mbc.active, survey_sent_at, survey_opened_at; trp_mbc_badges.status, taught, shadow, class_size, class_count, class_length).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).

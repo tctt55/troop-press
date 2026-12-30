@@ -77,6 +77,9 @@ function trp_create_mbc_tables( $charset ) {
   survey_note text DEFAULT NULL,
   surveyed_at datetime DEFAULT NULL,
   link_code varchar(40) DEFAULT NULL,
+  active tinyint(1) DEFAULT NULL,
+  survey_sent_at datetime DEFAULT NULL,
+  survey_opened_at datetime DEFAULT NULL,
   created_at datetime DEFAULT NULL,
   updated_at datetime DEFAULT NULL,
   PRIMARY KEY  (roster_id),
@@ -91,6 +94,12 @@ function trp_create_mbc_tables( $charset ) {
   source varchar(10) NOT NULL DEFAULT 'import',
   on_latest tinyint(1) NOT NULL DEFAULT 1,
   counseling tinyint(1) DEFAULT NULL,
+  status varchar(12) DEFAULT NULL,
+  taught tinyint(1) DEFAULT NULL,
+  shadow tinyint(1) DEFAULT NULL,
+  class_size smallint(5) unsigned DEFAULT NULL,
+  class_count smallint(5) unsigned DEFAULT NULL,
+  class_length varchar(40) DEFAULT NULL,
   added_on date DEFAULT NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY roster_badge (roster_id,badge_id),
@@ -614,7 +623,9 @@ function trp_mbc_link_counts( $l ) {
 
 /** True when the counselor shows on the finder: shown, still on the list (or added by hand), active on the roster. */
 function trp_mbc_counselor_shows( $c ) {
-	return (int) $c['listed'] && ( (int) $c['on_latest'] || 'manual' === $c['source'] ) && 'active' === $c['status'];
+	// return (int) $c['listed'] && ( (int) $c['on_latest'] || 'manual' === $c['source'] ) && 'active' === $c['status'];
+	// 0.4.53: and not if they answered the survey "not actively counseling".
+	return (int) $c['listed'] && ( (int) $c['on_latest'] || 'manual' === $c['source'] ) && 'active' === $c['status'] && '0' !== (string) ( isset( $c['active'] ) ? $c['active'] : '' );
 }
 
 /**
@@ -1094,11 +1105,15 @@ function trp_mbc_finder_shortcode( $atts ) {
 		<?php if ( '' !== trim( $settings['intro'] ) ) : ?>
 			<p class="trp-mbcf-intro"><?php echo esc_html( $settings['intro'] ); ?></p>
 		<?php endif; ?>
-		<p class="trp-mbcf-search">
-			<label for="trp-mbcf-q"><?php esc_html_e( 'Search badges or counselors', 'troop_press' ); ?></label>
-			<input type="search" id="trp-mbcf-q" autocomplete="off" placeholder="<?php esc_attr_e( 'e.g. Camping', 'troop_press' ); ?>">
+		<?php /* Before 0.4.53: a plain paragraph with the label, the box and the Eagle checkbox. */ ?>
+		<div class="trp-mbcf-search" role="search">
+			<label for="trp-mbcf-q" class="trp-mbcf-slabel"><?php esc_html_e( 'Find a badge or counselor', 'troop_press' ); ?></label>
+			<div class="trp-mbcf-sbox">
+				<svg class="trp-mbcf-sicon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+				<input type="search" id="trp-mbcf-q" autocomplete="off" placeholder="<?php esc_attr_e( 'Type a badge or counselor, e.g. Camping', 'troop_press' ); ?>">
+			</div>
 			<label class="trp-mbcf-eagle"><input type="checkbox" id="trp-mbcf-eagle"> <?php esc_html_e( 'Eagle-required only', 'troop_press' ); ?></label>
-		</p>
+		</div>
 		<p class="trp-mbcf-none" hidden><?php esc_html_e( 'No badges match your search.', 'troop_press' ); ?></p>
 		<div class="trp-mbcf-list">
 		<?php foreach ( $badges as $bid => $b ) : ?>
@@ -1200,10 +1215,16 @@ function trp_mbc_finder_assets_html() {
 	?>
 	<style>
 	.trp-mbcf{--mbc-line:#dcdfe3;--mbc-muted:#6b7280}
-	.trp-mbcf-search{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
-	.trp-mbcf-search label[for]{font-weight:600}
-	.trp-mbcf-search input[type=search]{flex:1 1 220px;min-width:0;padding:8px 10px;font-size:16px}
-	.trp-mbcf-eagle{white-space:nowrap}
+	/* 0.4.53: the search stands out (themes style inputs heavily, so the key bits win). */
+	.trp-mbcf-search{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 16px;padding:16px 18px;background:#eef4fb;border:1px solid #c9d9ee;border-left:5px solid #2c5aa0;border-radius:10px}
+	.trp-mbcf-slabel{flex:1 1 100%;margin:0!important;font-weight:700;font-size:1.1em;color:#1d3f73}
+	.trp-mbcf-sbox{position:relative;flex:1 1 260px;min-width:0}
+	.trp-mbcf-sicon{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#2c5aa0;pointer-events:none}
+	.trp-mbcf .trp-mbcf-sbox input[type=search]{display:block;width:100%!important;max-width:none!important;box-sizing:border-box!important;height:auto!important;margin:0!important;padding:13px 14px 13px 46px!important;font-size:18px!important;line-height:1.3!important;color:#17202b!important;background:#fff!important;border:2px solid #2c5aa0!important;border-radius:8px!important;box-shadow:0 1px 3px rgba(20,40,80,.12)!important;outline:none}
+	.trp-mbcf .trp-mbcf-sbox input[type=search]::placeholder{color:#6b7a8c;opacity:1}
+	.trp-mbcf .trp-mbcf-sbox input[type=search]:focus{border-color:#1d3f73!important;box-shadow:0 0 0 4px rgba(44,90,160,.25)!important}
+	.trp-mbcf-eagle{white-space:nowrap;font-weight:600;color:#1d3f73;cursor:pointer}
+	.trp-mbcf-eagle input{width:18px;height:18px;vertical-align:-3px;margin:0 4px 0 0}
 	.trp-mbcf-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:14px;margin:14px 0}
 	.trp-mbcf-badge{border:1px solid var(--mbc-line);border-radius:10px;padding:12px 14px;background:#fff}
 	.trp-mbcf-badge h3{display:flex;gap:10px;align-items:center;margin:0 0 8px;font-size:1.05em;line-height:1.25}
