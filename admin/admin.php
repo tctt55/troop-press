@@ -49,6 +49,7 @@ require_once __DIR__ . '/settings-training.php'; // Settings > Training (0.4.43)
 require_once __DIR__ . '/eagles.php';
 require_once __DIR__ . '/new-scouts.php';
 require_once __DIR__ . '/roster-expiring.php';
+require_once __DIR__ . '/dues.php'; // Roster > Dues, profile card, dues columns (0.4.54).
 require_once __DIR__ . '/families.php'; // Roster > Families (0.4.36).
 require_once __DIR__ . '/expenses.php';
 
@@ -688,6 +689,7 @@ function trp_admin_render_list( $key, $entity ) {
 	<?php if ( 'roster' === $key ) : ?>
 		<a href="<?php echo esc_url( admin_url( 'admin.php?page=trp-import' ) ); ?>" class="page-title-action"><?php esc_html_e( 'Import CSV', 'troop_press' ); ?></a>
 		<?php trp_rx_roster_button(); // Expiring members (admin/roster-expiring.php). ?>
+		<?php trp_dues_roster_button(); // Troop dues (admin/dues.php, 0.4.54). ?>
 		<?php trp_families_roster_button(); // Families (admin/families.php). ?>
 	<?php endif; ?>
 	<?php if ( 'events' === $key ) : ?>

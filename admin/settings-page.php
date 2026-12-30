@@ -267,6 +267,8 @@ function trp_settings_sanitize( $input ) {
 	$since                     = $text( 'ns_since', 10 );
 	$since_date                = '' !== $since ? DateTime::createFromFormat( '!Y-m-d', $since ) : false;
 	$clean['ns_since']         = $since_date && $since_date->format( 'Y-m-d' ) === $since ? $since : '';
+	// Troop dues: renewal form IDs, comma-separated (0.4.54).
+	$clean['dues_forms'] = implode( ',', array_unique( array_filter( array_map( 'absint', explode( ',', $text( 'dues_forms', 60 ) ) ) ) ) );
 
 	// Emails: From name, and Reply-To (an address, or "Name <address>").
 	$clean['email_from_name'] = $text( 'email_from_name', 100 );
@@ -1038,6 +1040,13 @@ function trp_settings_render_page() {
 							echo esc_html( sprintf( __( 'Earlier submissions are left out. Blank: from the day the dashboard was first used (%s).', 'troop_press' ), get_option( 'trp_ns_started' ) ? get_option( 'trp_ns_started' ) : __( 'not used yet', 'troop_press' ) ) );
 							?>
 						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-dues-forms"><?php esc_html_e( 'Troop dues renewal form', 'troop_press' ); ?></label></th>
+					<td>
+						<input type="text" id="trp-dues-forms" name="trp_settings[dues_forms]" value="<?php echo esc_attr( $s['dues_forms'] ); ?>" class="regular-text" placeholder="58">
+						<p class="description"><?php esc_html_e( 'WS Form ID of the "Renewing Scout Dues" form (several, comma-separated, if you copy it each year). Its renewals show on the Roster, the Expiring page and each scout\'s page once their order is paid. Blank turns troop dues off.', 'troop_press' ); ?></p>
 					</td>
 				</tr>
 			</table>

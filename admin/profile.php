@@ -291,6 +291,8 @@ function trp_profile_render( $key, $entity, $id ) {
 
 			<?php trp_profile_mbc_card( $person ); // admin/merit-badges.php (0.4.47). ?>
 
+			<?php trp_profile_dues_card( $person ); // admin/dues.php (0.4.54). ?>
+
 			<?php if ( $is_youth || $patrols ) : ?>
 				<section class="trp-profile-card">
 					<h2><?php esc_html_e( 'Patrols', 'troop_press' ); ?></h2>

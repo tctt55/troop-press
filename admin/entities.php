@@ -200,7 +200,8 @@ function trp_admin_entities() {
 					'bsa_id'      => __( 'BSA ID', 'troop_press' ),
 					'grad_year'   => __( 'Grad year', 'troop_press' ),
 					'school'      => __( 'School', 'troop_press' ),
-				),
+				// "2026-27 dues" when a renewal form is set (admin/dues.php, 0.4.54).
+				) + ( function_exists( 'trp_dues_forms' ) && trp_dues_forms() ? array( 'dues' => trp_dues_column_label() ) : array() ),
 				'sortable' => array(
 					'first_name'  => array( 'r.first_name', 'r.last_name' ),
 					'last_name'   => array( 'r.last_name', 'r.first_name' ),
@@ -237,6 +238,7 @@ function trp_admin_entities() {
 					'active'     => 'trp_admin_render_active_toggle',
 					'first_name' => 'trp_admin_render_first_name',
 					'last_name'  => 'trp_admin_render_last_name',
+					'dues'       => 'trp_dues_render_cell', // admin/dues.php (0.4.54).
 				),
 			),
 		),

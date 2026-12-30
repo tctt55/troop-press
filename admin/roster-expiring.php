@@ -42,7 +42,8 @@ function trp_rx_rows( $what, $days ) {
 			/*
 			Old: "SELECT r.id, …, r.reg_expires, r.ypt_expires, r.renew_opt_out, r.{$col} AS expires, … WHERE … AND r.{$col} IS NOT NULL …"
 			*/
-			"SELECT r.id, r.bsa_id, r.first_name, r.last_name, r.goes_by, r.member_type, r.reg_expires, y.ypt_expires, r.renew_opt_out,
+			// r.date_joined, r.dob: for the troop dues column (0.4.54).
+			"SELECT r.id, r.bsa_id, r.first_name, r.last_name, r.goes_by, r.member_type, r.reg_expires, y.ypt_expires, r.renew_opt_out, r.date_joined, r.dob,
 				{$col} AS expires, p.name AS patrol
 			FROM {$roster} r
 			LEFT JOIN " . trp_ypt_sql() . " y ON y.bsa_id = r.bsa_id
@@ -459,6 +460,9 @@ function trp_rx_render_page() {
 	if ( ! trp_can( 'roster', 'view' ) ) {
 		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'troop_press' ), 403 );
 	}
+	if ( function_exists( 'trp_dues_sync' ) ) {
+		trp_dues_sync(); // New troop dues renewals, for the dues column (0.4.54).
+	}
 	$choices = array( 30, 60, 90, 120 );
 	$days    = isset( $_GET['days'] ) ? absint( $_GET['days'] ) : TRP_RX_DAYS; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$days    = in_array( $days, $choices, true ) ? $days : TRP_RX_DAYS;
@@ -652,6 +656,8 @@ function trp_rx_table( $rows, $emails, $types, $patrol, $what = 'reg', $days = T
 	$keys = 'ypt' === $what ? array( 'ypt' ) : array( 'reg_youth', 'reg_adult' );
 	$last = trp_email_last_sent( wp_list_pluck( $rows, 'id' ), $keys );
 	$all  = trp_email_templates();
+	// Troop dues column on the registration table (0.4.54).
+	$dues = 'reg' === $what && function_exists( 'trp_dues_forms' ) && trp_dues_forms();
 	?>
 	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="trp-rx-form"
 		data-confirm="<?php echo esc_attr( __( 'Email a reminder to %d people now?', 'troop_press' ) ); ?>"
@@ -684,6 +690,9 @@ function trp_rx_table( $rows, $emails, $types, $patrol, $what = 'reg', $days = T
 			<?php endif; ?>
 			<th><?php esc_html_e( 'Expires', 'troop_press' ); ?></th>
 			<th><?php esc_html_e( 'Auto-renewal', 'troop_press' ); ?></th>
+			<?php if ( $dues ) : ?>
+				<th><?php echo esc_html( trp_dues_year_label() ); ?></th>
+			<?php endif; ?>
 			<th><?php esc_html_e( 'Email (for reminders)', 'troop_press' ); ?></th>
 			<th><?php esc_html_e( 'Last emailed', 'troop_press' ); ?></th>
 		</tr></thead>
@@ -709,6 +718,9 @@ function trp_rx_table( $rows, $emails, $types, $patrol, $what = 'reg', $days = T
 					<br><span class="<?php echo esc_attr( $when[1] ); ?>"><?php echo esc_html( $when[0] ); ?></span>
 				</td>
 				<td><?php echo esc_html( null === $r['renew_opt_out'] ? __( 'Unknown', 'troop_press' ) : __( 'On', 'troop_press' ) ); ?></td>
+				<?php if ( $dues ) : ?>
+					<td><?php echo 'youth' === $r['member_type'] ? trp_dues_pill( trp_dues_status( $r ) ) : '—'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
+				<?php endif; ?>
 				<?php /* <td class="trp-rx-emails"><?php echo esc_html( isset( $emails[ $rid ] ) ? implode( ', ', $emails[ $rid ] ) : '—' ); ?></td> */ ?>
 				<?php /* <td class="trp-rx-emails"><?php echo esc_html( $to ? implode( ', ', $to ) : __( 'No email on the roster', 'troop_press' ) ); ?></td> */ ?>
 				<td class="trp-rx-emails">
