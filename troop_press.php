@@ -3,7 +3,7 @@
  * Plugin Name:       TroopPress
  * Plugin URI:        https://www.troop55.org/troop-press
  * Description:       Custom features for Scout troop websites.
- * Version:           0.4.50
+ * Version:           0.4.51
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Thomas Thompson
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Keep in step with "Version:" in the header above.
-define( 'TRP_VERSION', '0.4.50' );
+define( 'TRP_VERSION', '0.4.51' );
 define( 'TRP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'TRP_URL', plugin_dir_url( __FILE__ ) );
 
@@ -60,6 +60,7 @@ require_once TRP_PATH . 'includes/event-patrols.php'; // Weekend patrols (0.4.42
 require_once TRP_PATH . 'includes/training.php'; // Training and YPT (0.4.43).
 require_once TRP_PATH . 'includes/awards.php'; // Awards: Texas Award first (0.4.44).
 require_once TRP_PATH . 'includes/merit-badges.php'; // Merit badges and counselors, finder page (0.4.47).
+require_once TRP_PATH . 'includes/gmail-links.php'; // Email links open in Gmail, per user (0.4.51).
 require_once TRP_PATH . 'includes/registration.php';
 require_once TRP_PATH . 'includes/registration-form.php';
 require_once TRP_PATH . 'includes/registration-cart.php';

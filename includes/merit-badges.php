@@ -105,6 +105,8 @@ function trp_create_mbc_tables( $charset ) {
   badge_id bigint(20) unsigned NOT NULL,
   message text DEFAULT NULL,
   ok tinyint(1) NOT NULL DEFAULT 1,
+  status varchar(12) NOT NULL DEFAULT 'sent',
+  typed_name varchar(100) DEFAULT NULL,
   sent_at datetime DEFAULT NULL,
   PRIMARY KEY  (id),
   KEY scout_id (scout_id),
@@ -730,8 +732,72 @@ function trp_mbc_settings() {
 			'cc'    => '',
 			'intro' => __( 'Find a troop counselor for the badge you want to work on, then use Contact to send them a message. It goes to the counselor and to your unit email (you and your parents), so everyone can reply to set up a time.', 'troop_press' ),
 			'rate'  => 5,
+			'ts_site'   => '', // Cloudflare Turnstile keys (0.4.51).
+			'ts_secret' => '',
 		)
 	);
+}
+
+/* ----- Cloudflare Turnstile on Contact (0.4.51) ----- */
+
+/**
+ * The Turnstile keys to use: ours (Merit Badges > Settings), else those of the
+ * "Simple CAPTCHA Alternative with Cloudflare Turnstile" plugin when it is active.
+ *
+ * @return array|null site, secret, from (settings|plugin); null when there are none.
+ */
+function trp_mbc_turnstile_keys() {
+	$s = trp_mbc_settings();
+	if ( '' !== trim( (string) $s['ts_site'] ) && '' !== trim( (string) $s['ts_secret'] ) ) {
+		return array( 'site' => trim( $s['ts_site'] ), 'secret' => trim( $s['ts_secret'] ), 'from' => 'settings' );
+	}
+	if ( function_exists( 'cfturnstile_check' ) ) {
+		$site   = trim( (string) get_option( 'cfturnstile_key' ) );
+		$secret = trim( (string) get_option( 'cfturnstile_secret' ) );
+		if ( '' !== $site && '' !== $secret ) {
+			return array( 'site' => $site, 'secret' => $secret, 'from' => 'plugin' );
+		}
+	}
+	return null;
+}
+
+/**
+ * Ask Cloudflare whether this Turnstile answer is good.
+ *
+ * @param string $response The widget's cf-turnstile-response.
+ * @return string ok, missing (no answer), failed (Cloudflare said no) or error (Cloudflare not reached).
+ */
+function trp_mbc_turnstile_verify( $response ) {
+	$keys = trp_mbc_turnstile_keys();
+	if ( ! $keys ) {
+		return 'ok';
+	}
+	$response = trim( (string) $response );
+	if ( '' === $response || strlen( $response ) > 2048 ) {
+		return 'missing';
+	}
+	$args = array(
+		'secret'   => $keys['secret'],
+		'response' => $response,
+	);
+	if ( ! empty( $_SERVER['REMOTE_ADDR'] ) ) {
+		$args['remoteip'] = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) );
+	}
+	$r = wp_remote_post( 'https://challenges.cloudflare.com/turnstile/v0/siteverify', array( 'timeout' => 10, 'body' => $args ) );
+	if ( is_wp_error( $r ) || 200 !== (int) wp_remote_retrieve_response_code( $r ) ) {
+		return 'error';
+	}
+	$j = json_decode( (string) wp_remote_retrieve_body( $r ), true );
+	if ( ! is_array( $j ) ) {
+		return 'error';
+	}
+	if ( empty( $j['success'] ) ) {
+		return 'failed';
+	}
+	if ( ! empty( $j['action'] ) && 'trp_mbc_contact' !== $j['action'] ) {
+		return 'failed'; // An answer made for another form.
+	}
+	return 'ok';
 }
 
 /**
@@ -916,10 +982,21 @@ function trp_mbc_scout_emails( $scout ) {
  * @return array|null Roster row, or null when none or more than one.
  */
 function trp_mbc_find_scout( $typed ) {
+	$found = trp_mbc_find_scouts( $typed );
+	return 1 === count( $found ) ? reset( $found ) : null;
+}
+
+/**
+ * Every active scout with this name (0.4.51: so a failed try can say "none" or "more than one").
+ *
+ * @param string $typed Name as typed.
+ * @return array Roster rows by ID.
+ */
+function trp_mbc_find_scouts( $typed ) {
 	global $wpdb;
 	$key = trp_mbc_key( preg_replace( '/\b(jr|sr|ii|iii|iv)\b\.?/i', '', (string) $typed ) );
 	if ( '' === $key || false === strpos( $key, ' ' ) ) {
-		return null;
+		return array();
 	}
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$rows  = $wpdb->get_results( "SELECT id, first_name, last_name, goes_by, suffix FROM {$wpdb->prefix}trp_roster WHERE member_type = 'youth' AND status = 'active'", ARRAY_A );
@@ -931,7 +1008,34 @@ function trp_mbc_find_scout( $typed ) {
 			}
 		}
 	}
-	return 1 === count( $found ) ? reset( $found ) : null;
+	return $found;
+}
+
+/**
+ * Log a Contact try that did not send (0.4.51), so leaders can see names that weren't found.
+ *
+ * @param string $status       no_match, two_match or no_email.
+ * @param int    $scout_id     Scout when found, else 0.
+ * @param int    $counselor_id Counselor.
+ * @param int    $badge_id     Badge.
+ * @param string $typed        Name as typed.
+ * @param string $message      Their message.
+ */
+function trp_mbc_log_try( $status, $scout_id, $counselor_id, $badge_id, $typed, $message ) {
+	global $wpdb;
+	$wpdb->insert(
+		trp_mbc_table( 'contacts' ),
+		array(
+			'scout_id'     => (int) $scout_id,
+			'counselor_id' => (int) $counselor_id,
+			'badge_id'     => (int) $badge_id,
+			'message'      => $message,
+			'ok'           => 0,
+			'status'       => $status,
+			'typed_name'   => mb_substr( (string) $typed, 0, 100 ),
+			'sent_at'      => current_time( 'mysql', true ),
+		)
+	);
 }
 
 /* ----- The finder page ----- */
@@ -983,9 +1087,10 @@ function trp_mbc_finder_shortcode( $atts ) {
 		}
 	}
 	$token = trp_mbc_token();
+	$ts    = trp_mbc_turnstile_keys(); // 0.4.51.
 	ob_start();
 	?>
-	<div class="trp-mbcf" data-ajax="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" data-token="<?php echo esc_attr( $token ); ?>">
+	<div class="trp-mbcf" data-ajax="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" data-token="<?php echo esc_attr( $token ); ?>"<?php if ( $ts ) : ?> data-turnstile="<?php echo esc_attr( $ts['site'] ); ?>"<?php endif; ?>>
 		<?php if ( '' !== trim( $settings['intro'] ) ) : ?>
 			<p class="trp-mbcf-intro"><?php echo esc_html( $settings['intro'] ); ?></p>
 		<?php endif; ?>
@@ -1062,6 +1167,9 @@ function trp_mbc_finder_shortcode( $atts ) {
 				<p><label for="trp-mbcf-msg"><?php esc_html_e( 'Your message', 'troop_press' ); ?></label>
 					<textarea id="trp-mbcf-msg" name="message" rows="6" maxlength="2000" required placeholder="<?php esc_attr_e( 'Say hello, which requirements you have done, and when you are free.', 'troop_press' ); ?>"></textarea></p>
 				<p class="trp-mbcf-hp" aria-hidden="true"><label><?php esc_html_e( 'Leave this empty', 'troop_press' ); ?> <input type="text" name="website" tabindex="-1" autocomplete="off"></label></p>
+				<?php if ( $ts ) : ?>
+					<div class="trp-mbcf-ts"></div>
+				<?php endif; ?>
 				<p class="trp-mbcf-small"><?php esc_html_e( 'This sends one email to the counselor and to your unit email (you and your parents). Replies go to everyone.', 'troop_press' ); ?></p>
 				<p class="trp-mbcf-result" role="status" aria-live="polite"></p>
 				<p class="trp-mbcf-buttons">
@@ -1127,6 +1235,7 @@ function trp_mbc_finder_assets_html() {
 	.trp-mbcf-hp{position:absolute!important;left:-9999px!important;height:1px;overflow:hidden}
 	.trp-mbcf-result.is-error{color:#b32d2e}.trp-mbcf-result.is-ok{color:#1e7e34;font-weight:600}
 	.trp-mbcf-buttons{display:flex;gap:8px}
+	.trp-mbcf-ts{margin:6px 0 0;min-height:65px}
 	</style>
 	<script>
 	(function(){
@@ -1143,12 +1252,27 @@ function trp_mbc_finder_assets_html() {
 		}
 		q.addEventListener('input',filter);eg.addEventListener('change',filter);
 		var dlg=root.querySelector('.trp-mbcf-dialog'),form=dlg.querySelector('form'),res=form.querySelector('.trp-mbcf-result'),send=form.querySelector('.trp-mbcf-send'),cur=null;
+		/* Cloudflare Turnstile (0.4.51): loaded the first time Contact opens; each answer works once, so it resets after every try. */
+		var tsKey=root.getAttribute('data-turnstile'),tsBox=form.querySelector('.trp-mbcf-ts'),tsId=null,tsLoading=false;
+		function tsRender(){if(tsId===null&&window.turnstile&&tsBox){tsId=window.turnstile.render(tsBox,{sitekey:tsKey,action:'trp_mbc_contact'});}}
+		function tsStart(){
+			if(!tsKey||!tsBox){return;}
+			if(window.turnstile){tsRender();return;}
+			if(tsLoading){return;}tsLoading=true;
+			window.trpMbcTsReady=tsRender;
+			var s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=trpMbcTsReady';s.async=true;s.defer=true;
+			s.onerror=function(){tsLoading=false;res.className='trp-mbcf-result is-error';res.textContent=<?php echo wp_json_encode( __( 'The "verify you are human" check could not load. Please reload the page and try again.', 'troop_press' ) ); ?>;};
+			document.head.appendChild(s);
+		}
+		function tsAnswer(){return tsId!==null&&window.turnstile?(window.turnstile.getResponse(tsId)||''):'';}
+		function tsReset(){if(tsId!==null&&window.turnstile){window.turnstile.reset(tsId);}}
 		root.addEventListener('click',function(e){
 			var b=e.target.closest('.trp-mbcf-contact');if(!b){return;}
 			cur=b;form.querySelector('.trp-mbcf-who').textContent=b.getAttribute('data-label');
 			res.textContent='';res.className='trp-mbcf-result';send.disabled=false;send.hidden=false;
 			form.message.value='';
 			if(dlg.showModal){dlg.showModal();}else{dlg.setAttribute('open','');}
+			tsStart();
 			form.scout.focus();
 		});
 		form.querySelector('.trp-mbcf-close').addEventListener('click',function(){dlg.close?dlg.close():dlg.removeAttribute('open');});
@@ -1158,12 +1282,13 @@ function trp_mbc_finder_assets_html() {
 			var fd=new FormData();fd.append('action','trp_mbc_contact');fd.append('token',root.getAttribute('data-token'));
 			fd.append('counselor',cur.getAttribute('data-counselor'));fd.append('badge',cur.getAttribute('data-badge'));
 			fd.append('scout',form.scout.value);fd.append('message',form.message.value);fd.append('website',form.website.value);
+			if(tsKey){var ta=tsAnswer();if(!ta){res.className='trp-mbcf-result is-error';res.textContent=<?php echo wp_json_encode( __( 'Please complete the "verify you are human" check above, then send again.', 'troop_press' ) ); ?>;return;}fd.append('cf-turnstile-response',ta);}
 			send.disabled=true;res.className='trp-mbcf-result';res.textContent=<?php echo wp_json_encode( __( 'Sending…', 'troop_press' ) ); ?>;
 			fetch(root.getAttribute('data-ajax'),{method:'POST',body:fd,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){
-				var m=j&&j.data&&j.data.message?j.data.message:'';
+				var m=j&&j.data&&j.data.message?j.data.message:'';tsReset();
 				if(j&&j.success){res.className='trp-mbcf-result is-ok';res.textContent=m;send.hidden=true;}
 				else{res.className='trp-mbcf-result is-error';res.textContent=m||<?php echo wp_json_encode( __( 'Sorry, that didn\'t work. Please try again.', 'troop_press' ) ); ?>;send.disabled=false;}
-			}).catch(function(){res.className='trp-mbcf-result is-error';res.textContent=<?php echo wp_json_encode( __( 'Sorry, that didn\'t work. Please try again.', 'troop_press' ) ); ?>;send.disabled=false;});
+			}).catch(function(){tsReset();res.className='trp-mbcf-result is-error';res.textContent=<?php echo wp_json_encode( __( 'Sorry, that didn\'t work. Please try again.', 'troop_press' ) ); ?>;send.disabled=false;});
 		});
 	})();
 	</script>
@@ -1203,6 +1328,13 @@ function trp_mbc_ajax_contact() {
 	}
 	set_transient( $ip_key, $tries + 1, HOUR_IN_SECONDS );
 
+	$ts = trp_mbc_turnstile_verify( $post( 'cf-turnstile-response' ) ); // 0.4.51. phpcs:ignore WordPress.Security.NonceVerification.Missing
+	if ( 'error' === $ts ) {
+		wp_send_json_error( array( 'message' => __( 'We couldn\'t check the "verify you are human" box just now. Please try again in a minute.', 'troop_press' ) ) );
+	} elseif ( 'ok' !== $ts ) {
+		wp_send_json_error( array( 'message' => __( 'Please complete the "verify you are human" check above, then send again.', 'troop_press' ) ) );
+	}
+
 	$all = trp_mbc_counselors( array( 'roster_id' => $counselor_id ) );
 	$c   = isset( $all[ $counselor_id ] ) ? $all[ $counselor_id ] : null;
 	$b   = trp_mbc_badges();
@@ -1215,18 +1347,21 @@ function trp_mbc_ajax_contact() {
 		wp_send_json_error( array( 'message' => __( 'This counselor can\'t be contacted here right now. Please ask a leader.', 'troop_press' ) ) );
 	}
 
-	$scout = trp_mbc_find_scout( $typed );
+	$scouts = trp_mbc_find_scouts( $typed );
+	$scout  = 1 === count( $scouts ) ? reset( $scouts ) : null;
 	if ( ! $scout ) {
+		trp_mbc_log_try( $scouts ? 'two_match' : 'no_match', 0, $counselor_id, $badge_id, $typed, $message ); // 0.4.51.
 		wp_send_json_error( array( 'message' => __( 'We couldn\'t find that name on the troop roster. Use your first and last name as the troop has them, or ask a leader.', 'troop_press' ) ) );
 	}
 	$scout_to = trp_mbc_scout_emails( $scout );
 	if ( ! $scout_to ) {
+		trp_mbc_log_try( 'no_email', $scout['id'], $counselor_id, $badge_id, $typed, $message ); // 0.4.51.
 		wp_send_json_error( array( 'message' => __( 'We don\'t have an email address for you yet. Please ask a leader to put you in touch.', 'troop_press' ) ) );
 	}
 	$settings = trp_mbc_settings();
 	$t        = trp_mbc_table( 'contacts' );
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	$recent = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$t} WHERE scout_id = %d AND sent_at > %s", $scout['id'], gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) );
+	$recent = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$t} WHERE scout_id = %d AND status IN ('sent','failed') AND sent_at > %s", $scout['id'], gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) );
 	if ( $recent >= max( 1, (int) $settings['rate'] ) ) {
 		wp_send_json_error( array( 'message' => __( 'You have sent several messages today already. Please wait for replies, or try again tomorrow.', 'troop_press' ) ) );
 	}
@@ -1268,6 +1403,8 @@ function trp_mbc_ajax_contact() {
 			'badge_id'     => $badge_id,
 			'message'      => $message,
 			'ok'           => $ok ? 1 : 0,
+			'status'       => $ok ? 'sent' : 'failed',
+			'typed_name'   => mb_substr( $typed, 0, 100 ),
 			'sent_at'      => current_time( 'mysql', true ),
 		)
 	);

@@ -634,13 +634,27 @@ function trp_mbc_render_badge_form( $b, $groups ) {
 function trp_mbc_tab_contacts() {
 	global $wpdb;
 	$t = trp_mbc_table( 'contacts' );
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	$rows   = $wpdb->get_results( "SELECT k.*, s.first_name AS s_first, s.last_name AS s_last, s.goes_by AS s_goes, c.first_name AS c_first, c.last_name AS c_last, c.goes_by AS c_goes FROM {$t} k LEFT JOIN {$wpdb->prefix}trp_roster s ON s.id = k.scout_id LEFT JOIN {$wpdb->prefix}trp_roster c ON c.id = k.counselor_id ORDER BY k.sent_at DESC LIMIT 300", ARRAY_A );
+	$only_bad = ! empty( $_GET['notsent'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a view filter.
+	$where    = $only_bad ? "WHERE k.status <> 'sent'" : '';
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$rows   = $wpdb->get_results( "SELECT k.*, s.first_name AS s_first, s.last_name AS s_last, s.goes_by AS s_goes, c.first_name AS c_first, c.last_name AS c_last, c.goes_by AS c_goes FROM {$t} k LEFT JOIN {$wpdb->prefix}trp_roster s ON s.id = k.scout_id AND k.scout_id > 0 LEFT JOIN {$wpdb->prefix}trp_roster c ON c.id = k.counselor_id {$where} ORDER BY k.sent_at DESC LIMIT 300", ARRAY_A );
+	$bad    = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$t} WHERE status <> 'sent'" );
+	// phpcs:enable
 	$badges = trp_mbc_badges();
+	$why    = array(
+		'no_match'  => __( 'Name not found', 'troop_press' ),
+		'two_match' => __( 'More than one scout with this name', 'troop_press' ),
+		'no_email'  => __( 'No email for this scout', 'troop_press' ),
+		'failed'    => __( 'Email could not be sent', 'troop_press' ),
+	);
 	?>
-	<p class="trp-mbc-muted"><?php esc_html_e( 'Each message sent with Contact on the finder page, newest first (the last 300).', 'troop_press' ); ?></p>
+	<p class="trp-mbc-muted"><?php esc_html_e( 'Each Contact message from the finder page, newest first (the last 300), including the ones that were not sent: a name that wasn\'t found, or a scout with no email. A scout who isn\'t found by the name they use may need a "goes by" name on their roster record.', 'troop_press' ); ?></p>
+	<p class="subsubsub" style="float:none;margin:0 0 8px">
+		<a href="<?php echo esc_url( trp_mbc_url( array( 'tab' => 'contacts' ) ) ); ?>"<?php echo $only_bad ? '' : ' class="current"'; ?>><?php esc_html_e( 'All', 'troop_press' ); ?></a> |
+		<a href="<?php echo esc_url( trp_mbc_url( array( 'tab' => 'contacts', 'notsent' => 1 ) ) ); ?>"<?php echo $only_bad ? ' class="current"' : ''; ?>><?php esc_html_e( 'Not sent', 'troop_press' ); ?> <span class="count">(<?php echo (int) $bad; ?>)</span></a>
+	</p>
 	<?php if ( ! $rows ) : ?>
-		<p><?php esc_html_e( 'No messages yet.', 'troop_press' ); ?></p>
+		<p><?php echo $only_bad ? esc_html__( 'Nothing failed.', 'troop_press' ) : esc_html__( 'No messages yet.', 'troop_press' ); ?></p>
 		<?php
 		return;
 	endif;
@@ -655,9 +669,26 @@ function trp_mbc_tab_contacts() {
 		</tr></thead>
 		<tbody>
 		<?php foreach ( $rows as $r ) : ?>
-			<tr>
-				<td><?php echo esc_html( get_date_from_gmt( $r['sent_at'], 'n/j/Y g:i a' ) ); ?><?php echo (int) $r['ok'] ? '' : ' <span class="trp-mbc-warn">' . esc_html__( 'not sent', 'troop_press' ) . '</span>'; ?></td>
-				<td><a href="<?php echo esc_url( trp_profile_url( $r['scout_id'] ) ); ?>"><?php echo esc_html( trim( ( $r['s_goes'] ? $r['s_goes'] : $r['s_first'] ) . ' ' . $r['s_last'] ) ); ?></a></td>
+				<?php
+				$status = (string) $r['status'];
+				if ( 'sent' === $status && ! (int) $r['ok'] ) {
+					$status = 'failed'; // Logged before 0.4.51.
+				}
+				$typed  = trim( (string) $r['typed_name'] );
+				$s_name = (int) $r['scout_id'] && null !== $r['s_last'] ? trim( ( $r['s_goes'] ? $r['s_goes'] : $r['s_first'] ) . ' ' . $r['s_last'] ) : '';
+				?>
+				<tr>
+				<td><?php echo esc_html( get_date_from_gmt( $r['sent_at'], 'n/j/Y g:i a' ) ); ?><?php echo isset( $why[ $status ] ) ? '<br><span class="trp-mbc-warn">' . esc_html__( 'Not sent:', 'troop_press' ) . ' ' . esc_html( $why[ $status ] ) . '</span>' : ''; ?></td>
+				<td>
+					<?php if ( '' !== $s_name ) : ?>
+						<a href="<?php echo esc_url( trp_profile_url( $r['scout_id'] ) ); ?>"><?php echo esc_html( $s_name ); ?></a>
+						<?php if ( '' !== $typed && trp_mbc_key( $typed ) !== trp_mbc_key( $s_name ) ) : ?>
+							<br><span class="trp-mbc-muted"><?php /* translators: %s: name as typed */ echo esc_html( sprintf( __( 'typed "%s"', 'troop_press' ), $typed ) ); ?></span>
+						<?php endif; ?>
+					<?php else : ?>
+						<em>&ldquo;<?php echo esc_html( $typed ); ?>&rdquo;</em>
+					<?php endif; ?>
+				</td>
 				<td><?php echo esc_html( isset( $badges[ $r['badge_id'] ] ) ? $badges[ $r['badge_id'] ]['name'] : '' ); ?></td>
 				<td><a href="<?php echo esc_url( trp_profile_url( $r['counselor_id'] ) ); ?>"><?php echo esc_html( trim( ( $r['c_goes'] ? $r['c_goes'] : $r['c_first'] ) . ' ' . $r['c_last'] ) ); ?></a></td>
 				<td><details><summary><?php echo esc_html( wp_trim_words( (string) $r['message'], 8 ) ); ?></summary><div class="trp-mbc-msg"><?php echo nl2br( esc_html( (string) $r['message'] ) ); ?></div></details></td>
@@ -688,6 +719,29 @@ function trp_mbc_tab_settings() {
 				<td><textarea id="trp-mbcs-intro" name="intro" rows="3" class="large-text" <?php disabled( ! $edit ); ?>><?php echo esc_textarea( $s['intro'] ); ?></textarea></td></tr>
 			<tr><th><label for="trp-mbcs-rate"><?php esc_html_e( 'Messages per scout per day', 'troop_press' ); ?></label></th>
 				<td><input type="number" id="trp-mbcs-rate" name="rate" min="1" max="50" value="<?php echo (int) $s['rate']; ?>" <?php disabled( ! $edit ); ?>></td></tr>
+			<?php $tsk = trp_mbc_turnstile_keys(); // 0.4.51. ?>
+			<tr><th><label for="trp-mbcs-tssite"><?php esc_html_e( 'Cloudflare Turnstile', 'troop_press' ); ?></label></th>
+				<td>
+					<p><strong>
+					<?php
+					if ( ! $tsk ) {
+						esc_html_e( 'Off: Contact uses its hidden spam trap and hourly limits only.', 'troop_press' );
+					} elseif ( 'plugin' === $tsk['from'] ) {
+						esc_html_e( 'On, with the keys from the Cloudflare Turnstile plugin. Keys entered here are used instead.', 'troop_press' );
+					} else {
+						esc_html_e( 'On: scouts tick "verify you are human" before Contact sends.', 'troop_press' );
+					}
+					?>
+					</strong></p>
+					<p><label for="trp-mbcs-tssite"><?php esc_html_e( 'Site key', 'troop_press' ); ?></label><br>
+						<input type="text" id="trp-mbcs-tssite" name="ts_site" class="regular-text code" maxlength="200" autocomplete="off" value="<?php echo esc_attr( $s['ts_site'] ); ?>" <?php disabled( ! $edit ); ?>></p>
+					<p><label for="trp-mbcs-tssecret"><?php esc_html_e( 'Secret key', 'troop_press' ); ?></label><br>
+						<input type="password" id="trp-mbcs-tssecret" name="ts_secret" class="regular-text code" maxlength="200" autocomplete="new-password" value="" placeholder="<?php echo '' !== (string) $s['ts_secret'] ? esc_attr__( 'Saved (leave blank to keep it)', 'troop_press' ) : ''; ?>" <?php disabled( ! $edit ); ?>></p>
+					<?php if ( '' !== (string) $s['ts_site'] ) : ?>
+						<p><label><input type="checkbox" name="ts_clear" value="1" <?php disabled( ! $edit ); ?>> <?php esc_html_e( 'Remove these keys', 'troop_press' ); ?></label></p>
+					<?php endif; ?>
+					<p class="description"><?php esc_html_e( 'From the Cloudflare dashboard: Turnstile > Add widget, with this site\'s domain. Adds a "verify you are human" check to the Contact form on the finder page.', 'troop_press' ); ?></p>
+				</td></tr>
 		</table>
 		<p class="description">
 			<?php
@@ -913,6 +967,20 @@ function trp_mbc_handle_save_settings() {
 	trp_mbc_require();
 	check_admin_referer( 'trp_mbc_settings' );
 	$cc = isset( $_POST['cc'] ) ? sanitize_email( wp_unslash( $_POST['cc'] ) ) : '';
+	// Turnstile keys (0.4.51): a blank secret keeps the saved one; "remove" clears both.
+	$old       = trp_mbc_settings();
+	$key_text  = function ( $k ) {
+		return isset( $_POST[ $k ] ) ? preg_replace( '/[^A-Za-z0-9_.\-]/', '', sanitize_text_field( wp_unslash( $_POST[ $k ] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked above.
+	};
+	$ts_site   = $key_text( 'ts_site' );
+	$ts_secret = $key_text( 'ts_secret' );
+	if ( '' === $ts_secret && '' !== $ts_site ) {
+		$ts_secret = (string) $old['ts_secret'];
+	}
+	if ( ! empty( $_POST['ts_clear'] ) || '' === $ts_site ) {
+		$ts_site   = '';
+		$ts_secret = '';
+	}
 	update_option(
 		'trp_mbc_settings',
 		array(
@@ -920,6 +988,8 @@ function trp_mbc_handle_save_settings() {
 			'cc'    => is_email( $cc ) ? $cc : '',
 			'intro' => isset( $_POST['intro'] ) ? sanitize_textarea_field( wp_unslash( $_POST['intro'] ) ) : '',
 			'rate'  => isset( $_POST['rate'] ) ? min( 50, max( 1, absint( $_POST['rate'] ) ) ) : 5,
+			'ts_site'   => $ts_site,
+			'ts_secret' => $ts_secret,
 		),
 		false
 	);

@@ -493,6 +493,19 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 	// Rank lane.
 	$html = '';
 	$list = array_keys( $earned );
+	// 0.4.51: from the date joined to the first rank, "No Rank".
+	if ( $joined ) {
+		$nr_to = $list ? $earned[ $list[0] ] : ( $left && $left < $today ? $left : $today );
+		if ( $nr_to > $joined ) {
+			$nr_days = (int) round( ( strtotime( $nr_to ) - strtotime( $joined ) ) / DAY_IN_SECONDS );
+			$nr_tip  = $list
+				/* translators: 1: date joined, 2: days, 3: first rank */
+				? sprintf( __( 'No Rank · joined %1$s · %2$d days to %3$s', 'troop_press' ), trp_timeline_day( $joined ), $nr_days, $name( $list[0] ) )
+				/* translators: 1: date joined, 2: days */
+				: sprintf( __( 'No Rank · joined %1$s · %2$d days so far', 'troop_press' ), trp_timeline_day( $joined ), $nr_days );
+			$html   .= $mark( 'trp-tl-seg trp-tl-r0' . ( $list ? '' : ' is-current' ), 'left:' . $x( $joined ) . '%;width:' . $w( $joined, $nr_to ) . '%', $nr_tip, __( 'No Rank', 'troop_press' ) );
+		}
+	}
 	foreach ( $list as $i => $level ) {
 		$next  = isset( $list[ $i + 1 ] ) ? $earned[ $list[ $i + 1 ] ] : null;
 		// $to    = $next ? $next : ( $project || 'active' === $p['status'] ? $today : $earned[ $level ] );
@@ -648,6 +661,7 @@ function trp_timeline_render( $roster_id, $args = array() ) {
 			<?php trp_timeline_next_rank( $d, $top, $next_level, $project ); ?>
 			<ul class="trp-tl-legend">
 				<li><span class="trp-tl-sw trp-tl-r5"></span><?php esc_html_e( 'Rank held, from its board date to the next', 'troop_press' ); ?></li>
+				<li><span class="trp-tl-sw trp-tl-r0"></span><?php esc_html_e( 'No Rank: from the date joined to the first rank', 'troop_press' ); ?></li>
 				<?php if ( $future ) : ?>
 					<?php /* <li><span class="trp-tl-sw is-future"></span><?php esc_html_e( 'Not earned yet: troop median time to that rank', 'troop_press' ); ?></li> */ ?>
 					<li><span class="trp-tl-sw is-future"></span><?php esc_html_e( 'Expected: rank held from when it is likely (troop medians, at least 30 days out)', 'troop_press' ); ?></li>

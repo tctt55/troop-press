@@ -21,7 +21,7 @@
 .trp-tl-mk:focus-visible{outline:3px solid #2271b1;outline-offset:2px}
 .trp-tl-mk:hover{filter:brightness(1.12)}
 .trp-tl-seg{bottom:10px;height:30px;border-radius:3px;overflow:hidden;color:#fff;font-weight:700;font-size:12px;line-height:30px;text-align:left;padding-left:6px;white-space:nowrap}
-.trp-tl-r1{background:#b3a65c}.trp-tl-r2{background:#8f9a45}.trp-tl-r3{background:#6f8638}.trp-tl-r4{background:#56712e}.trp-tl-r5{background:#3f5a22}.trp-tl-r6{background:#2f4a1b}.trp-tl-r7{background:#22380f}
+.trp-tl-r0{background:#9aa092}.trp-tl-r1{background:#b3a65c}.trp-tl-r2{background:#8f9a45}.trp-tl-r3{background:#6f8638}.trp-tl-r4{background:#56712e}.trp-tl-r5{background:#3f5a22}.trp-tl-r6{background:#2f4a1b}.trp-tl-r7{background:#22380f}
 /* Top rank (Eagle): dark red with a red, white and blue stripe along the bottom. */
 .trp-tl-seg.trp-tl-r7{background:linear-gradient(to bottom,#8e1520 0 calc(100% - 7px),#c8102e calc(100% - 7px) calc(100% - 5px),#fff calc(100% - 5px) calc(100% - 3px),#1f3a6e calc(100% - 3px));line-height:26px}
 .trp-tl-seg.is-future.is-top{background:repeating-linear-gradient(135deg,#e7b8bd 0 6px,transparent 6px 11px);border-color:#8e1520;color:#8e1520}
