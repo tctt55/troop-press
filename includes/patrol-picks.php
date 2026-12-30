@@ -680,6 +680,42 @@ function trp_pick_address( $person ) {
 }
 
 /**
+ * The link email's tags for one scout (0.4.52: shared by the send and the mailto link).
+ *
+ * @param array $round Round.
+ * @param array $scout From trp_pick_scouts().
+ * @return array
+ */
+function trp_pick_email_vars( $round, $scout ) {
+	$first = $scout['goes_by'] ? $scout['goes_by'] : $scout['first_name'];
+	return array(
+		'first_name' => $first,
+		'name'       => trim( $first . ' ' . $scout['last_name'] ),
+		'term'       => trp_term_label( $round['term_start'] ),
+		'deadline'   => '' !== trp_pick_deadline_text( $round ) ? trp_pick_deadline_text( $round ) : __( 'when the leaders close the selection', 'troop_press' ),
+		'link'       => trp_pick_link( $scout['pick'] ),
+	);
+}
+
+/**
+ * A mailto: link with the link email's subject and body filled in (0.4.52), to
+ * send it from your own mail when the site's email may land in junk.
+ *
+ * @param array $round Round.
+ * @param array $scout From trp_pick_scouts().
+ * @return string '' when the scout has no unit address.
+ */
+function trp_pick_mailto( $round, $scout ) {
+	$to = trp_pick_address( $scout );
+	if ( ! is_email( $to ) || empty( $scout['pick']['id'] ) ) {
+		return '';
+	}
+	$mail = trp_email_render( 'patrol_pick_link', trp_pick_email_vars( $round, $scout ) );
+	$body = str_replace( array( "\r\n", "\r" ), "\n", $mail['body'] );
+	return 'mailto:' . str_replace( '%40', '@', rawurlencode( $to ) ) . '?subject=' . rawurlencode( $mail['subject'] ) . '&body=' . str_replace( '%0A', '%0D%0A', rawurlencode( $body ) );
+}
+
+/**
  * Email a scout their link.
  *
  * @param array $round  Round.
@@ -693,20 +729,7 @@ function trp_pick_send( $round, $scout, $opts = array() ) {
 	if ( ! is_email( $to ) ) {
 		return new WP_Error( 'email', __( 'No unit email address', 'troop_press' ) );
 	}
-	$ok = trp_email_send(
-		'patrol_pick_link',
-		array( $to ),
-		array(
-			'first_name' => $scout['goes_by'] ? $scout['goes_by'] : $scout['first_name'],
-			'name'       => trim( ( $scout['goes_by'] ? $scout['goes_by'] : $scout['first_name'] ) . ' ' . $scout['last_name'] ),
-			'term'       => trp_term_label( $round['term_start'] ),
-			'deadline'   => '' !== trp_pick_deadline_text( $round ) ? trp_pick_deadline_text( $round ) : __( 'when the leaders close the selection', 'troop_press' ),
-			'link'       => trp_pick_link( $scout['pick'] ),
-		),
-		(int) $scout['id'],
-		null,
-		$opts
-	);
+	$ok = trp_email_send( 'patrol_pick_link', array( $to ), trp_pick_email_vars( $round, $scout ), (int) $scout['id'], null, $opts );
 	if ( ! $ok ) {
 		return new WP_Error( 'mail', __( 'The email could not be sent', 'troop_press' ) );
 	}

@@ -438,7 +438,9 @@ function trp_pick_admin_render() {
 								</th>
 								<td>
 									<a href="<?php echo esc_url( trp_admin_url( 'roster', array( 'action' => 'view', 'id' => $rid ) ) ); ?>"><?php echo esc_html( $name ); ?></a>
-									<div class="trp-pk-muted"><?php echo $addr ? trp_personal( esc_html( $addr ) ) : esc_html__( 'No unit email address', 'troop_press' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></div>
+									<?php /* Before 0.4.52 the address was plain text: echo $addr ? trp_personal( esc_html( $addr ) ) : esc_html__( 'No unit email address', 'troop_press' ); */ ?>
+									<?php $mailto = $addr ? trp_pick_mailto( $round, $s ) : ''; // 0.4.52: send the link email from your own mail. ?>
+									<div class="trp-pk-muted"><?php echo $addr ? trp_personal( '' !== $mailto ? '<a class="trp-pk-mailto" href="' . esc_attr( $mailto ) . '" title="' . esc_attr__( 'Email their link from your own mail: opens a message with the same subject and wording as the site sends', 'troop_press' ) . '">' . esc_html( $addr ) . '</a>' : esc_html( $addr ) ) : esc_html__( 'No unit email address', 'troop_press' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></div>
 								</td>
 								<?php // $age = trp_pick_age( $s['dob'] ); ?>
 								<?php $age = trp_pick_age( $s['dob'], $term ); // On the term's first day. ?>
