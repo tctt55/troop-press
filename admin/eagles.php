@@ -583,11 +583,12 @@ function trp_eagle_render_list() {
 				</td>
 				<?php /* <td><?php echo esc_html( $e['bsa_id'] ); ?></td> Moved to the details row. */ ?>
 				<?php /* Was: echo trp_eagle_dob_cell( $e ) unwrapped (personal details by position, 1.24.0). */ ?>
-				<td><?php echo trp_personal( trp_eagle_dob_cell( $e ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
+				<?php // Cell classes and data-label: phones in portrait show each person as a stacked card (0.4.55). ?>
+				<td class="c-dob" data-label="<?php esc_attr_e( 'DOB', 'troop_press' ); ?>"><?php echo trp_personal( trp_eagle_dob_cell( $e ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
 				<?php /* <td><?php echo esc_html( $e['hs_class'] ); ?><?php echo $e['high_school'] ? '<br><small class="trp-eg-muted">' . esc_html( $e['high_school'] ) . '</small>' : ''; ?></td> */ ?>
-				<td class="c-school"><?php echo $e['high_school'] ? esc_html( $e['high_school'] ) . '<br>' : ''; ?><?php echo $e['hs_class'] ? '<span class="trp-eg-muted">' . esc_html( $e['hs_class'] ) . '</span>' : ''; ?></td>
+				<td class="c-school" data-label="<?php esc_attr_e( 'School / Class', 'troop_press' ); ?>"><?php echo $e['high_school'] ? esc_html( $e['high_school'] ) . '<br>' : ''; ?><?php echo $e['hs_class'] ? '<span class="trp-eg-muted">' . esc_html( $e['hs_class'] ) . '</span>' : ''; ?></td>
 				<?php /* <td><?php echo esc_html( trp_eagle_short_date( $e['life_bor'] ) ); ?></td> */ ?>
-				<td><?php echo trp_eagle_life_cell( $e, $prog ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
+				<td class="c-life" data-label="<?php esc_attr_e( 'Life BOR', 'troop_press' ); ?>"><?php echo trp_eagle_life_cell( $e, $prog ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?></td>
 				<?php if ( $prog ) : ?>
 					<?php
 					$c_ok = $prog['camps'] >= $prog['camps_need'];
@@ -596,20 +597,21 @@ function trp_eagle_render_list() {
 					/* translators: 1: months active as Life, 2: needed */
 					$c_tip = sprintf( __( 'Campouts since Life BOR. %1$s of %2$d months as Life.', 'troop_press' ), number_format_i18n( $prog['months'], 1 ), $prog['months_need'] );
 					?>
-					<td><span class="trp-eg-req <?php echo $c_ok && $m_ok ? 'is-ok' : 'is-short'; ?>" title="<?php echo esc_attr( $c_tip ); ?>">
+					<td class="c-active" data-label="<?php esc_attr_e( 'Active', 'troop_press' ); ?>"><span class="trp-eg-req <?php echo $c_ok && $m_ok ? 'is-ok' : 'is-short'; ?>" title="<?php echo esc_attr( $c_tip ); ?>">
 						<?php
 						/* translators: 1: campouts, 2: needed */
 						echo esc_html( sprintf( __( '%1$d of %2$d', 'troop_press' ), $prog['camps'], $prog['camps_need'] ) ) . ( $c_ok && $m_ok ? ' ✓' : '' );
 						?>
 					</span></td>
-					<td><span class="trp-eg-req <?php echo $p_ok ? 'is-ok' : 'is-short'; ?>" title="<?php esc_attr_e( 'Months in a position of responsibility since Life BOR', 'troop_press' ); ?>">
+					<td class="c-por" data-label="<?php esc_attr_e( 'POR', 'troop_press' ); ?>"><span class="trp-eg-req <?php echo $p_ok ? 'is-ok' : 'is-short'; ?>" title="<?php esc_attr_e( 'Months in a position of responsibility since Life BOR', 'troop_press' ); ?>">
 						<?php
 						/* translators: 1: months, 2: needed */
 						echo esc_html( sprintf( __( '%1$s of %2$d mo', 'troop_press' ), number_format_i18n( $prog['por'], 1 ), $prog['por_need'] ) ) . ( $p_ok ? ' ✓' : '' );
 						?>
 					</span></td>
 				<?php else : ?>
-					<td></td><td></td>
+					<?php /* <td></td><td></td> */ ?>
+					<td class="c-active" data-label="<?php esc_attr_e( 'Active', 'troop_press' ); ?>"></td><td class="c-por" data-label="<?php esc_attr_e( 'POR', 'troop_press' ); ?>"></td>
 				<?php endif; ?>
 				<?php
 				/*
@@ -627,11 +629,11 @@ function trp_eagle_render_list() {
 				Board and COH dates are typed in here now (saved as you go); the email moved to the details row.
 				*/
 				?>
-				<td class="c-date">
+				<td class="c-date c-eagle" data-label="<?php esc_attr_e( 'Eagle BOR', 'troop_press' ); ?>">
 					<input type="date" class="trp-eg-inline" data-field="eagle_bor" value="<?php echo esc_attr( (string) $e['eagle_bor'] ); ?>" aria-label="<?php esc_attr_e( 'Eagle BOR', 'troop_press' ); ?>">
 					<?php echo ! $e['eagle_bor'] && $e['eagle_year'] ? '<small class="trp-eg-muted" title="' . esc_attr__( 'Eagle year on record (date not known)', 'troop_press' ) . '">' . esc_html( $e['eagle_year'] ) . '</small>' : ''; ?>
 				</td>
-				<td class="c-date">
+				<td class="c-date c-coh" data-label="<?php esc_attr_e( 'COH', 'troop_press' ); ?>">
 					<?php if ( $e['skip_coh'] ) : ?>
 						<span class="trp-eg-muted"><?php esc_html_e( 'skipped', 'troop_press' ); ?></span>
 					<?php else : ?>
@@ -641,7 +643,7 @@ function trp_eagle_render_list() {
 			</tr>
 			<?php // Details: the columns nobody sorts by, shown with the person's Details link. ?>
 			<tr class="trp-eg-more<?php echo $stripe % 2 ? ' is-odd' : ''; ?>" id="trp-eg-more-<?php echo (int) $e['id']; ?>" hidden>
-				<td></td>
+				<td class="c-pad"></td>
 				<?php /* <td colspan="9"> */ ?>
 				<td colspan="8">
 					<dl class="trp-eg-details">
@@ -690,6 +692,8 @@ function trp_eagle_render_list() {
 		function set( btn, open ) {
 			var row = document.getElementById( btn.getAttribute( "aria-controls" ) );
 			if ( row ) { row.hidden = ! open; }
+			// Phones in portrait: the person's card shows School, Eagle BOR and COH while open (0.4.55).
+			if ( btn.closest( "tr" ) ) { btn.closest( "tr" ).classList.toggle( "is-open", open ); }
 			btn.setAttribute( "aria-expanded", open ? "true" : "false" );
 			btn.classList.toggle( "is-open", open );
 		}
@@ -2431,6 +2435,34 @@ function trp_eagle_styles() {
 		.trp-eg-life.is-new { background: #f0a050; color: #241200; padding: 1px 5px; border-radius: 3px; }
 		.trp-eg-life small { color: inherit; opacity: .75; }
 		.trp-eg-legend .trp-eg-life { display: inline-block; width: 14px; margin-left: 8px; }
+		/* Phones in portrait (0.4.55): each person is a stacked card, no scrolling sideways.
+		   Status | Photo + name, DOB | Life BOR, Active | POR; School, Eagle BOR, COH and the details show with Details. */
+		@media (max-width: 782px) and (orientation: portrait) {
+			.trp-eg-scrollbox .trp-eg-scroll { overflow-x: visible; }
+			.trp-eg-hbar, .trp-eg-hbar.is-needed { display: none; }
+			.trp-eg-table, .trp-eg-table > tbody { display: block; width: 100%; }
+			.trp-eg-table > thead { display: none; }
+			.trp-eg-table > tbody > tr { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); border-top: 1px solid #dcdcde; }
+			.trp-eg-table > tbody > tr.trp-eg-more { display: block; border-top: 0; }
+			.trp-eg-table > tbody > tr.trp-eg-more[hidden] { display: none; }
+			.trp-eg-table > tbody > tr > td { display: block; min-width: 0; white-space: normal; padding: 6px 8px; border: 0; }
+			.trp-eg-table .c-name, .trp-eg-table .c-status, .trp-eg-table .c-school { min-width: 0; }
+			.trp-eg-table td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: #646970; font-weight: 400; }
+			.trp-eg-table .c-status { order: 1; } .trp-eg-table .c-name { order: 2; }
+			.trp-eg-table .c-dob { order: 3; } .trp-eg-table .c-life { order: 4; }
+			.trp-eg-table .c-active { order: 5; } .trp-eg-table .c-por { order: 6; }
+			.trp-eg-table .c-school { order: 7; } .trp-eg-table .c-eagle { order: 8; } .trp-eg-table .c-coh { order: 9; }
+			.trp-eg-table > tbody > tr:not(.is-open) > td.c-school,
+			.trp-eg-table > tbody > tr:not(.is-open) > td.c-eagle,
+			.trp-eg-table > tbody > tr:not(.is-open) > td.c-coh { display: none; }
+			.trp-eg-table > tbody > tr > td.c-school { grid-column: 1 / -1; }
+			.trp-eg-table > tbody > tr.trp-eg-more > td.c-pad { display: none; }
+			.trp-eg-table > tbody > tr.trp-eg-more > td { padding: 0 8px 10px; }
+			.trp-eg-table .c-date input[type=date] { max-width: 100%; }
+			.trp-eg-details { gap: 4px 14px; }
+			.trp-eg-tools select { max-width: 100%; }
+			.trp-eg-tools input[type=search] { flex: 1 1 100%; width: 100%; min-width: 0; }
+		}
 	</style>
 	<?php
 }
