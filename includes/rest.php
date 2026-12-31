@@ -12,6 +12,9 @@
  *     phones with their labels: Scout, Parent 1, Parent 2…). Dates of birth
  *     are not included. Each person also has positions: their current
  *     positions' titles (0.4.37).
+ *       &term=Y-m-d  (0.4.56) A term's start date: patrol and positions
+ *                    for that term instead (e.g. the coming one). The answer
+ *                    lists the previous, current and next terms in "terms".
  *
  *   POST /wp-json/troop-press/v1/roster/push   (0.4.37)
  *     A sheet sends what it has, TroopPress adds what's missing:
@@ -51,6 +54,11 @@ function trp_rest_routes() {
 					'default' => 'active',
 					'enum'    => array( 'active', 'all' ),
 				),
+				// A term's start date (0.4.56): patrols and positions for that term.
+				'term'   => array(
+					'type'    => 'string',
+					'default' => '',
+				),
 			),
 		)
 	);
@@ -81,19 +89,21 @@ add_action( 'rest_api_init', 'trp_rest_routes' );
 /**
  * Current positions' titles by person.
  *
- * @param int[] $ids Roster IDs.
+ * @param int[]  $ids  Roster IDs.
+ * @param string $term A term's start date: positions held in that term (0.4.56). '' = held today.
  * @return array roster ID => string[]
  */
-function trp_rest_positions( $ids ) {
+function trp_rest_positions( $ids, $term = '' ) {
 	global $wpdb;
 	$P   = $wpdb->prefix;
 	$out = array();
 	if ( ! $ids || ! function_exists( 'trp_access_current_sql' ) ) {
 		return $out;
 	}
-	$in = implode( ',', array_map( 'intval', $ids ) );
+	$in   = implode( ',', array_map( 'intval', $ids ) );
+	$when = '' !== $term && function_exists( 'trp_assignment_in_term_sql' ) ? trp_assignment_in_term_sql( $term, 'a' ) : trp_access_current_sql( 'a' );
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
-	foreach ( $wpdb->get_results( "SELECT a.roster_id, pos.title FROM {$P}trp_assignments a JOIN {$P}trp_positions pos ON pos.id = a.position_id WHERE a.roster_id IN ({$in}) AND " . trp_access_current_sql( 'a' ) . ' ORDER BY pos.sort_order, pos.title', ARRAY_A ) as $r ) {
+	foreach ( $wpdb->get_results( "SELECT a.roster_id, pos.title FROM {$P}trp_assignments a JOIN {$P}trp_positions pos ON pos.id = a.position_id WHERE a.roster_id IN ({$in}) AND " . $when . ' ORDER BY pos.sort_order, pos.title', ARRAY_A ) as $r ) {
 		if ( ! in_array( $r['title'], $out[ (int) $r['roster_id'] ] ?? array(), true ) ) {
 			$out[ (int) $r['roster_id'] ][] = $r['title'];
 		}
@@ -296,6 +306,12 @@ function trp_rest_roster( $request ) {
 	global $wpdb;
 	$P     = $wpdb->prefix;
 	$term  = trp_term_current();
+	// A chosen term (0.4.56), e.g. the coming one: its patrols and positions.
+	$asked = (string) $request['term'];
+	$pick  = '' !== $asked && trp_term_is_start( $asked );
+	if ( $pick ) {
+		$term = trp_term_for_date( $asked );
+	}
 	$where = array( '1=1' );
 	$args  = array( $term['start'] ); // The patrol join's placeholder comes first.
 	if ( 'all' !== $request['type'] ) {
@@ -327,7 +343,8 @@ function trp_rest_roster( $request ) {
 	}
 	// phpcs:enable
 
-	$positions = trp_rest_positions( wp_list_pluck( $people, 'id' ) );
+	// $positions = trp_rest_positions( wp_list_pluck( $people, 'id' ) );
+	$positions = trp_rest_positions( wp_list_pluck( $people, 'id' ), $pick ? $term['start'] : '' );
 	$out       = array();
 	foreach ( $people as $p ) {
 		$id    = (int) $p['id'];
@@ -351,11 +368,25 @@ function trp_rest_roster( $request ) {
 			'positions'   => isset( $positions[ $id ] ) ? $positions[ $id ] : array(),
 		);
 	}
+	// Terms to choose from (0.4.56): previous, current, next.
+	$current = trp_term_current();
+	$terms   = array();
+	foreach ( array( -1, 0, 1 ) as $step ) {
+		$t       = 0 === $step ? $current : trp_term_shift( $current, $step );
+		$terms[] = array(
+			'start'   => $t['start'],
+			'end'     => $t['end'],
+			'label'   => $t['label'],
+			'current' => 0 === $step,
+		);
+	}
 	return rest_ensure_response(
 		array(
-			'term'   => $term['label'],
-			'count'  => count( $out ),
-			'people' => $out,
+			'term'       => $term['label'],
+			'term_start' => $term['start'],
+			'terms'      => $terms,
+			'count'      => count( $out ),
+			'people'     => $out,
 		)
 	);
 }
