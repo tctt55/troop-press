@@ -7,6 +7,8 @@
  *                       (roster_id) and its dues year. The typed name, grade,
  *                       Scout / Eagle rate and the order are read from WS Form
  *                       and WooCommerce when shown, not copied here.
+ *                       school_done (1.48.0): whether its school has been
+ *                       used for the scout (includes/schools.php).
  *   trp_dues_overrides  A scout marked for a dues year by a leader:
  *                       scholarship, paid another way, or aging out.
  *
@@ -44,6 +46,7 @@ function trp_create_dues_tables( $charset ) {
   matched_by bigint(20) unsigned DEFAULT NULL,
   matched_at datetime DEFAULT NULL,
   created_at datetime DEFAULT NULL,
+  school_done varchar(10) NOT NULL DEFAULT '',
   PRIMARY KEY  (id),
   UNIQUE KEY wsf_submit_id (wsf_submit_id),
   KEY roster_id (roster_id),
@@ -156,9 +159,11 @@ function trp_dues_fields() {
 	return apply_filters(
 		'trp_dues_fields',
 		array(
-			'name'  => 995,
-			'type'  => 997,
-			'grade' => 1001,
+			'name'         => 995,
+			'type'         => 997,
+			'grade'        => 1001,
+			'school'       => 999, // 0.4.58: schools from renewals.
+			'school_other' => 1020,
 		)
 	);
 }
@@ -194,6 +199,8 @@ function trp_dues_values( $sids ) {
 					'type'       => '',
 					'type_label' => '',
 					'date'       => '',
+					'school'       => '',
+					'school_other' => '',
 				);
 			}
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- integer IDs.
@@ -214,6 +221,10 @@ function trp_dues_values( $sids ) {
 				} elseif ( $fid === (int) $fields['type'] ) {
 					$cache[ $sid ]['type_label'] = $text;
 					$cache[ $sid ]['type']       = '' === $text ? '' : ( false !== stripos( $text, 'eagle' ) ? 'eagle' : 'scout' );
+				} elseif ( isset( $fields['school'] ) && $fid === (int) $fields['school'] ) {
+					$cache[ $sid ]['school'] = trim( preg_replace( '/\s+/', ' ', $text ) );
+				} elseif ( isset( $fields['school_other'] ) && $fid === (int) $fields['school_other'] ) {
+					$cache[ $sid ]['school_other'] = trim( preg_replace( '/\s+/', ' ', $text ) );
 				}
 			}
 		}
@@ -586,6 +597,10 @@ function trp_dues_sync() {
 	if ( $added ) {
 		trp_dues_flush();
 	}
+	// Schools named on matched renewals (0.4.58).
+	if ( function_exists( 'trp_school_sync_renewals' ) ) {
+		trp_school_sync_renewals();
+	}
 	return $added;
 }
 
@@ -622,16 +637,22 @@ add_action( 'trp_dues_sync_hourly', 'trp_dues_sync' );
 function trp_dues_set_link( $sid, $rid, $matched ) {
 	global $wpdb;
 	trp_dues_flush();
-	return false !== $wpdb->update(
+	// return false !== $wpdb->update(
+	$ok = false !== $wpdb->update(
 		trp_dues_table(),
 		array(
-			'roster_id'  => $rid ? (int) $rid : null,
-			'matched'    => $matched,
-			'matched_by' => get_current_user_id() ? get_current_user_id() : null,
-			'matched_at' => current_time( 'mysql', true ),
+			'roster_id'   => $rid ? (int) $rid : null,
+			'matched'     => $matched,
+			'matched_by'  => get_current_user_id() ? get_current_user_id() : null,
+			'matched_at'  => current_time( 'mysql', true ),
+			'school_done' => '', // 0.4.58: use its school for the scout now matched.
 		),
 		array( 'wsf_submit_id' => (int) $sid )
 	);
+	if ( $ok && $rid && function_exists( 'trp_school_sync_renewals' ) ) {
+		trp_school_sync_renewals();
+	}
+	return $ok;
 }
 
 /** @return array kind => label */

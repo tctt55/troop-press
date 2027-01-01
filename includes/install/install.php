@@ -54,7 +54,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.44.0' ); // 1.44.0: trp_mbc_contacts.status, typed_name (Contact tries whose name wasn't found).
 // define( 'TRP_DB_VERSION', '1.45.0' ); // 1.45.0: merit badge counselor survey (trp_mbc.active, survey_sent_at, survey_opened_at; trp_mbc_badges.status, taught, shadow, class_size, class_count, class_length).
 // define( 'TRP_DB_VERSION', '1.46.0' ); // 1.46.0: troop dues (trp_dues, trp_dues_overrides).
-define( 'TRP_DB_VERSION', '1.47.0' ); // 1.47.0: trp_pick_scouts.draft_patrol (placement board draft).
+// define( 'TRP_DB_VERSION', '1.47.0' ); // 1.47.0: trp_pick_scouts.draft_patrol (placement board draft).
+define( 'TRP_DB_VERSION', '1.48.0' ); // 1.48.0: trp_schools; roster elementary/middle/high_school_id; trp_dues.school_done.
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -105,6 +106,9 @@ function trp_create_tables() {
   goes_by varchar(45) DEFAULT NULL,
   dob date DEFAULT NULL,
   school varchar(150) DEFAULT NULL,
+  elementary_school_id bigint(20) unsigned DEFAULT NULL,
+  middle_school_id bigint(20) unsigned DEFAULT NULL,
+  high_school_id bigint(20) unsigned DEFAULT NULL,
   grad_year smallint(5) unsigned DEFAULT NULL,
   date_joined date DEFAULT NULL,
   date_left date DEFAULT NULL,
@@ -262,6 +266,7 @@ function trp_create_tables() {
 	trp_create_eagle_tables( $charset ); // includes/eagles.php (1.18.0).
 	trp_create_new_scout_tables( $charset ); // includes/new-scouts.php (1.19.0).
 	trp_create_dues_tables( $charset ); // includes/dues.php (1.46.0).
+	trp_create_school_tables( $charset ); // includes/schools.php (1.48.0).
 	trp_create_email_tables( $charset ); // includes/emails.php (1.21.0).
 	trp_create_expense_tables( $charset ); // includes/expenses.php (1.22.0).
 	trp_create_access_tables( $charset ); // includes/permissions.php (1.24.0).

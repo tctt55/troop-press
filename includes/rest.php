@@ -322,7 +322,7 @@ function trp_rest_roster( $request ) {
 		$where[] = "r.status = 'active'";
 	}
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
-	$sql  = "SELECT r.id, r.bsa_id, r.first_name, r.middle_name, r.last_name, r.suffix, r.goes_by, r.member_type, r.status, r.school, r.grad_year, r.date_joined, p.name AS patrol
+	$sql  = "SELECT r.id, r.bsa_id, r.first_name, r.middle_name, r.last_name, r.suffix, r.goes_by, r.member_type, r.status, r.school, r.grad_year, r.date_joined, r.elementary_school_id, r.middle_school_id, r.high_school_id, p.name AS patrol
 		FROM {$P}trp_roster r
 		LEFT JOIN {$P}trp_patrol_members m ON m.roster_id = r.id AND m.term_start = %s
 		LEFT JOIN {$P}trp_patrols p ON p.id = m.patrol_id
@@ -359,7 +359,8 @@ function trp_rest_roster( $request ) {
 			'member_type' => $p['member_type'],
 			'status'      => $p['status'],
 			'patrol'      => (string) $p['patrol'],
-			'school'      => (string) $p['school'],
+			// 'school'      => (string) $p['school'],
+			'school'      => function_exists( 'trp_school_text' ) ? trp_school_text( $p ) : (string) $p['school'], // Current school (0.4.58).
 			'grad_year'   => $p['grad_year'] ? (int) $p['grad_year'] : null,
 			'date_joined' => $p['date_joined'],
 			'unit_email'  => 'youth' === $p['member_type'] && function_exists( 'trp_scout_unit_email' ) ? trp_scout_unit_email( $p ) : '',

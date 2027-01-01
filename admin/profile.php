@@ -255,9 +255,19 @@ function trp_profile_render( $key, $entity, $id ) {
 					if ( $person['bsa_synced_at'] ) {
 						$items[ __( 'From my.scouting', 'troop_press' ) ] = sprintf( /* translators: %s: date */ __( 'last imported %s', 'troop_press' ), trp_profile_date( get_date_from_gmt( $person['bsa_synced_at'], 'Y-m-d' ) ) );
 					}
+					// Schools with logos (0.4.58) in place of the typed School, once any is set.
+					$school_rows = function_exists( 'trp_school_profile_rows' ) ? trp_school_profile_rows( $person ) : '';
+					if ( '' !== $school_rows ) {
+						unset( $items[ __( 'School', 'troop_press' ) ] );
+					}
 					foreach ( $items as $label => $value ) {
 						echo '<dt>' . esc_html( $label ) . '</dt><dd>' . esc_html( $value ) . '</dd>';
+						if ( __( 'Date of birth', 'troop_press' ) === $label || ( '' !== $school_rows && __( 'BSA ID', 'troop_press' ) === $label && ! isset( $items[ __( 'Date of birth', 'troop_press' ) ] ) ) ) {
+							echo $school_rows; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside.
+							$school_rows = '';
+						}
 					}
+					echo $school_rows; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside; '' once shown.
 					// Sign-in, with Invite / Unlink for WordPress admins (includes/invites.php).
 					echo '<dt>' . esc_html__( 'TroopPress sign-in', 'troop_press' ) . '</dt><dd>' . trp_invite_status_html( $person ) . '</dd>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside.
 					?>

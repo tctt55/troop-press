@@ -135,10 +135,28 @@ function trp_admin_entities() {
 					'type'     => 'date',
 					'personal' => true, // Hidden (and left as saved) for positions that hide personal details.
 				),
+				// Schools from TroopPress > Schools (0.4.58); filled from renewals.
+				'elementary_school_id' => array(
+					'label'      => __( 'Elementary school', 'troop_press' ),
+					'type'       => 'rel',
+					'options_cb' => 'trp_school_options_elementary',
+				),
+				'middle_school_id'     => array(
+					'label'      => __( 'Middle school', 'troop_press' ),
+					'type'       => 'rel',
+					'options_cb' => 'trp_school_options_middle',
+				),
+				'high_school_id'       => array(
+					'label'      => __( 'High school', 'troop_press' ),
+					'type'       => 'rel',
+					'options_cb' => 'trp_school_options_high',
+				),
 				'school'      => array(
-					'label' => __( 'School', 'troop_press' ),
-					'type'  => 'text',
-					'max'   => 150,
+					// 'label' => __( 'School', 'troop_press' ),
+					'label'       => __( 'School (typed)', 'troop_press' ),
+					'type'        => 'text',
+					'max'         => 150,
+					'description' => __( 'The old free-text school, used until a school is chosen above. Names typed here can be turned into schools on TroopPress > Schools.', 'troop_press' ),
 				),
 				'grad_year'   => array(
 					'label'  => __( 'Graduation year', 'troop_press' ),
@@ -239,6 +257,7 @@ function trp_admin_entities() {
 					'first_name' => 'trp_admin_render_first_name',
 					'last_name'  => 'trp_admin_render_last_name',
 					'dues'       => 'trp_dues_render_cell', // admin/dues.php (0.4.54).
+					'school'     => 'trp_school_render_cell', // Current school (0.4.58).
 				),
 			),
 		),

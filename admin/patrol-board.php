@@ -105,8 +105,9 @@ function trp_pb_people( $ids, $term ) {
 	$P  = $wpdb->prefix;
 	$in = implode( ',', array_map( 'intval', $ids ) );
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
-	foreach ( $wpdb->get_results( "SELECT r.id, r.dob, ( SELECT MAX(sr.rank_level) FROM {$P}trp_scout_ranks sr WHERE sr.bsa_id = r.bsa_id AND sr.rank_level > 0 ) AS rank_level FROM {$P}trp_roster r WHERE r.id IN ({$in})", ARRAY_A ) as $r ) {
+	foreach ( $wpdb->get_results( "SELECT r.id, r.dob, r.school, r.grad_year, r.elementary_school_id, r.middle_school_id, r.high_school_id, ( SELECT MAX(sr.rank_level) FROM {$P}trp_scout_ranks sr WHERE sr.bsa_id = r.bsa_id AND sr.rank_level > 0 ) AS rank_level FROM {$P}trp_roster r WHERE r.id IN ({$in})", ARRAY_A ) as $r ) {
 		$out[ (int) $r['id'] ] = array(
+			'school'     => function_exists( 'trp_school_text' ) ? trp_school_text( $r, true ) : (string) $r['school'],
 			'age'        => trp_pick_age( $r['dob'], $term ),
 			'rank_level' => null !== $r['rank_level'] ? (int) $r['rank_level'] : null,
 		);
@@ -222,6 +223,10 @@ function trp_pb_card( $c, $ranks, $names ) {
 	$h  .= ' title="' . esc_attr( $tip ) . '">';
 	$h  .= '<span class="trp-pb-name">' . ( $c['locked'] ? '<span class="trp-pb-lock" aria-hidden="true">🔒</span> ' : '<span class="trp-act-dot is-' . esc_attr( array_search( $c['level'], array( 'green' => 'active', 'yellow' => 'some', 'red' => 'low', 'grey' => 'none' ), true ) ) . '" title="' . esc_attr( $levels[ $c['level'] ] ) . '"></span> ' ) . esc_html( $c['name'] ) . ( $c['pl'] ? ' <span class="trp-pb-pl">' . esc_html__( 'PL', 'troop_press' ) . '</span>' : '' ) . '</span>';
 	$h  .= '<span class="trp-pb-meta">' . esc_html( $age . ' · ' . $rank ) . '</span>';
+	// School (0.4.58).
+	if ( '' !== (string) ( $c['school'] ?? '' ) ) {
+		$h .= '<span class="trp-pb-school">' . esc_html( $c['school'] ) . '</span>';
+	}
 	if ( ! $c['locked'] ) {
 		$h .= '<span class="trp-pb-badge"></span>';
 		$h .= '<span class="trp-pb-choices">' . esc_html( $list ? implode( ' · ', array_slice( $list, 0, 3 ) ) : __( 'No choices yet', 'troop_press' ) ) . '</span>';
@@ -278,6 +283,7 @@ function trp_pb_render() {
 			'id'      => $rid,
 			'name'    => trim( ( $s['goes_by'] ? $s['goes_by'] : $s['first_name'] ) . ' ' . $s['last_name'] ),
 			'age'     => $s['age'],
+			'school'  => $s['school'],
 			'rank'    => $s['rank_level'],
 			'level'   => $s['level'],
 			'choices' => $s['choices'],
@@ -354,6 +360,7 @@ function trp_pb_render() {
 									'id'      => $m['id'],
 									'name'    => $m['name'],
 									'age'     => $people[ $m['id'] ]['age'] ?? null,
+									'school'  => $people[ $m['id'] ]['school'] ?? '',
 									'rank'    => $people[ $m['id'] ]['rank_level'] ?? null,
 									'level'   => $k,
 									'choices' => array(),
@@ -442,6 +449,7 @@ function trp_pb_render() {
 	.trp-pb-card.is-dragging{opacity:.45}
 	.trp-pb-name{display:block;font-weight:600;padding-right:30px}
 	.trp-pb-meta{display:block;color:#50575e}
+	.trp-pb-school{display:block;color:#50575e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 	.trp-pb-choices{display:none;color:#646970;font-size:11px}
 	.trp-pb-pool .trp-pb-choices{display:block}
 	.trp-pb-pl{display:inline-block;padding:0 4px;border-radius:3px;background:#1d2327;color:#fff;font-size:10px}

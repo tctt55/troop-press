@@ -260,7 +260,7 @@ function trp_pick_scouts( $round ) {
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 	$list = $wpdb->get_results(
 		$wpdb->prepare(
-			"SELECT s.*, r.first_name, r.last_name, r.goes_by, r.dob, r.member_type, r.status AS roster_status, m.patrol_id,
+			"SELECT s.*, r.first_name, r.last_name, r.goes_by, r.dob, r.member_type, r.status AS roster_status, r.school, r.grad_year, r.elementary_school_id, r.middle_school_id, r.high_school_id, m.patrol_id,
 				( SELECT MAX(sr.rank_level) FROM {$P}trp_scout_ranks sr WHERE sr.bsa_id = r.bsa_id AND sr.rank_level > 0 ) AS rank_level,
 				( SELECT MAX(sr.rank_level) FROM {$P}trp_scout_ranks sr WHERE sr.bsa_id = r.bsa_id AND sr.rank_level > 0 AND sr.rank_date <= %s ) AS term_rank
 			FROM " . trp_pick_table( 'scouts' ) . " s
@@ -292,6 +292,7 @@ function trp_pick_scouts( $round ) {
 			'last_name'  => $s['last_name'],
 			'goes_by'    => $s['goes_by'],
 			'dob'        => $s['dob'],
+			'school'     => function_exists( 'trp_school_text' ) ? trp_school_text( $s, true ) : (string) $s['school'], // Placement board cards (0.4.58): current school, short.
 			'rank_level' => null !== $s['rank_level'] ? (int) $s['rank_level'] : null,
 			'patrol_id'  => $s['patrol_id'] ? (int) $s['patrol_id'] : 0,
 			'counts'     => $c,
