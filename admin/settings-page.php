@@ -255,6 +255,7 @@ function trp_settings_sanitize( $input ) {
 	$clean['patrols_note'] = $text( 'patrols_note', 250 );
 	// Patrol sections (0.4.59): names and order; a changed acronym renames it on its patrols.
 	$clean['patrols_by_section'] = empty( $input['patrols_by_section'] ) ? 0 : 1;
+	$clean['patrols_accent']     = isset( $input['patrols_accent'] ) ? (string) sanitize_hex_color( trim( (string) $input['patrols_accent'] ) ) : (string) $clean['patrols_accent'];
 	if ( isset( $input['patrol_sections']['code'] ) && is_array( $input['patrol_sections']['code'] ) && function_exists( 'trp_patrol_sections_clean' ) ) {
 		$clean['patrol_sections'] = trp_patrol_sections_clean( $input['patrol_sections'] );
 	}
@@ -846,6 +847,14 @@ function trp_settings_render_page() {
 					<td>
 						<label><input type="checkbox" name="trp_settings[patrols_by_section]" value="1" <?php checked( ! empty( $s['patrols_by_section'] ) ); ?>> <?php esc_html_e( 'Display by section', 'troop_press' ); ?></label>
 						<p class="description"><?php esc_html_e( 'Groups patrols under a heading for each section, in the order below, on the Patrols page and the patrol roster. Off: one list, by name.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="trp-patrols-accent"><?php esc_html_e( 'Colour', 'troop_press' ); ?></label></th>
+					<td>
+						<input type="text" id="trp-patrols-accent" name="trp_settings[patrols_accent]" value="<?php echo esc_attr( (string) $s['patrols_accent'] ); ?>" style="width:7em" placeholder="#9a6634">
+						<input type="color" value="<?php echo esc_attr( '' !== (string) $s['patrols_accent'] ? (string) $s['patrols_accent'] : '#1e4e79' ); ?>" oninput="document.getElementById('trp-patrols-accent').value=this.value" aria-label="<?php esc_attr_e( 'Pick a colour', 'troop_press' ); ?>">
+						<p class="description"><?php esc_html_e( "Buttons, badges and highlights on the Patrols and patrol roster pages. Blank: use the theme's main colour when it has one.", 'troop_press' ); ?></p>
 					</td>
 				</tr>
 				<tr>

@@ -232,7 +232,15 @@ function trp_patrols_css() {
 	}
 	$done = true;
 	$css  = (string) @file_get_contents( __DIR__ . '/assets/patrols-v2.css' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- our own file.
-	return '' !== $css ? '<style id="trp-pt-css">' . $css . '</style>' : '';
+	if ( '' === $css ) {
+		return '';
+	}
+	// 0.4.60: the colour from Settings, else the CSS falls back to the theme's.
+	$accent = (string) sanitize_hex_color( (string) trp_get_setting( 'patrols_accent', '' ) );
+	if ( '' !== $accent ) {
+		$css .= '.trp-pt{--pt-accent:' . $accent . '}';
+	}
+	return '<style id="trp-pt-css">' . $css . '</style>';
 }
 
 /**
@@ -408,7 +416,7 @@ function trp_patrol_roster_shortcode( $atts ) {
 			?>
 			<section class="trp-pt-patrol" id="patrol-<?php echo esc_attr( $p['slug'] ); ?>">
 				<header class="trp-pt-hero">
-					<?php echo trp_patrols_badge( $p, $one ? 120 : 84 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?>
+					<?php echo trp_patrols_badge( $p, $one ? 96 : 80 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside. ?>
 					<div class="trp-pt-hero-text">
 						<h2 class="trp-pt-hero-name"><?php echo esc_html( $p['name'] ); ?></h2>
 						<div class="trp-pt-hero-meta">

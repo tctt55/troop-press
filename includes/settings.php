@@ -60,6 +60,7 @@ function trp_settings_defaults() {
 		'scout_email'         => '',
 		'patrols_note'        => '', // Shown under the email buttons, e.g. "Parents are copied…".
 		'patrols_by_section'  => 0, // 0.4.59: [trp_patrols] / [trp_patrol_roster] grouped under section headings.
+		'patrols_accent'      => '', // 0.4.60: colour for the patrols pages (#hex); blank = the theme's main colour.
 		'patrol_sections'     => array(), // 0.4.59: sections in order: [ [ code, name ], … ] (code = the patrol's Section, e.g. RSP).
 		'eagle_photo_folder'  => 'eagles', // Eagle portraits go in wp-content/uploads/{this}.
 		'eagle_default_photo' => 0, // Media ID: the Eagles' Nest picture for no photo / Eagle privacy.
