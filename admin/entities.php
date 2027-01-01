@@ -293,7 +293,8 @@ function trp_admin_entities() {
 					'type'        => 'text',
 					'max'         => 50,
 					'suggest_cb'  => 'trp_admin_patrol_sections',
-					'description' => __( 'Optional grouping, e.g. New Scout or Venture. Sections you have used before are suggested as you type.', 'troop_press' ),
+					// 'description' => __( 'Optional grouping, e.g. New Scout or Venture. Sections you have used before are suggested as you type.', 'troop_press' ),
+					'description' => __( 'The section\'s acronym, e.g. RSP or OSP. Sections you have used before are suggested as you type; give them names and an order in Settings > Patrol roster.', 'troop_press' ),
 				),
 				'logo_id'   => array(
 					'label' => __( 'Logo', 'troop_press' ),
@@ -305,6 +306,13 @@ function trp_admin_entities() {
 					'default'     => 1,
 					// 'description' => __( 'Untick for a patrol that no longer meets. Its history is kept.', 'troop_press' ),
 					'description' => __( 'The default for terms. To turn a patrol on or off for one term only, use "Use this term" / "Not this term" on Patrol Assignments. Its history is kept either way.', 'troop_press' ),
+				),
+				// 0.4.59.
+				'hide_public'  => array(
+					'label'       => __( 'Hide from Patrols page', 'troop_press' ),
+					'type'        => 'checkbox',
+					'default'     => 0,
+					'description' => __( 'For a patrol used only for organizing. It is left off the Patrols page ([trp_patrols]) and the patrol roster\'s list; everything else (assignments, selection, reports) still uses it.', 'troop_press' ),
 				),
 				'email'        => array(
 					'section'     => __( 'Group email addresses', 'troop_press' ),

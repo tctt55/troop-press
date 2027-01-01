@@ -55,7 +55,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.45.0' ); // 1.45.0: merit badge counselor survey (trp_mbc.active, survey_sent_at, survey_opened_at; trp_mbc_badges.status, taught, shadow, class_size, class_count, class_length).
 // define( 'TRP_DB_VERSION', '1.46.0' ); // 1.46.0: troop dues (trp_dues, trp_dues_overrides).
 // define( 'TRP_DB_VERSION', '1.47.0' ); // 1.47.0: trp_pick_scouts.draft_patrol (placement board draft).
-define( 'TRP_DB_VERSION', '1.48.0' ); // 1.48.0: trp_schools; roster elementary/middle/high_school_id; trp_dues.school_done.
+// define( 'TRP_DB_VERSION', '1.48.0' ); // 1.48.0: trp_schools; roster elementary/middle/high_school_id; trp_dues.school_done.
+define( 'TRP_DB_VERSION', '1.49.0' ); // 1.49.0: trp_patrols.hide_public (Hide from Patrols page).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -185,6 +186,7 @@ function trp_create_tables() {
   email_scouts varchar(150) DEFAULT NULL,
   email_pasms varchar(150) DEFAULT NULL,
   is_active tinyint(1) NOT NULL DEFAULT 1,
+  hide_public tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY  (id),
   KEY is_active (is_active)
 ) {$charset};";

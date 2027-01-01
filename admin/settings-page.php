@@ -253,6 +253,11 @@ function trp_settings_sanitize( $input ) {
 		}
 	}
 	$clean['patrols_note'] = $text( 'patrols_note', 250 );
+	// Patrol sections (0.4.59): names and order; a changed acronym renames it on its patrols.
+	$clean['patrols_by_section'] = empty( $input['patrols_by_section'] ) ? 0 : 1;
+	if ( isset( $input['patrol_sections']['code'] ) && is_array( $input['patrol_sections']['code'] ) && function_exists( 'trp_patrol_sections_clean' ) ) {
+		$clean['patrol_sections'] = trp_patrol_sections_clean( $input['patrol_sections'] );
+	}
 	// Eagle portraits folder, under uploads: letters, digits, - and _ only, / for subfolders.
 	$folder = trim( preg_replace( '#[^a-z0-9/_-]#', '', strtolower( $text( 'eagle_photo_folder', 80 ) ) ), '/' );
 	$folder = preg_replace( '#/+#', '/', $folder );
@@ -833,6 +838,20 @@ function trp_settings_render_page() {
 					<th scope="row"><label for="trp-patrols-note"><?php esc_html_e( 'Note under the email buttons', 'troop_press' ); ?></label></th>
 					<td>
 						<input type="text" id="trp-patrols-note" name="trp_settings[patrols_note]" value="<?php echo esc_attr( $s['patrols_note'] ); ?>" class="large-text" maxlength="250" placeholder="<?php esc_attr_e( 'e.g. Parents are copied whenever a scout is emailed.', 'troop_press' ); ?>">
+					</td>
+				</tr>
+				<?php // Sections (0.4.59). ?>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Layout', 'troop_press' ); ?></th>
+					<td>
+						<label><input type="checkbox" name="trp_settings[patrols_by_section]" value="1" <?php checked( ! empty( $s['patrols_by_section'] ) ); ?>> <?php esc_html_e( 'Display by section', 'troop_press' ); ?></label>
+						<p class="description"><?php esc_html_e( 'Groups patrols under a heading for each section, in the order below, on the Patrols page and the patrol roster. Off: one list, by name.', 'troop_press' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Sections', 'troop_press' ); ?></th>
+					<td>
+						<?php trp_patrol_sections_editor(); ?>
 					</td>
 				</tr>
 			</table>

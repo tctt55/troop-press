@@ -28,7 +28,7 @@ function trp_patrols_register_assets() {
 		TRP_VERSION . '.' . (int) @filemtime( __DIR__ . '/assets/patrols.css' ) // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 	);
 }
-add_action( 'init', 'trp_patrols_register_assets' );
+add_action( 'init', 'trp_patrols_register_assets' ); // assets/patrols.css: the old styles (0.4.59 prints patrols-v2.css in the page instead).
 
 /* ----- Addresses ----- */
 
@@ -225,7 +225,13 @@ function trp_patrols_term( $which ) {
 
 /* ----- [trp_patrols]: public list ----- */
 
-function trp_patrols_shortcode( $atts ) {
+/**
+ * Before 0.4.59 (kept, not registered): one grid of cards.
+ *
+ * @param array $atts Attributes.
+ * @return string
+ */
+function trp_patrols_shortcode_v1( $atts ) {
 	$atts = shortcode_atts(
 		array(
 			'roster' => '',
@@ -267,7 +273,7 @@ function trp_patrols_shortcode( $atts ) {
 	<?php
 	return ob_get_clean();
 }
-add_shortcode( 'trp_patrols', 'trp_patrols_shortcode' );
+// add_shortcode( 'trp_patrols', 'trp_patrols_shortcode' ); (0.4.59: registered in patrols-v2.php; trp_patrols_shortcode_v1 is the old one)
 
 /* ----- [trp_patrol_roster]: logged-in roster ----- */
 
@@ -285,7 +291,13 @@ function trp_patrols_no_cache() {
 }
 add_action( 'template_redirect', 'trp_patrols_no_cache' );
 
-function trp_patrol_roster_shortcode( $atts ) {
+/**
+ * Before 0.4.59 (kept, not registered).
+ *
+ * @param array $atts Attributes.
+ * @return string
+ */
+function trp_patrol_roster_shortcode_v1( $atts ) {
 	$atts = shortcode_atts( array( 'term' => 'current' ), $atts, 'trp_patrol_roster' );
 	wp_enqueue_style( 'trp-patrols' );
 
@@ -427,4 +439,6 @@ function trp_patrol_roster_shortcode( $atts ) {
 	<?php
 	return ob_get_clean();
 }
-add_shortcode( 'trp_patrol_roster', 'trp_patrol_roster_shortcode' );
+// add_shortcode( 'trp_patrol_roster', 'trp_patrol_roster_shortcode' ); (0.4.59: registered in patrols-v2.php)
+
+require_once __DIR__ . '/patrols-v2.php'; // Sections, hidden patrols and the 0.4.59 layout.
