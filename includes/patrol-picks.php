@@ -10,6 +10,9 @@
  *                     largest patrol size, open or closed.
  *   trp_pick_scouts   One per scout in a round: notify (default on), when the
  *                     link was sent / opened, and their ranked choices.
+ *                     draft_patrol (1.47.0): where the placement board has
+ *                     them for now (NULL = not moved yet: their 1st choice;
+ *                     0 = the pool). Only Apply writes Patrol Assignments.
  * Who is unassigned, who is in each patrol, Patrol Leaders and activity are
  * read live from the roster, patrol members, assignments and attendance.
  *
@@ -67,6 +70,7 @@ function trp_create_pick_tables( $charset ) {
   opened_at datetime DEFAULT NULL,
   choices varchar(255) DEFAULT NULL,
   submitted_at datetime DEFAULT NULL,
+  draft_patrol bigint(20) DEFAULT NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY round_person (round_id,roster_id),
   KEY roster_id (roster_id)

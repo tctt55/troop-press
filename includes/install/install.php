@@ -53,7 +53,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.43.0' ); // 1.43.0: merit badges and counselors (trp_merit_badges, trp_mbc, trp_mbc_badges, trp_mbc_contacts).
 // define( 'TRP_DB_VERSION', '1.44.0' ); // 1.44.0: trp_mbc_contacts.status, typed_name (Contact tries whose name wasn't found).
 // define( 'TRP_DB_VERSION', '1.45.0' ); // 1.45.0: merit badge counselor survey (trp_mbc.active, survey_sent_at, survey_opened_at; trp_mbc_badges.status, taught, shadow, class_size, class_count, class_length).
-define( 'TRP_DB_VERSION', '1.46.0' ); // 1.46.0: troop dues (trp_dues, trp_dues_overrides).
+// define( 'TRP_DB_VERSION', '1.46.0' ); // 1.46.0: troop dues (trp_dues, trp_dues_overrides).
+define( 'TRP_DB_VERSION', '1.47.0' ); // 1.47.0: trp_pick_scouts.draft_patrol (placement board draft).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).

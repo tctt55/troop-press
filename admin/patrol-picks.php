@@ -365,6 +365,12 @@ function trp_pick_admin_render() {
 			<?php endif; ?>
 
 			<h2 id="scouts"><?php esc_html_e( '3. Scouts', 'troop_press' ); ?> <span class="trp-pk-muted">(<?php echo (int) count( $waiting ); ?>)</span></h2>
+			<?php if ( $waiting && $pats ) : // 0.4.57. ?>
+				<p class="trp-pk-board">
+					<a class="button button-primary" href="<?php echo esc_url( trp_pb_url( $term ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Open placement board', 'troop_press' ); ?></a>
+					<span class="description"><?php esc_html_e( 'Patrols as columns, scouts as cards: everyone who chose starts in their 1st choice, and you move cards until the patrols are fair. Or place them in the table below.', 'troop_press' ); ?></span>
+				</p>
+			<?php endif; ?>
 			<?php if ( ! $waiting ) : ?>
 				<p><?php esc_html_e( 'Every active scout has a patrol for this term.', 'troop_press' ); ?></p>
 			<?php else : ?>
