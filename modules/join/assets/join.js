@@ -21,6 +21,62 @@
 	var plan = null;
 	var asked = 0;
 
+	// Visit counts (0.4.61): counts only. The source (a ?src= tag, else the site
+	// they came from) is kept for the visit, so a plan viewed or emailed later
+	// counts for it too.
+	var stat = ( function () {
+		var o = null;
+		try {
+			o = JSON.parse( sessionStorage.getItem( 'trpJoinSrc' ) || 'null' );
+		} catch ( e ) {}
+		if ( ! o ) {
+			var tag = '';
+			try {
+				var q = new URLSearchParams( location.search );
+				tag = ( q.get( 'src' ) || q.get( 'utm_source' ) || '' ).toLowerCase().replace( /[^a-z0-9_-]/g, '' ).slice( 0, 40 );
+			} catch ( e ) {}
+			var ref = '';
+			try {
+				if ( document.referrer ) {
+					var h = new URL( document.referrer ).hostname.replace( /^www\./, '' );
+					ref = h === location.hostname.replace( /^www\./, '' ) ? 'self' : h;
+				}
+			} catch ( e ) {}
+			o = { src: tag, ref: ref };
+			try {
+				sessionStorage.setItem( 'trpJoinSrc', JSON.stringify( o ) );
+			} catch ( e ) {}
+		}
+		return o;
+	} )();
+	var planCounted = false;
+	function hit( event, extra ) {
+		if ( ! cfg.stats ) {
+			return;
+		}
+		try {
+			var body = new FormData();
+			body.append( 'action', 'trp_join_hit' );
+			body.append( 'event', event );
+			body.append( 'src', stat.src );
+			body.append( 'ref', stat.ref );
+			Object.keys( extra || {} ).forEach( function ( k ) {
+				body.append( k, extra[ k ] );
+			} );
+			fetch( cfg.ajax, { method: 'POST', body: body, credentials: 'same-origin', keepalive: true } ).catch( function () {} );
+		} catch ( e ) {}
+	}
+	( function () {
+		var d = new Date();
+		var today = d.getFullYear() + '-' + ( d.getMonth() + 1 ) + '-' + d.getDate();
+		var first = true;
+		try {
+			first = localStorage.getItem( 'trpJoinDay' ) !== today;
+			localStorage.setItem( 'trpJoinDay', today );
+		} catch ( e ) {}
+		hit( 'view', { visitor: first ? 1 : 0 } );
+	} )();
+
 	// "Coming up" on phones: show all / show fewer.
 	var more = root.querySelector( '.tj-coming-more' );
 	if ( more ) {
