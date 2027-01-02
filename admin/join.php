@@ -318,7 +318,8 @@ function trp_join_render_page() {
 	}
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- display only.
 	// $tab = isset( $_GET['tab'] ) && 'plans' === $_GET['tab'] ? 'plans' : 'content';
-	$tab = isset( $_GET['tab'] ) && in_array( $_GET['tab'], array( 'plans', 'calendar' ), true ) ? sanitize_key( $_GET['tab'] ) : 'content';
+	// $tab = isset( $_GET['tab'] ) && in_array( $_GET['tab'], array( 'plans', 'calendar' ), true ) ? sanitize_key( $_GET['tab'] ) : 'content';
+	$tab = isset( $_GET['tab'] ) && in_array( $_GET['tab'], array( 'plans', 'calendar', 'visits' ), true ) ? sanitize_key( $_GET['tab'] ) : 'content';
 	$url = admin_url( 'admin.php?page=' . TRP_JOIN_PAGE );
 	?>
 	<div class="wrap">
@@ -335,9 +336,12 @@ function trp_join_render_page() {
 			<a href="<?php echo esc_url( $url ); ?>" class="nav-tab<?php echo 'content' === $tab ? ' nav-tab-active' : ''; ?>"><?php esc_html_e( 'Content', 'troop_press' ); ?></a>
 			<a href="<?php echo esc_url( $url . '&tab=calendar' ); ?>" class="nav-tab<?php echo 'calendar' === $tab ? ' nav-tab-active' : ''; ?>"><?php esc_html_e( 'Calendar', 'troop_press' ); ?></a>
 			<a href="<?php echo esc_url( $url . '&tab=plans' ); ?>" class="nav-tab<?php echo 'plans' === $tab ? ' nav-tab-active' : ''; ?>"><?php esc_html_e( 'Emailed plans', 'troop_press' ); ?></a>
+			<a href="<?php echo esc_url( $url . '&tab=visits' ); ?>" class="nav-tab<?php echo 'visits' === $tab ? ' nav-tab-active' : ''; ?>"><?php esc_html_e( 'Visits', 'troop_press' ); ?></a>
 		</nav>
 		<?php
-		if ( 'plans' === $tab ) {
+		if ( 'visits' === $tab ) {
+			trp_join_render_visits(); // admin/join-visits.php (0.4.61).
+		} elseif ( 'plans' === $tab ) {
 			trp_join_render_plans();
 		} elseif ( 'calendar' === $tab ) {
 			trp_join_render_calendar();
@@ -760,3 +764,5 @@ function trp_join_render_plans() {
 	</table>
 	<?php
 }
+
+require_once __DIR__ . '/join-visits.php'; // Visits tab (0.4.61).

@@ -854,7 +854,7 @@ function trp_settings_render_page() {
 					<td>
 						<input type="text" id="trp-patrols-accent" name="trp_settings[patrols_accent]" value="<?php echo esc_attr( (string) $s['patrols_accent'] ); ?>" style="width:7em" placeholder="#9a6634">
 						<input type="color" value="<?php echo esc_attr( '' !== (string) $s['patrols_accent'] ? (string) $s['patrols_accent'] : '#1e4e79' ); ?>" oninput="document.getElementById('trp-patrols-accent').value=this.value" aria-label="<?php esc_attr_e( 'Pick a colour', 'troop_press' ); ?>">
-						<p class="description"><?php esc_html_e( "Buttons, badges and highlights on the Patrols and patrol roster pages. Blank: use the theme's main colour when it has one.", 'troop_press' ); ?></p>
+						<p class="description"><?php esc_html_e( "Buttons, badges and highlights on the Patrols, patrol roster and Positions pages. Blank: use the theme's main colour when it has one.", 'troop_press' ); ?></p>
 					</td>
 				</tr>
 				<tr>

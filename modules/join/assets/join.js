@@ -183,6 +183,10 @@
 				return;
 			}
 			open = true;
+			if ( ! planCounted ) {
+				planCounted = true;
+				hit( 'plan' );
+			}
 			lockPaths( true );
 			section.hidden = false;
 			if ( planLink ) {
@@ -225,6 +229,8 @@
 			var data = fields();
 			data.email = emailForm.elements.email.value.trim();
 			data.website = emailForm.elements.website.value;
+			data.src = stat.src; // Visit counts: the email counts for the visit's source.
+			data.ref = stat.ref;
 			button.disabled = true;
 			button.textContent = cfg.words.sending;
 			msg.textContent = '';

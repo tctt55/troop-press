@@ -434,6 +434,39 @@ function trp_admin_entities() {
 					'description' => __( 'Tick for positions held until someone steps down (most adult positions). An assignment then carries on from term to term until it is given an end date. Changing this joins or splits the existing assignments.', 'troop_press' ),
 				),
 
+				// Positions page ([trp_positions], 0.4.61).
+				'qualifications'       => array(
+					'section'     => __( 'Positions page', 'troop_press' ),
+					'label'       => __( 'Qualifications', 'troop_press' ),
+					'type'        => 'textarea',
+					'html'        => true,
+					'description' => __( 'Anything beyond the rank, prior position and training set under Applications (those are listed too), e.g. "Elected by the troop". One per line, or basic HTML.', 'troop_press' ),
+				),
+				'expectations'         => array(
+					'label'       => __( 'Expectations', 'troop_press' ),
+					'type'        => 'textarea',
+					'html'        => true,
+					'description' => __( 'What the scout is expected to do in this position. One per line, or basic HTML.', 'troop_press' ),
+				),
+				'reports_to_id'        => array(
+					'label'       => __( 'Reports to', 'troop_press' ),
+					'type'        => 'rel',
+					'options_cb'  => 'trp_por_page_youth_options',
+					'description' => __( 'The youth leader this position reports to.', 'troop_press' ),
+				),
+				'mentor_ids'           => array(
+					'label'       => __( 'Adult mentors', 'troop_press' ),
+					'type'        => 'multi',
+					'options_cb'  => 'trp_por_page_adult_options',
+					'description' => __( 'Adult positions that mentor this one. The page shows whoever holds them now.', 'troop_press' ),
+				),
+				'resources'            => array(
+					'label'       => __( 'Resources', 'troop_press' ),
+					'type'        => 'textarea',
+					'html'        => true,
+					'description' => __( 'Training, handbooks and other links. Basic HTML (links, lists) is allowed; a line with just a web address becomes a link.', 'troop_press' ),
+				),
+
 				// Applications (form: [trp_por_application]).
 				'selection_method'     => array(
 					'section'  => __( 'Applications', 'troop_press' ),
@@ -450,10 +483,12 @@ function trp_admin_entities() {
 					'description' => __( 'List this position on the application form.', 'troop_press' ),
 				),
 				'description'          => array(
-					'label'       => __( 'Description', 'troop_press' ),
+					// 'label'       => __( 'Description', 'troop_press' ),
+					'label'       => __( 'Job description', 'troop_press' ),
 					'type'        => 'textarea',
 					'html'        => true,
-					'description' => __( 'Shown on the form when this position is chosen. Basic HTML (links, bold, lists) is allowed.', 'troop_press' ),
+					// 'description' => __( 'Shown on the form when this position is chosen. Basic HTML (links, bold, lists) is allowed.', 'troop_press' ),
+					'description' => __( 'Shown on the Positions page and on the application form when this position is chosen. Basic HTML (links, bold, lists) is allowed.', 'troop_press' ),
 				),
 				'image_id'             => array(
 					'label'       => __( 'Image', 'troop_press' ),

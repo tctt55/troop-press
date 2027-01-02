@@ -889,6 +889,9 @@ function trp_join_ajax_email() {
 			'created_at' => current_time( 'mysql', true ),
 		)
 	);
+	if ( $ok ) {
+		trp_join_stats_emailed(); // Visit counts (0.4.61).
+	}
 	if ( ! $ok ) {
 		wp_send_json_error( array( 'message' => __( 'Sorry, the email could not be sent. Please try again later.', 'troop_press' ) ) );
 	}
@@ -896,3 +899,5 @@ function trp_join_ajax_email() {
 }
 add_action( 'wp_ajax_trp_join_email', 'trp_join_ajax_email' );
 add_action( 'wp_ajax_nopriv_trp_join_email', 'trp_join_ajax_email' );
+
+require_once __DIR__ . '/join-stats.php'; // Visit counts (0.4.61).

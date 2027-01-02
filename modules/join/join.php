@@ -167,6 +167,7 @@ function trp_join_shortcode( $atts ) {
 			array(
 				'ajax'    => admin_url( 'admin-ajax.php' ),
 				'emailOn' => ! empty( $s['email_on'] ),
+				'stats'   => ! ( is_user_logged_in() && trp_can( 'join', 'view' ) ), // Visit counts (0.4.61); our own people aren't counted.
 				'words'   => array(
 					'need'    => __( 'Fill in the birthday, grade and “Your scout is a” first.', 'troop_press' ),
 					'sending' => __( 'Sending…', 'troop_press' ),
