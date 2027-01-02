@@ -58,7 +58,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // define( 'TRP_DB_VERSION', '1.48.0' ); // 1.48.0: trp_schools; roster elementary/middle/high_school_id; trp_dues.school_done.
 // define( 'TRP_DB_VERSION', '1.49.0' ); // 1.49.0: trp_patrols.hide_public (Hide from Patrols page).
 // define( 'TRP_DB_VERSION', '1.50.0' ); // 1.50.0: positions page fields (qualifications, expectations, resources, reports_to_id, mentor_ids).
-define( 'TRP_DB_VERSION', '1.51.0' ); // 1.51.0: trp_join_stats (Join page visit counts).
+// define( 'TRP_DB_VERSION', '1.51.0' ); // 1.51.0: trp_join_stats (Join page visit counts).
+define( 'TRP_DB_VERSION', '1.52.0' ); // 1.52.0: trp_scout_badges (merit badges earned, from Scoutbook).
 
 /**
  * Runs once when the plugin is activated (called from trp_activate()).
@@ -281,6 +282,7 @@ function trp_create_tables() {
 	trp_create_access_tables( $charset ); // includes/permissions.php (1.24.0).
 	trp_create_join_tables( $charset ); // includes/join.php (1.26.0).
 	trp_create_join_stats_table( $charset ); // includes/join-stats.php (1.51.0).
+	trp_create_scout_badges_table( $charset ); // includes/scout-badges.php (1.52.0).
 	trp_create_planner_tables( $charset ); // includes/planner.php (1.29.0).
 	trp_create_history_tables( $charset ); // includes/history.php (1.31.0).
 	trp_create_pick_tables( $charset ); // includes/patrol-picks.php (1.32.0).

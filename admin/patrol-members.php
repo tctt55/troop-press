@@ -293,7 +293,18 @@ function trp_pm_assets() {
 .trp-pm-remote{margin-top:12px}
 .trp-pm-remote-list{list-style:none;margin:0;padding:6px;max-height:40vh;overflow-y:auto}
 .trp-pm-remote .trp-pm-card{cursor:default;background:#fff}
-.trp-pm-tag{font-size:11px;background:#f0f0f1;border:1px solid #c3c4c7;border-radius:3px;padding:0 4px;margin-left:4px;color:#50575e}'
+.trp-pm-tag{font-size:11px;background:#f0f0f1;border:1px solid #c3c4c7;border-radius:3px;padding:0 4px;margin-left:4px;color:#50575e}
+.trp-pm-card{flex-wrap:wrap}
+.trp-pm-eagle{flex-basis:100%;display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
+.trp-pm-chip{font-size:10.5px;line-height:16px;padding:0 5px;border-radius:8px;border:1px solid #c3c4c7;background:#fff;color:#50575e;white-space:nowrap}
+.trp-pm-chip.is-done{background:#edfaef;border-color:#68de7c;color:#00701c}
+.trp-pm-chip.is-pending{background:#fcf9e8;border-color:#dba617;color:#7a5a00}
+.trp-pm-chip.is-status{font-weight:600}
+.trp-pm-chip.is-status.is-done{background:#00a32a;border-color:#00a32a;color:#fff}
+.trp-pm-chip.is-eagle{background:#1d2327;border-color:#1d2327;color:#fff;font-weight:600}
+.trp-pm-eaglebox{margin:0 0 12px;max-width:1100px}
+.trp-pm-eaglebox summary{cursor:pointer;font-weight:600}
+.trp-pm-eaglebox form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}'
 	);
 
 	wp_register_script( 'trp-patrol-members', false, array( 'jquery', 'jquery-ui-sortable' ), TRP_VERSION, true );
@@ -314,13 +325,16 @@ function trp_pm_assets() {
 jQuery( function ( $ ) {
 	var $status = $( ".trp-pm-status" ), term = $( ".trp-pm-board" ).data( "term" );
 
-	// Sort: by name, or by activity (green, yellow, red) then name. Remembered in this browser.
-	var $order = $( "#trp-pm-order" ), byActivity = false;
-	try { byActivity = window.localStorage.getItem( "trpPmOrder" ) === "activity"; } catch ( e ) {}
-	$order.val( byActivity ? "activity" : "name" );
+	// Sort: by name, by activity (green, yellow, red) or by Eagle progress (0.4.62), then name. Remembered in this browser.
+	var $order = $( "#trp-pm-order" ), mode = "name";
+	try { mode = window.localStorage.getItem( "trpPmOrder" ) || "name"; } catch ( e ) {}
+	if ( ! $order.find( "option[value=" + mode + "]" ).length ) { mode = "name"; }
+	var byActivity = mode !== "name";
+	$order.val( mode );
 	function sortList( $list ) {
 		$list.children( ".trp-pm-card" ).sort( function ( a, b ) {
-			var d = byActivity ? ( +$( a ).data( "level" ) ) - ( +$( b ).data( "level" ) ) : 0;
+			var key = mode === "eagle" ? "eagle" : "level";
+			var d = mode !== "name" ? ( +$( a ).data( key ) ) - ( +$( b ).data( key ) ) : 0;
 			return d || String( $( a ).data( "sort" ) ).localeCompare( String( $( b ).data( "sort" ) ) );
 		} ).appendTo( $list );
 	}
@@ -328,7 +342,8 @@ jQuery( function ( $ ) {
 		$( ".trp-pm-list" ).each( function () { sortList( $( this ) ); } );
 	}
 	$order.on( "change", function () {
-		byActivity = this.value === "activity";
+		mode = this.value;
+		byActivity = mode !== "name";
 		try { window.localStorage.setItem( "trpPmOrder", this.value ); } catch ( e ) {}
 		sortAll();
 	} );
@@ -444,17 +459,101 @@ function trp_pm_card( $person ) {
 	// 	esc_html( $first . ' ' . $person['last_name'] ),
 	// 	null !== $age ? '<span class="trp-pm-age" title="' . esc_attr__( 'Age', 'troop_press' ) . '">' . (int) $age . '</span>' : ''
 	// );
+	// Before 0.4.62:
+	// // With an activity dot before the name (counts set by trp_pm_render_page()).
+	// printf(
+	// '<li class="trp-pm-card" data-id="%d" data-sort="%s" data-level="%d"><span class="trp-pm-name">%s%s</span>%s</li>',
+	// (int) $person['id'],
+	// esc_attr( $sort ),
+	// isset( $person['activity'] ) ? trp_activity_rank( trp_activity_level( $person['activity'] ) ) : 1,
+	// isset( $person['activity'] ) ? trp_activity_dot( $person['activity'] ) . ' ' : '',
+	// // A remote scout still placed in a patrol is marked (0.4.45).
+	// esc_html( $first . ' ' . $person['last_name'] ) . ( ! empty( $person['remote'] ) && ! empty( $person['patrol_id'] ) ? ' <span class="trp-pm-tag">' . esc_html__( 'Remote', 'troop_press' ) . '</span>' : '' ),
+	// null !== $age ? '<span class="trp-pm-age" title="' . esc_attr__( 'Age', 'troop_press' ) . '">' . (int) $age . '</span>' : ''
+	// );
 	// With an activity dot before the name (counts set by trp_pm_render_page()).
+	// 0.4.62: and Eagle progress chips for Life scouts (trp_sb_osp_status()).
+	$eagle = isset( $person['eagle'] ) ? $person['eagle'] : null;
+	$chips = '';
+	if ( $eagle && 'eagle' === $eagle['level'] ) {
+		$chips = '<span class="trp-pm-chip is-eagle">' . esc_html__( 'Eagle', 'troop_press' ) . '</span>';
+	} elseif ( $eagle ) {
+		$missing = array();
+		foreach ( $eagle['items'] as $it ) {
+			$chips .= '<span class="trp-pm-chip' . ( $it['done'] ? ' is-done' : ( $it['pending'] ? ' is-pending' : '' ) ) . '" title="' . esc_attr( $it['tip'] ) . '">' . ( $it['done'] ? '✓ ' : '' ) . esc_html( $it['label'] ) . '</span>';
+		}
+		// $chips = '<span class="trp-pm-chip is-status' . ( $eagle['done'] ? ' is-done' : '' ) . '">' . esc_html( $eagle['done'] ? __( 'Done camping', 'troop_press' ) : __( 'Life', 'troop_press' ) ) . '</span>' . $chips;
+		// Done: one chip, the details on hover.
+		$chips = $eagle['done']
+			? '<span class="trp-pm-chip is-status is-done" title="' . esc_attr( implode( ' · ', wp_list_pluck( $eagle['items'], 'tip' ) ) ) . '">✓ ' . esc_html__( 'Done camping', 'troop_press' ) . '</span>'
+			: '<span class="trp-pm-chip is-status">' . esc_html__( 'Life', 'troop_press' ) . '</span>' . $chips;
+	}
 	printf(
-		'<li class="trp-pm-card" data-id="%d" data-sort="%s" data-level="%d"><span class="trp-pm-name">%s%s</span>%s</li>',
+		'<li class="trp-pm-card" data-id="%d" data-sort="%s" data-level="%d" data-eagle="%d"><span class="trp-pm-name">%s%s</span>%s%s</li>',
 		(int) $person['id'],
 		esc_attr( $sort ),
 		isset( $person['activity'] ) ? trp_activity_rank( trp_activity_level( $person['activity'] ) ) : 1,
+		$eagle ? (int) $eagle['order'] : 9,
 		isset( $person['activity'] ) ? trp_activity_dot( $person['activity'] ) . ' ' : '',
 		// A remote scout still placed in a patrol is marked (0.4.45).
 		esc_html( $first . ' ' . $person['last_name'] ) . ( ! empty( $person['remote'] ) && ! empty( $person['patrol_id'] ) ? ' <span class="trp-pm-tag">' . esc_html__( 'Remote', 'troop_press' ) . '</span>' : '' ),
-		null !== $age ? '<span class="trp-pm-age" title="' . esc_attr__( 'Age', 'troop_press' ) . '">' . (int) $age . '</span>' : ''
+		null !== $age ? '<span class="trp-pm-age" title="' . esc_attr__( 'Age', 'troop_press' ) . '">' . (int) $age . '</span>' : '',
+		'' !== $chips ? '<span class="trp-pm-eagle">' . $chips . '</span>' : '' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
 	);
+}
+/**
+ * Eagle progress: what the chips mean, the last import's result and the
+ * Scoutbook import form (0.4.62).
+ */
+function trp_pm_eagle_box() {
+	$res = null;
+	if ( isset( $_GET['trp_sb'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$res = get_transient( 'trp_sb_result_' . get_current_user_id() );
+		delete_transient( 'trp_sb_result_' . get_current_user_id() );
+	}
+	if ( is_array( $res ) && isset( $res['error'] ) ) {
+		echo '<div class="notice notice-error is-dismissible"><p>' . esc_html( $res['error'] ) . '</p></div>';
+	} elseif ( is_array( $res ) ) {
+		echo '<div class="notice notice-success is-dismissible"><p>';
+		/* translators: 1: merit badges, 2: number of scouts */
+		echo esc_html( sprintf( __( 'Imported %1$s for %2$d scouts.', 'troop_press' ), implode( ', ', $res['badges'] ), (int) $res['scouts'] ) );
+		echo '</p>';
+		foreach ( array( 'unmatched' => __( 'Not found on the roster (active scouts):', 'troop_press' ), 'ambiguous' => __( 'More than one scout with this name:', 'troop_press' ) ) as $k => $label ) {
+			if ( ! empty( $res[ $k ] ) ) {
+				echo '<p><strong>' . esc_html( $label ) . '</strong> ' . esc_html( implode( ', ', $res[ $k ] ) ) . '</p>';
+			}
+		}
+		echo '</div>';
+	}
+	$last = (string) $GLOBALS['wpdb']->get_var( 'SELECT MAX(updated_at) FROM ' . trp_sb_table() ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+	?>
+	<details class="trp-pm-eaglebox"<?php echo is_array( $res ) ? ' open' : ''; ?>>
+		<summary><?php esc_html_e( 'Eagle progress on the cards', 'troop_press' ); ?></summary>
+		<p class="description" style="max-width:860px">
+			<?php esc_html_e( 'Life scouts show what they still need for Eagle that depends on campouts: Active, POR and Campouts as Life come from TroopPress; Camping and Cooking merit badges come from your Scoutbook import. Green = done, yellow = completed but not yet approved. "Done camping" = all of them done. Hover a chip for dates and counts. Sort by Eagle progress to group them.', 'troop_press' ); ?>
+		</p>
+		<p class="description">
+			<?php
+			echo esc_html(
+				'' !== $last
+					/* translators: %s: date and time */
+					? sprintf( __( 'Merit badges last imported %s.', 'troop_press' ), get_date_from_gmt( $last, get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) ) )
+					: __( 'No merit badges imported yet.', 'troop_press' )
+			);
+			?>
+		</p>
+		<?php if ( trp_can( 'patrols', 'edit' ) ) : ?>
+			<form method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="trp_sb_import">
+				<?php wp_nonce_field( 'trp_sb_import' ); ?>
+				<label for="trp-sb-csv"><?php esc_html_e( 'Scoutbook Report Builder CSV', 'troop_press' ); ?></label>
+				<input type="file" id="trp-sb-csv" name="trp_sb_csv" accept=".csv,text/csv">
+				<?php submit_button( __( 'Import merit badges', 'troop_press' ), 'secondary', '', false ); ?>
+			</form>
+			<p class="description" style="max-width:860px"><?php esc_html_e( 'Only merit badge columns are read (e.g. Camping, Cooking); rank and requirement columns are ignored. Scouts are matched by name. Importing again updates what changed.', 'troop_press' ); ?></p>
+		<?php endif; ?>
+	</details>
+	<?php
 }
 
 /**
@@ -587,6 +686,13 @@ function trp_pm_render_page() {
 	foreach ( $people as $i => $person ) {
 		$people[ $i ]['activity'] = $activity[ (int) $person['id'] ];
 	}
+	// Eagle progress for Life scouts (0.4.62).
+	$eagle = function_exists( 'trp_sb_osp_status' ) ? trp_sb_osp_status( wp_list_pluck( $people, 'id' ) ) : array();
+	foreach ( $people as $i => $person ) {
+		if ( isset( $eagle[ (int) $person['id'] ] ) ) {
+			$people[ $i ]['eagle'] = $eagle[ (int) $person['id'] ];
+		}
+	}
 
 	$by_patrol = array( 0 => array() );
 	foreach ( $patrols as $patrol ) {
@@ -653,6 +759,7 @@ function trp_pm_render_page() {
 		<select id="trp-pm-order">
 			<option value="name"><?php esc_html_e( 'Last name', 'troop_press' ); ?></option>
 			<option value="activity"><?php esc_html_e( 'Activity (green, yellow, red, grey), then last name', 'troop_press' ); ?></option>
+			<option value="eagle"><?php esc_html_e( 'Eagle progress (done camping first), then last name', 'troop_press' ); ?></option>
 		</select>
 
 		<span class="trp-pm-status" role="status" aria-live="polite"></span>
@@ -683,6 +790,8 @@ function trp_pm_render_page() {
 			?>
 		</a>
 	</div>
+
+	<?php trp_pm_eagle_box(); // 0.4.62. ?>
 
 	<?php if ( ! $patrols ) : ?>
 		<div class="notice notice-warning inline"><p>
